@@ -1,0 +1,245 @@
+import React, {useState} from 'react';
+import {
+  View, Text, TextInput, TouchableOpacity, StyleSheet,
+  KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator,
+} from 'react-native';
+import {useAuth} from '../../context/AuthContext';
+import {Colors, Spacing, FontSize, Radius} from '../../theme';
+
+type Step = 'nin' | 'email' | 'otp' | 'credentials' | 'done';
+
+export default function RegisterScreen({navigation}: any) {
+  const {registerNin, setEmail, verifyEmail, setupCredentials} = useAuth();
+
+  const [step, setStep] = useState<Step>('nin');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Form fields
+  const [nin, setNin] = useState('');
+  const [email, setEmailField] = useState('');
+  const [otp, setOtp] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+
+  // Stored across steps
+  const [registrationToken, setRegistrationToken] = useState('');
+
+  const handleRegisterNin = async () => {
+    if (!nin.trim() || nin.trim().length !== 11) {
+      setError('NIN must be exactly 11 digits');
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    const result = await registerNin(nin.trim());
+    setLoading(false);
+    if (typeof result === 'string') {
+      setError(result);
+    } else {
+      setRegistrationToken(result.registrationToken);
+      setStep('email');
+    }
+  };
+
+  const handleSetEmail = async () => {
+    if (!email.trim()) {
+      setError('Email is required');
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    const err = await setEmail(registrationToken, email.trim());
+    setLoading(false);
+    if (err) {
+      setError(err);
+    } else {
+      setStep('otp');
+    }
+  };
+
+  const handleVerifyEmail = async () => {
+    if (!otp.trim()) {
+      setError('OTP is required');
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    const err = await verifyEmail(email.trim(), otp.trim());
+    setLoading(false);
+    if (err) {
+      setError(err);
+    } else {
+      setStep('credentials');
+    }
+  };
+
+  const handleSetupCredentials = async () => {
+    if (!username.trim()) {
+      setError('Username is required');
+      return;
+    }
+    if (!password.trim() || password.length < 8) {
+      setError('Password must be at least 8 characters');
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    const err = await setupCredentials(registrationToken, username.trim(), password);
+    setLoading(false);
+    if (err) {
+      setError(err);
+    } else {
+      setStep('done');
+    }
+  };
+
+  const renderStep = () => {
+    switch (step) {
+      case 'nin':
+        return (
+          <>
+            <Text style={styles.title}>Step 1 of 4</Text>
+            <Text style={styles.subtitle}>Enter your National Identification Number (NIN)</Text>
+            <View>
+              <Text style={styles.label}>NIN</Text>
+              <TextInput style={styles.input} value={nin} onChangeText={setNin}
+                placeholder="11-digit NIN" placeholderTextColor={Colors.dark.textMuted}
+                keyboardType="number-pad" maxLength={11} />
+            </View>
+            <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]}
+              onPress={handleRegisterNin} disabled={loading} activeOpacity={0.8}>
+              {loading ? <ActivityIndicator color="#000" size="small" /> :
+                <Text style={styles.buttonText}>Continue</Text>}
+            </TouchableOpacity>
+          </>
+        );
+
+      case 'email':
+        return (
+          <>
+            <Text style={styles.title}>Step 2 of 4</Text>
+            <Text style={styles.subtitle}>Set your email address</Text>
+            <View>
+              <Text style={styles.label}>Email</Text>
+              <TextInput style={styles.input} value={email} onChangeText={setEmailField}
+                placeholder="you@example.com" placeholderTextColor={Colors.dark.textMuted}
+                keyboardType="email-address" autoCapitalize="none" />
+            </View>
+            <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]}
+              onPress={handleSetEmail} disabled={loading} activeOpacity={0.8}>
+              {loading ? <ActivityIndicator color="#000" size="small" /> :
+                <Text style={styles.buttonText}>Send Verification Code</Text>}
+            </TouchableOpacity>
+          </>
+        );
+
+      case 'otp':
+        return (
+          <>
+            <Text style={styles.title}>Step 3 of 4</Text>
+            <Text style={styles.subtitle}>Enter the verification code sent to your email</Text>
+            <View>
+              <Text style={styles.label}>Verification Code</Text>
+              <TextInput style={styles.input} value={otp} onChangeText={setOtp}
+                placeholder="6-digit code" placeholderTextColor={Colors.dark.textMuted}
+                keyboardType="number-pad" maxLength={6} />
+            </View>
+            <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]}
+              onPress={handleVerifyEmail} disabled={loading} activeOpacity={0.8}>
+              {loading ? <ActivityIndicator color="#000" size="small" /> :
+                <Text style={styles.buttonText}>Verify Email</Text>}
+            </TouchableOpacity>
+          </>
+        );
+
+      case 'credentials':
+        return (
+          <>
+            <Text style={styles.title}>Step 4 of 4</Text>
+            <Text style={styles.subtitle}>Set your username and password</Text>
+            <View>
+              <Text style={styles.label}>Username</Text>
+              <TextInput style={styles.input} value={username} onChangeText={setUsername}
+                placeholder="Choose a username" placeholderTextColor={Colors.dark.textMuted}
+                autoCapitalize="none" />
+            </View>
+            <View>
+              <Text style={styles.label}>Password</Text>
+              <TextInput style={styles.input} value={password} onChangeText={setPassword}
+                placeholder="Min 8 characters" placeholderTextColor={Colors.dark.textMuted}
+                secureTextEntry />
+              <Text style={styles.hint}>Must be at least 8 characters</Text>
+            </View>
+            <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]}
+              onPress={handleSetupCredentials} disabled={loading} activeOpacity={0.8}>
+              {loading ? <ActivityIndicator color="#000" size="small" /> :
+                <Text style={styles.buttonText}>Create Account</Text>}
+            </TouchableOpacity>
+          </>
+        );
+
+      case 'done':
+        return (
+          <View style={styles.doneContainer}>
+            <Text style={styles.doneIcon}>✅</Text>
+            <Text style={styles.title}>Account Created!</Text>
+            <Text style={styles.subtitle}>Welcome to PayGuard</Text>
+            <TouchableOpacity style={[styles.button]}
+              onPress={() => navigation.navigate('Login')} activeOpacity={0.8}>
+              <Text style={styles.buttonText}>Go to Login</Text>
+            </TouchableOpacity>
+          </View>
+        );
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView contentContainerStyle={styles.scroll}>
+        <View style={styles.brand}>
+          <Text style={styles.brandName}>PayGuard</Text>
+        </View>
+
+        {error && <View style={styles.alert}><Text style={styles.alertText}>{error}</Text></View>}
+
+        <View style={styles.form}>
+          {renderStep()}
+        </View>
+
+        {step !== 'done' && (
+          <TouchableOpacity onPress={() => navigation.goBack()}>
+            <Text style={styles.link}>Already have an account? Sign in</Text>
+          </TouchableOpacity>
+        )}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {flex: 1, backgroundColor: '#000'},
+  scroll: {flexGrow: 1, justifyContent: 'center', padding: Spacing.xl},
+  brand: {alignItems: 'center', marginBottom: Spacing['3xl']},
+  brandName: {fontSize: 28, fontWeight: '700', color: Colors.accent, letterSpacing: -0.5},
+  title: {fontSize: 18, fontWeight: '700', color: '#e6edf3', marginBottom: 4},
+  subtitle: {fontSize: 14, color: Colors.light.textSecondary, marginBottom: Spacing.lg},
+  alert: {backgroundColor: Colors.dangerLight, borderRadius: Radius.md,
+    padding: Spacing.md, marginBottom: Spacing.lg, borderWidth: 1, borderColor: 'rgba(239,68,68,0.2)'},
+  alertText: {color: Colors.danger, fontSize: FontSize.md, fontWeight: '500'},
+  form: {gap: Spacing.lg},
+  label: {fontSize: FontSize.md, fontWeight: '500', color: Colors.light.text, marginBottom: 4},
+  input: {backgroundColor: '#0d1117', borderWidth: 1.5, borderColor: '#30363d',
+    borderRadius: Radius.lg, padding: Spacing.md, color: '#e6edf3',
+    fontSize: FontSize.lg, minHeight: 48},
+  hint: {fontSize: FontSize.xs, color: Colors.light.textMuted, marginTop: 4},
+  button: {backgroundColor: Colors.accent, borderRadius: Radius.lg,
+    padding: Spacing.lg, alignItems: 'center', minHeight: 48, justifyContent: 'center', marginTop: Spacing.sm},
+  buttonDisabled: {opacity: 0.5},
+  buttonText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl},
+  doneContainer: {alignItems: 'center', paddingVertical: Spacing['2xl']},
+  doneIcon: {fontSize: 48, marginBottom: Spacing.lg},
+  link: {color: Colors.accent, textAlign: 'center', marginTop: Spacing.xl, fontWeight: '500'},
+});

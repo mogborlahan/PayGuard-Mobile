@@ -1,0 +1,365 @@
+//  Auth 
+export interface UserInfo {
+  userId: string;
+  email: string;
+  firstName: string;
+  lastName?: string;
+  phone?: string;
+  kycStatus?: string;
+  roles?: string[];
+}
+
+export interface LoginResponse {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: string;
+  userId: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  roles: string[];
+  username?: string;
+  deviceId?: string;
+}
+
+export interface RegisterStep1Request {
+  nin: string;
+  deviceId?: string;
+}
+
+export interface RegisterStep2SetEmail {
+  registrationToken: string;
+  email: string;
+}
+
+export interface RegisterStep3VerifyEmail {
+  email: string;
+  otp: string;
+}
+
+export interface RegisterStep4SetupCredentials {
+  registrationToken: string;
+  username: string;
+  password: string;
+}
+
+export interface RegisterResponse {
+  registrationToken: string;
+}
+
+//  Escrow / Transactions 
+export interface TransactionResult {
+  id: string;
+  reference: string;
+  status: string;
+  amount: number;
+  currency: string;
+  description?: string;
+  timelineDays?: number;
+  createdAt: string;
+  fundedAt?: string;
+  deliveredAt?: string;
+  releasedAt?: string;
+}
+
+export interface TransactionEvent {
+  id: string;
+  fromStatus: string;
+  toStatus: string;
+  actorId: string;
+  reason?: string;
+  createdAt: string;
+  triggeredBy?: string;
+}
+
+export interface TransactionDetail extends TransactionResult {
+  buyerId: string;
+  sellerId: string;
+  cancelledAt?: string;
+  refundedAt?: string;
+  disputeId?: string;
+  events: TransactionEvent[];
+  // Enriched fields from backend
+  sellerName?: string;
+  sellerPhone?: string;
+  buyerName?: string;
+  buyerPhone?: string;
+  sellerTrustScore?: number;
+  buyerTrustScore?: number;
+}
+
+export interface CreateTransactionRequest {
+  sellerId: string;
+  amount: number;
+  currency: string;
+  description?: string;
+  timelineDays?: number;
+}
+
+export interface CancelTransactionRequest {
+  reason: string;
+}
+
+export interface ReleaseFundsRequest {
+  settlementReference?: string;
+}
+
+//  Wallet 
+export interface WalletResult {
+  id: string;
+  balance: number;
+  lockedBalance?: number;
+  pendingBalance?: number;
+  currency: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface WalletTransaction {
+  id: string;
+  type: string;
+  amount: number;
+  balanceBefore: number;
+  balanceAfter: number;
+  reference: string;
+  description?: string;
+  createdAt: string;
+}
+
+//  KYC 
+export interface KycDocument {
+  id: string;
+  userId: string;
+  documentType: string;
+  fileUrl: string;
+  status: string;
+  uploadedAt: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  rejectionReason?: string;
+  notes?: string;
+  expiresAt?: string;
+}
+
+export interface KycStatus {
+  status: string;
+}
+
+//  Disputes 
+export interface DisputeResult {
+  id: string;
+  transactionId: string;
+  status: string;
+  reason: string;
+  openedBy: string;
+  createdAt: string;
+  resolvedBy?: string;
+  resolvedAt?: string;
+  resolution?: string;
+  adminNotes?: string;
+  evidence: DisputeEvidence[];
+  messages: DisputeMessage[];
+}
+
+export interface DisputeEvidence {
+  id: string;
+  uploadedBy: string;
+  fileUrl: string;
+  description?: string;
+  uploadedAt: string;
+}
+
+export interface DisputeMessage {
+  id: string;
+  senderId: string;
+  message: string;
+  isAdminMessage: boolean;
+  createdAt: string;
+}
+
+//  Notifications 
+export interface NotificationResult {
+  id: string;
+  type: string;
+  channel: string;
+  recipient: string;
+  subject: string;
+  body: string;
+  isSent: boolean;
+  sentAt?: string;
+  isRead: boolean;
+  readAt?: string;
+  createdAt: string;
+}
+
+export interface NotificationPreference {
+  eventType: string;
+  channel: string;
+  isEnabled: boolean;
+}
+
+// ── Payment Receipt ──────────────────────────────────────────────────
+
+export interface PaymentReceiptResult {
+  paymentId: string;
+  transactionId: string;
+  userId: string;
+  amount: number;
+  currency: string;
+  status: string;
+  paystackReference?: string;
+  paidAt?: string;
+  receiptReference: string;
+  generatedAt: string;
+  platformFee?: number;
+  netAmount?: number;
+}
+
+//  Payment Links 
+export interface PaymentLinkResult {
+  id: string;
+  description: string;
+  detailedDescription: string;
+  category: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  sellerFee: number;
+  sellerPayout: number;
+  buyerFee: number;
+  currency: string;
+  status: string;
+  shareUrl: string;
+  viewCount: number;
+  createdAt: string;
+  expiresAt: string;
+  paidAt?: string;
+}
+
+export interface PaymentLinkAnalytics {
+  totalLinks: number;
+  activeLinks: number;
+  usedLinks: number;
+  expiredLinks: number;
+  totalViews: number;
+  totalConversions: number;
+  conversionRate: number;
+  totalVolume: number;
+  totalFees: number;
+}
+
+export interface CreatePaymentLinkRequest {
+  description: string;
+  detailedDescription: string;
+  category: string;
+  quantity: number;
+  unitPrice: number;
+  currency: string;
+  expiresAt: string;
+  inspectionWindowHours: number;
+}
+
+export interface FeePreview {
+  escrowAmount: number;
+  buyerFee: number;
+  totalPrice: number;
+  sellerFee: number;
+  sellerPayout: number;
+  totalFee: number;
+  currency: string;
+}
+
+//  Navigation 
+export type RootStackParamList = {
+  Auth: undefined;
+  Main: undefined;
+};
+
+export type AuthStackParamList = {
+  Login: {returnUrl?: string} | undefined;
+  Register: undefined;
+  NotFound: undefined;
+};
+
+export type MainTabParamList = {
+  Home: undefined;
+  Transactions: undefined;
+  Wallet: undefined;
+  Disputes: undefined;
+  More: undefined;
+};
+
+export type HomeStackParamList = {
+  Dashboard: undefined;
+};
+
+export type TxnStackParamList = {
+  TransactionsList: undefined;
+  TransactionDetail: {id: string};
+  CreateEscrow: undefined;
+};
+
+export type WalletStackParamList = {
+  WalletMain: undefined;
+};
+
+export type DisputeStackParamList = {
+  DisputesList: undefined;
+  DisputeDetail: {id: string};
+};
+
+export type MoreStackParamList = {
+  MoreMenu: undefined;
+  Contracts: undefined;
+  PaymentLinks: undefined;
+  CreatePaymentLink: undefined;
+  Kyc: undefined;
+  Notifications: undefined;
+  Settings: undefined;
+  Profile: undefined;
+  TrustScore: undefined;
+  About: undefined;
+  NotFound: undefined;
+};
+
+// ── Trust Score ────────────────────────────────────────────────────────
+
+export interface TrustScoreFactor {
+  type: string;       // "KYC", "DISPUTE", "COMPLETION_RATE", "VOLUME", "HISTORY"
+  direction: string;  // "POSITIVE", "NEGATIVE", "NEUTRAL"
+  label: string;      // Human-readable description
+}
+
+export interface TrustScoreChange {
+  date: string;
+  label: string;
+  direction: string;   // "UP" or "DOWN"
+  appealable: boolean;
+  eventId: string;
+}
+
+export interface TrustScoreSelfViewResponse {
+  experienceLevel: string;      // "New", "Developing", "Experienced", "Veteran"
+  experienceLabel: string;       // "New User", "Developing", "Experienced", "Veteran"
+  standingTier: string;          // "Poor", "Fair", "Good", "Strong", "Excellent"
+  standingLabel: string;         // "Poor Standing", "Fair Standing", etc.
+  trend: string;                 // "Improving", "Stable", "Declining"
+  totalCompletedTransactions: number;
+  factors: TrustScoreFactor[];
+  recentChanges: TrustScoreChange[];
+  appealAvailable: boolean;
+}
+
+export interface TrustScoreBadgeResponse {
+  experienceLevel: string;
+  standingTier: string;
+  verified: boolean;
+  completedTransactions: number;
+}
+
+//  API Error 
+export interface ApiError {
+  message: string;
+  statusCode?: number;
+  errors?: Record<string, string[]>;
+}

@@ -1,0 +1,138 @@
+import React, {useState} from 'react';
+import {
+  View, Text, TextInput, TouchableOpacity, StyleSheet,
+  KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator,
+} from 'react-native';
+import {useAuth} from '../../context/AuthContext';
+import {Colors, Spacing, FontSize, Radius, Shadow} from '../../theme';
+
+export default function LoginScreen({navigation, route}: any) {
+  const {login} = useAuth();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  // The return URL to navigate to after successful login
+  const returnUrl = route?.params?.returnUrl;
+
+  const handleLogin = async () => {
+    if (!email.trim() || !password.trim()) {
+      setError('Email and password are required');
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    const err = await login(email.trim(), password);
+    setLoading(false);
+    if (err) {
+      setError(err);
+    } else if (returnUrl) {
+      // Navigate to the intended destination after login
+      navigation.navigate(returnUrl);
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView contentContainerStyle={styles.scroll}>
+        <View style={styles.brand}>
+          <View style={styles.logo}>
+            <Text style={styles.logoText}>PG</Text>
+          </View>
+          <Text style={styles.brandName}>PayGuard</Text>
+          <Text style={styles.tagline}>Secure Escrow Payments</Text>
+        </View>
+
+        {error && <View style={styles.alert}><Text style={styles.alertText}>{error}</Text></View>}
+
+        <View style={styles.form}>
+          <Text style={styles.label}>Email</Text>
+          <TextInput
+            style={styles.input}
+            value={email}
+            onChangeText={setEmail}
+            placeholder="you@example.com"
+            placeholderTextColor={Colors.dark.textMuted}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+
+          <Text style={styles.label}>Password</Text>
+          <TextInput
+            style={styles.input}
+            value={password}
+            onChangeText={setPassword}
+            placeholder="Enter password"
+            placeholderTextColor={Colors.dark.textMuted}
+            secureTextEntry
+          />
+
+          <TouchableOpacity
+            style={[styles.button, loading && styles.buttonDisabled]}
+            onPress={handleLogin}
+            disabled={loading}
+            activeOpacity={0.8}>
+            {loading ? (
+              <ActivityIndicator color="#000" size="small" />
+            ) : (
+              <Text style={styles.buttonText}>Sign In</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+
+        <TouchableOpacity onPress={() => navigation.navigate('Register')}>
+          <Text style={styles.link}>Create an account</Text>
+        </TouchableOpacity>
+
+        <View style={styles.trust}>
+          <Text style={styles.trustBadge}>256-bit Encryption</Text>
+          <Text style={styles.trustBadge}>Escrow Protected</Text>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {flex: 1, backgroundColor: '#000'},
+  scroll: {flexGrow: 1, justifyContent: 'center', padding: Spacing.xl},
+  brand: {alignItems: 'center', marginBottom: Spacing['3xl']},
+  logo: {
+    width: 48, height: 48, borderRadius: Radius.sm,
+    backgroundColor: Colors.accent, justifyContent: 'center', alignItems: 'center',
+    marginBottom: Spacing.md,
+  },
+  logoText: {color: '#000', fontWeight: '700', fontSize: FontSize['3xl']},
+  brandName: {fontSize: 28, fontWeight: '700', color: Colors.accent, letterSpacing: -0.5},
+  tagline: {fontSize: FontSize.md, color: Colors.light.textSecondary, marginTop: 4},
+  alert: {
+    backgroundColor: Colors.dangerLight, borderRadius: Radius.md,
+    padding: Spacing.md, marginBottom: Spacing.lg,
+    borderWidth: 1, borderColor: 'rgba(239,68,68,0.2)',
+  },
+  alertText: {color: Colors.danger, fontSize: FontSize.md, fontWeight: '500'},
+  form: {gap: Spacing.lg},
+  label: {fontSize: FontSize.md, fontWeight: '500', color: Colors.light.text},
+  input: {
+    backgroundColor: '#0d1117', borderWidth: 1.5, borderColor: '#30363d',
+    borderRadius: Radius.lg, padding: Spacing.md, color: '#e6edf3',
+    fontSize: FontSize.lg, minHeight: 48,
+  },
+  button: {
+    backgroundColor: Colors.accent, borderRadius: Radius.lg,
+    padding: Spacing.lg, alignItems: 'center', minHeight: 48,
+    justifyContent: 'center', marginTop: Spacing.sm,
+  },
+  buttonDisabled: {opacity: 0.5},
+  buttonText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl},
+  link: {color: Colors.accent, textAlign: 'center', marginTop: Spacing.xl, fontWeight: '500'},
+  trust: {flexDirection: 'row', justifyContent: 'center', gap: Spacing.sm, marginTop: Spacing['3xl']},
+  trustBadge: {
+    fontSize: FontSize.xs, color: Colors.accent, paddingHorizontal: 8, paddingVertical: 4,
+    backgroundColor: Colors.accentLight, borderRadius: Radius.sm, overflow: 'hidden',
+  },
+});
