@@ -14,7 +14,7 @@ import {Colors, Spacing, FontSize} from '../theme';
 import DashboardScreen from '../screens/home/DashboardScreen';
 import TransactionsScreen from '../screens/transactions/TransactionsScreen';
 import TransactionDetailScreen from '../screens/transactions/TransactionDetailScreen';
-import WalletScreen from '../screens/wallet/WalletScreen';
+import EscrowCreationScreen from '../screens/transactions/EscrowCreationScreen';
 import DisputesScreen from '../screens/disputes/DisputesScreen';
 import DisputeDetailScreen from '../screens/disputes/DisputeDetailScreen';
 import ContractsScreen from '../screens/contracts/ContractsScreen';
@@ -41,8 +41,6 @@ function TabIcon({name, focused}: {name: string; focused: boolean}) {
       return <Text style={{fontSize: size, color}}>🏠</Text>;
     case 'Transactions':
       return <Text style={{fontSize: size, color}}>📋</Text>;
-    case 'Wallet':
-      return <Text style={{fontSize: size, color}}>💳</Text>;
     case 'Disputes':
       return <Text style={{fontSize: size, color}}>⚖️</Text>;
     case 'More':
@@ -52,17 +50,18 @@ function TabIcon({name, focused}: {name: string; focused: boolean}) {
   }
 }
 
-//  Transaction Stack 
+//  Transaction Stack (with Escrow Creation screen)
 function TransactionStackScreen() {
   return (
     <TxnStack.Navigator screenOptions={{headerShown: false}}>
       <TxnStack.Screen name="TransactionsList" component={TransactionsScreen} />
       <TxnStack.Screen name="TransactionDetail" component={TransactionDetailScreen} />
+      <TxnStack.Screen name="CreateEscrow" component={EscrowCreationScreen} />
     </TxnStack.Navigator>
   );
 }
 
-//  Dispute Stack 
+//  Dispute Stack
 function DisputeStackScreen() {
   return (
     <DisputeStack.Navigator screenOptions={{headerShown: false}}>
@@ -72,7 +71,7 @@ function DisputeStackScreen() {
   );
 }
 
-//  More Stack (overflow menu items) 
+//  More Stack (overflow menu items)
 function MoreStackScreen() {
   return (
     <MoreStack.Navigator screenOptions={{headerShown: false}}>
@@ -91,7 +90,7 @@ function MoreStackScreen() {
   );
 }
 
-//  More Menu Screen 
+//  More Menu Screen
 function MoreMenuScreen({navigation}: any) {
   const menuItems = [
     {title: 'Contracts', icon: '', route: 'Contracts'},
@@ -137,7 +136,7 @@ const moreStyles = StyleSheet.create({
   arrow: {fontSize: 20, color: '#8b949e'},
 });
 
-//  Main Tab Navigator 
+//  Main Tab Navigator
 export default function MainTabs() {
   return (
     <Tab.Navigator
@@ -156,7 +155,6 @@ export default function MainTabs() {
       })}>
       <Tab.Screen name="Home" component={DashboardScreen} options={{tabBarLabel: 'Home'}} />
       <Tab.Screen name="Transactions" component={TransactionStackScreen} options={{tabBarLabel: 'Escrows'}} />
-      <Tab.Screen name="Wallet" component={WalletScreen} options={{tabBarLabel: 'Wallet'}} />
       <Tab.Screen name="Disputes" component={DisputeStackScreen} options={{tabBarLabel: 'Disputes'}} />
       <Tab.Screen name="More" component={MoreStackScreen} options={{tabBarLabel: 'More'}} />
     </Tab.Navigator>

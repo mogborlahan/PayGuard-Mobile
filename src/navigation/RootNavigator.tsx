@@ -5,6 +5,7 @@ import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {useAuth} from '../context/AuthContext';
 import {RootStackParamList} from '../types';
 import {ConnectivityBanner} from '../components/ConnectivityBanner';
+import LockdownBanner from '../components/LockdownBanner';
 import AuthStack from './AuthStack';
 import MainTabs from './MainTabs';
 import AdminBlockedScreen from '../screens/auth/AdminBlockedScreen';
@@ -26,6 +27,7 @@ export default function RootNavigator() {
     return (
       <View style={styles.root}>
         <ConnectivityBanner />
+        <LockdownBanner />
         <AdminBlockedScreen />
       </View>
     );
@@ -34,6 +36,7 @@ export default function RootNavigator() {
   return (
     <View style={styles.root}>
       <ConnectivityBanner />
+      <LockdownBanner />
       <NavigationContainer>
         <RootStack.Navigator screenOptions={{headerShown: false}}>
           {isLoggedIn ? (

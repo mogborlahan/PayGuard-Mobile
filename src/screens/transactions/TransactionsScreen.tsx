@@ -73,7 +73,7 @@ export default function TransactionsScreen({navigation}: any) {
       <View style={styles.header}>
         <Text style={styles.title}>Escrows</Text>
         <TouchableOpacity style={styles.newBtn}
-          onPress={() => navigation.navigate('Wallet')}>
+          onPress={() => navigation.navigate('CreateEscrow')}>
           <Text style={styles.newBtnText}>+ New</Text>
         </TouchableOpacity>
       </View>
@@ -97,7 +97,7 @@ export default function TransactionsScreen({navigation}: any) {
       {filtered.length === 0 ? (
         <EmptyState icon="" title="No transactions found"
           message="Create a new escrow to start trading securely."
-          actionLabel="Create Escrow" onAction={() => navigation.navigate('Wallet')} />
+          actionLabel="Create Escrow" onAction={() => navigation.navigate('CreateEscrow')} />
       ) : (
         filtered.map(txn => (
           <TouchableOpacity key={txn.id} style={styles.txnCard}

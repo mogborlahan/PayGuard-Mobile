@@ -4,17 +4,15 @@ import {
 } from 'react-native';
 import {useAuth} from '../../context/AuthContext';
 import {escrowApi} from '../../api/escrow';
-import {walletApi} from '../../api/wallet';
 import {trustScoreApi} from '../../api/trustScore';
-import {TransactionResult, WalletResult, TrustScoreBadgeResponse} from '../../types';
-import {Colors, Spacing, FontSize, Radius, Shadow} from '../../theme';
+import {TransactionResult, TrustScoreBadgeResponse} from '../../types';
+import {Colors, Spacing, FontSize, Radius} from '../../theme';
 import StatusBadge from '../../components/StatusBadge';
 import SkeletonLoader from '../../components/SkeletonLoader';
 import EmptyState from '../../components/EmptyState';
 
 export default function DashboardScreen({navigation}: any) {
   const {user, logout} = useAuth();
-  const [wallet, setWallet] = useState<WalletResult | null>(null);
   const [recentTxns, setRecentTxns] = useState<TransactionResult[]>([]);
   const [trustBadge, setTrustBadge] = useState<TrustScoreBadgeResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -23,8 +21,7 @@ export default function DashboardScreen({navigation}: any) {
 
   const loadData = useCallback(async () => {
     try {
-      const [w, txns, badge] = await Promise.all([
-        walletApi.getBalance(),
+      const [txns, badge] = await Promise.all([
         escrowApi.list(),
         trustScoreApi.getMyTrustScore().then(
           d => ({
@@ -37,7 +34,6 @@ export default function DashboardScreen({navigation}: any) {
         ),
       ]);
       if (mountedRef.current) {
-        setWallet(w);
         setTrustBadge(badge);
         setRecentTxns(txns.sort((a: any, b: any) =>
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 5));
@@ -76,7 +72,7 @@ export default function DashboardScreen({navigation}: any) {
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh}
         tintColor={Colors.accent} />}>
-      {/* KYC Status Banner - Hidden when KYC is complete */}
+      {/* KYC Status Banner */}
       {(user?.kycStatus === 'NotSubmitted' || user?.kycStatus === 'Not Submitted' || !user?.kycStatus) && (
         <TouchableOpacity style={styles.kycBanner} onPress={() => navigation.navigate('More', {screen: 'Kyc'})}>
           <Text style={styles.kycBannerIcon}>⚠️</Text>
@@ -94,7 +90,7 @@ export default function DashboardScreen({navigation}: any) {
         <Text style={styles.greetingName}>{user?.firstName || 'User'}</Text>
       </View>
 
-      {/* Trust Badge — clickable card linking to full Trust Profile */}
+      {/* Trust Badge */}
       {trustBadge && (
         <TouchableOpacity
           style={styles.trustBadge}
@@ -142,49 +138,11 @@ export default function DashboardScreen({navigation}: any) {
         </TouchableOpacity>
       )}
 
-      {/* Wallet Card */}
-      {wallet && (
-        <View style={styles.walletCard}>
-          <Text style={styles.walletLabel}>Available Balance</Text>
-          <Text style={styles.walletBalance}>
-            {wallet.balance.toLocaleString(undefined, {minimumFractionDigits: 2})}
-            <Text style={styles.walletCurrency}> {wallet.currency}</Text>
-          </Text>
-          <Text style={styles.walletStatus}>{wallet.status}</Text>
-        </View>
-      )}
-
-      {/* Balance Breakdown */}
-      {wallet && (
-        <View style={styles.breakdown}>
-          <View style={styles.breakItem}>
-            <Text style={styles.breakLabel}>Available</Text>
-            <Text style={styles.breakValue}>{wallet.balance.toFixed(2)}</Text>
-          </View>
-          <View style={styles.breakItem}>
-            <Text style={styles.breakLabel}>Locked</Text>
-            <Text style={[styles.breakValue, {color: Colors.escrow}]}>
-              {wallet.lockedBalance?.toFixed(2) || '0.00'}
-            </Text>
-          </View>
-          <View style={styles.breakItem}>
-            <Text style={styles.breakLabel}>Pending</Text>
-            <Text style={[styles.breakValue, {color: Colors.warning}]}>
-              {wallet.pendingBalance?.toFixed(2) || '0.00'}
-            </Text>
-          </View>
-          <View style={styles.breakItem}>
-            <Text style={styles.breakLabel}>Withdrawable</Text>
-            <Text style={[styles.breakValue, {color: Colors.success}]}>
-              {wallet.balance.toFixed(2)}
-            </Text>
-          </View>
-        </View>
-      )}
-
       {/* Quick Actions */}
       <View style={styles.actions}>
-        <TouchableOpacity style={styles.actionBtn} onPress={() => navigation.navigate('Transactions')}>
+        <TouchableOpacity
+          style={styles.actionBtn}
+          onPress={() => navigation.navigate('Transactions', {screen: 'CreateEscrow'})}>
           <Text style={styles.actionBtnText}>+ New Escrow</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.actionBtnSecondary}
@@ -231,7 +189,7 @@ export default function DashboardScreen({navigation}: any) {
       {recentTxns.length === 0 ? (
         <EmptyState icon="" title="No escrows yet"
           message="Create your first escrow transaction to start trading securely."
-          actionLabel="Create Escrow" onAction={() => navigation.navigate('Transactions')} />
+          actionLabel="Create Escrow" onAction={() => navigation.navigate('Transactions', {screen: 'CreateEscrow'})} />
       ) : (
         recentTxns.map(txn => (
           <TouchableOpacity key={txn.id} style={styles.txnCard}
@@ -264,28 +222,6 @@ const styles = StyleSheet.create({
   greeting: {marginBottom: Spacing.xl},
   greetingSub: {fontSize: FontSize.sm, color: Colors.light.textSecondary, marginBottom: 2},
   greetingName: {fontSize: FontSize['5xl'], fontWeight: '700', color: Colors.light.text},
-  // Wallet
-  walletCard: {
-    backgroundColor: '#0A2540', borderRadius: Radius.xl, padding: Spacing['2xl'],
-    marginBottom: Spacing.lg, overflow: 'hidden',
-  },
-  walletLabel: {fontSize: FontSize.sm, color: 'rgba(255,255,255,0.65)', marginBottom: 4},
-  walletBalance: {fontSize: 36, fontWeight: '700', color: '#fff', letterSpacing: -1},
-  walletCurrency: {fontSize: FontSize.xl, fontWeight: '500', opacity: 0.7},
-  walletStatus: {
-    fontSize: 11, fontWeight: '600', textTransform: 'uppercase',
-    backgroundColor: 'rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.8)',
-    paddingHorizontal: 8, paddingVertical: 4, borderRadius: Radius.pill,
-    alignSelf: 'flex-start', marginTop: Spacing.sm,
-  },
-  // Breakdown
-  breakdown: {flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md, marginBottom: Spacing.xl},
-  breakItem: {
-    backgroundColor: '#0d1117', borderWidth: 1, borderColor: '#30363d',
-    borderRadius: Radius.md, padding: Spacing.md, width: '47%',
-  },
-  breakLabel: {fontSize: 11, fontWeight: '500', color: Colors.light.textMuted, textTransform: 'uppercase'},
-  breakValue: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.light.text, marginTop: 4},
   // Actions
   actions: {flexDirection: 'row', gap: Spacing.md, marginBottom: Spacing.xl},
   actionBtn: {flex: 1, backgroundColor: Colors.accent, borderRadius: Radius.lg,
@@ -321,53 +257,19 @@ const styles = StyleSheet.create({
   // Trust Badge
   trustBadge: {
     backgroundColor: '#0f1525',
-    borderWidth: 1,
-    borderColor: '#1e2a45',
-    borderRadius: Radius.xl,
-    padding: Spacing.md,
+    borderWidth: 1, borderColor: '#1e2a45',
+    borderRadius: Radius.xl, padding: Spacing.md,
     marginBottom: Spacing.xl,
   },
-  trustBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-  },
-  trustBadgeAvatars: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  trustBadgeCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  trustBadgeCircleRight: {
-    marginLeft: -8,
-  },
-  trustBadgeCircleText: {
-    color: '#000',
-    fontWeight: '800',
-    fontSize: 14,
-  },
-  trustBadgeInfo: {
-    flex: 1,
-  },
-  trustBadgeTitle: {
-    fontSize: FontSize.sm,
-    fontWeight: '700',
-    color: Colors.light.text,
-    marginBottom: 1,
-  },
-  trustBadgeSub: {
-    fontSize: 11,
-    color: Colors.light.textSecondary,
-  },
-  trustBadgeArrow: {
-    fontSize: 18,
-    color: Colors.light.textMuted,
-  },
+  trustBadgeRow: {flexDirection: 'row', alignItems: 'center', gap: Spacing.md},
+  trustBadgeAvatars: {flexDirection: 'row', alignItems: 'center'},
+  trustBadgeCircle: {width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center'},
+  trustBadgeCircleRight: {marginLeft: -8},
+  trustBadgeCircleText: {color: '#000', fontWeight: '800', fontSize: 14},
+  trustBadgeInfo: {flex: 1},
+  trustBadgeTitle: {fontSize: FontSize.sm, fontWeight: '700', color: Colors.light.text, marginBottom: 1},
+  trustBadgeSub: {fontSize: 11, color: Colors.light.textSecondary},
+  trustBadgeArrow: {fontSize: 18, color: Colors.light.textMuted},
   // Transaction Cards
   txnCard: {
     backgroundColor: '#161b22', borderWidth: 1, borderColor: '#30363d',
