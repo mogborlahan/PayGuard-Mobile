@@ -198,6 +198,53 @@ export interface NotificationPreference {
   isEnabled: boolean;
 }
 
+// ── Delivery / Dispatch ────────────────────────────────────────────────
+
+export interface SubmitDispatchRequest {
+  dispatchType: string;        // "InformalRider" | "FormalCourier" | "BusPark"
+  riderOrBusName: string;
+  riderOrBusPhone: string;
+  pickupStationName?: string;
+  pickupStationAddress?: string;
+  formalCourierName?: string;
+  formalCourierTrackingCode?: string;
+  handoffPhotoUrl?: string;
+  handoffPhotoTakenAt?: string;
+  informalAcknowledged?: boolean;
+}
+
+export interface DeliveryRecordDetailResult {
+  id: string;
+  transactionId: string;
+  status: string;
+  dispatchType: string;
+  riderOrBusName: string;
+  riderOrBusPhone: string;
+  pickupStationName?: string;
+  pickupStationAddress?: string;
+  formalCourierName?: string;
+  formalCourierTrackingCode?: string;
+  handoffPhotoUrl?: string;
+  handoffPhotoTakenAt?: string;
+  dispatchedAt: string;
+  confirmedAt?: string;
+  stillWaitingPingCount: number;
+  lastStillWaitingPing?: string;
+  pinAttemptCount: number;
+  flaggedForReview: boolean;
+  flaggedReviewReason?: string;
+  createdAt: string;
+  sellerPin?: string;
+  buyerPin?: string;
+  dispatchAttemptCount: number;
+  deliveryAttemptCount: number;
+  dispatchCallSid?: string;
+  deliveryCallSid?: string;
+  lockedReason?: string;
+  reissueCount: number;
+  hasReissueAvailable: boolean;
+}
+
 // ── Payment Receipt ──────────────────────────────────────────────────
 
 export interface PaymentReceiptResult {

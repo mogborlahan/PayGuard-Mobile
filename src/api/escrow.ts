@@ -6,6 +6,8 @@ import {
   CancelTransactionRequest,
   ReleaseFundsRequest,
   PaymentReceiptResult,
+  SubmitDispatchRequest,
+  DeliveryRecordDetailResult,
 } from '../types';
 
 export const escrowApi = {
@@ -68,6 +70,45 @@ export const escrowApi = {
     const {data} = await client.get(`/api/payments/${id}/receipt`);
     return data;
   },
+
+  // ── Delivery Dispatch ───────────────────────────────────────────────
+
+  /**
+   * Seller submits dispatch/delivery details for a funded escrow transaction.
+   * Creates a delivery record with rider info and IVR split-codes.
+   */
+  async submitDispatch(id: string, req: SubmitDispatchRequest): Promise<DeliveryRecordDetailResult> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/delivery/${id}/submit-dispatch`, req);
+    return data;
+  },
+
+  ///**
+  // * Trigger an outbound IVR call to the rider for dispatch confirmation.
+  // */
+  //async triggerDispatchCall(id: string): Promise<any> {
+  //  const client = await getApiClient();
+  //  const {data} = await client.post(`/api/delivery/${id}/trigger-dispatch-call`);
+  //  return data;
+  //},
+  //
+  ///**
+  // * Initiate delivery IVR call (buyer-side).
+  // */
+  //async initiateDeliveryCall(id: string): Promise<any> {
+  //  const client = await getApiClient();
+  //  const {data} = await client.post(`/api/delivery/${id}/initiate-delivery-call`);
+  //  return data;
+  //},
+  //
+  ///**
+  // * Enter mock DTMF digits for IVR verification during development.
+  // */
+  //async mockEnterDtmf(callSid: string, dtmfDigits: string, isDispatchLeg: boolean): Promise<any> {
+  //  const client = await getApiClient();
+  //  const {data} = await client.post('/api/delivery/mock-enter-dtmf', { callSid, dtmfDigits, isDispatchLeg });
+  //  return data;
+  //},
 
   // ── Resolve Escrow ID (from .RN integration) ───────────────────────
 

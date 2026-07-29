@@ -1,12 +1,13 @@
 import React, {useState, useEffect, useRef} from 'react';
 import {View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator} from 'react-native';
 import {escrowApi} from '../../api/escrow';
-import {TransactionDetail, TransactionEvent, PaymentReceiptResult} from '../../types';
+import {TransactionDetail, TransactionEvent, PaymentReceiptResult, SubmitDispatchRequest} from '../../types';
 import StatusBadge from '../../components/StatusBadge';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import DeadlineTimer from '../../components/DeadlineTimer';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
 import {parseDescription} from '../../utils/transaction';
+import {useAuth} from '../../context/AuthContext';
 
 const stageDefs = [
   {key: 'Created', label: 'Created'},
@@ -46,6 +47,7 @@ function getStageDesc(key: string, isCompleted: boolean, isActive: boolean) {
 
 export default function TransactionDetailScreen({route, navigation}: any) {
   const {id} = route.params;
+  const {user} = useAuth();
   const [detail, setDetail] = useState<TransactionDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -56,6 +58,16 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   const [receipt, setReceipt] = useState<PaymentReceiptResult | null>(null);
   const [receiptLoading, setReceiptLoading] = useState(false);
   const mountedRef = useRef(true);
+
+  // ── Dispatch form state ────────────────────────────────────────────
+  const [showDispatchForm, setShowDispatchForm] = useState(false);
+  const [dispatchType, setDispatchType] = useState('InformalRider');
+  const [riderName, setRiderName] = useState('');
+  const [riderPhone, setRiderPhone] = useState('');
+  const [pickupStation, setPickupStation] = useState('');
+  const [handoffPhotoUrl, setHandoffPhotoUrl] = useState('');
+  const [informalAck, setInformalAck] = useState(false);
+  const dispatchTypes = ['InformalRider', 'FormalCourier', 'BusPark'];
 
   useEffect(() => {
     mountedRef.current = true;
@@ -79,6 +91,8 @@ export default function TransactionDetailScreen({route, navigation}: any) {
     return () => { mountedRef.current = false; };
   }, [id]);
 
+  const isSeller = detail?.sellerId === user?.userId;
+
   const handleAction = async (action: () => Promise<void>, msg: string) => {
     setBusy(true); setError(''); setSuccess('');
     try {
@@ -98,6 +112,36 @@ export default function TransactionDetailScreen({route, navigation}: any) {
       }
     }
     catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Action failed'); }
+    setBusy(false);
+  };
+
+  const handleSubmitDispatch = async () => {
+    if (!riderName.trim() || !riderPhone.trim()) {
+      setError('Rider name and phone are required');
+      return;
+    }
+
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      const req: SubmitDispatchRequest = {
+        dispatchType,
+        riderOrBusName: riderName.trim(),
+        riderOrBusPhone: riderPhone.trim(),
+        pickupStationName: pickupStation.trim() || undefined,
+        handoffPhotoUrl: handoffPhotoUrl.trim() || undefined,
+        informalAcknowledged: informalAck || dispatchType !== 'InformalRider',
+      };
+
+      const result = await escrowApi.submitDispatch(id, req);
+      setSuccess('Delivery dispatched successfully!');
+      setShowDispatchForm(false);
+      setRiderName(''); setRiderPhone(''); setPickupStation(''); setHandoffPhotoUrl(''); setInformalAck(false);
+
+      // Refresh the detail view
+      const d = await escrowApi.getDetail(id);
+      if (mountedRef.current) setDetail(d);
+    }
+    catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Dispatch failed'); }
     setBusy(false);
   };
 
@@ -241,12 +285,71 @@ export default function TransactionDetailScreen({route, navigation}: any) {
 
       {/* Actions */}
       <View style={styles.actions}>
-        {/* Fund only shown to buyer - checked via backend authorization */}
+        {/* ── Dispatch (Seller only, Funded status) ──────────────── */}
+        {detail.status === 'Funded' && isSeller && !showDispatchForm && (
+          <TouchableOpacity style={styles.btnPrimary}
+            onPress={() => setShowDispatchForm(true)} disabled={busy}>
+            {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Start Delivery</Text>}
+          </TouchableOpacity>
+        )}
+
+        {detail.status === 'Funded' && isSeller && showDispatchForm && (
+          <View style={styles.dispatchForm}>
+            <Text style={styles.dispatchTitle}>Dispatch Details</Text>
+
+            {/* Dispatch Type selector */}
+            <View style={styles.dispatchTypeRow}>
+              {dispatchTypes.map(dt => (
+                <TouchableOpacity key={dt}
+                  style={[styles.dispatchTypeBtn, dispatchType === dt && styles.dispatchTypeActive]}
+                  onPress={() => setDispatchType(dt)}>
+                  <Text style={[styles.dispatchTypeText, dispatchType === dt && styles.dispatchTypeTextActive]}>
+                    {dt === 'InformalRider' ? 'Rider' : dt === 'FormalCourier' ? 'Courier' : 'Bus Park'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <TextInput style={styles.input} value={riderName} onChangeText={setRiderName}
+              placeholder="Rider / Bus name *" placeholderTextColor={Colors.dark.textMuted} />
+            <TextInput style={styles.input} value={riderPhone} onChangeText={setRiderPhone}
+              placeholder="Rider phone *" keyboardType="phone-pad" placeholderTextColor={Colors.dark.textMuted} />
+            <TextInput style={styles.input} value={pickupStation} onChangeText={setPickupStation}
+              placeholder="Pickup station (optional)" placeholderTextColor={Colors.dark.textMuted} />
+            <TextInput style={styles.input} value={handoffPhotoUrl} onChangeText={setHandoffPhotoUrl}
+              placeholder="Handoff photo URL (optional)" placeholderTextColor={Colors.dark.textMuted} />
+
+            {dispatchType === 'InformalRider' && (
+              <TouchableOpacity style={styles.ackRow} onPress={() => setInformalAck(!informalAck)}>
+                <View style={[styles.ackCheckbox, informalAck && styles.ackCheckboxActive]}>
+                  {informalAck ? <Text style={styles.ackCheckmark}>✓</Text> : null}
+                </View>
+                <Text style={styles.ackLabel}>
+                  I confirm this is an informal rider (no formal tracking)
+                </Text>
+              </TouchableOpacity>
+            )}
+
+            <View style={styles.dispatchActions}>
+              <TouchableOpacity style={styles.btnPrimary} onPress={handleSubmitDispatch}
+                disabled={busy || !riderName.trim() || !riderPhone.trim()}>
+                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Submit Dispatch</Text>}
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.btnOutline} onPress={() => setShowDispatchForm(false)}>
+                <Text style={styles.btnOutlineText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {/* ── Fund (Buyer only, AwaitingFunding) ────────────────── */}
         {detail.status === 'AwaitingFunding' && (
           <TouchableOpacity style={styles.btnPrimary} onPress={() => handleAction(() => escrowApi.fund(id), 'Transaction funded!')} disabled={busy}>
             {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Fund Transaction</Text>}
           </TouchableOpacity>
         )}
+
+        {/* ── Release (Seller, Delivered) ───────────────────────── */}
         {detail.status === 'Delivered' && (
           <>
             <TextInput style={styles.input} value={settlementRef} onChangeText={setSettlementRef}
@@ -256,7 +359,9 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             </TouchableOpacity>
           </>
         )}
-        {(detail.status === 'Pending' || detail.status === 'Funded') && (
+
+        {/* ── Cancel (Buyer only, Funded) ──────────────────────── */}
+        {detail.status === 'Funded' && !isSeller && (
           <>
             <TextInput style={styles.input} value={cancelReason} onChangeText={setCancelReason}
               placeholder="Cancel reason..." placeholderTextColor={Colors.dark.textMuted} />
@@ -265,6 +370,19 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             </TouchableOpacity>
           </>
         )}
+
+        {/* ── Cancel (Seller, AwaitingFunding) ─────────────────── */}
+        {detail.status === 'AwaitingFunding' && (
+          <>
+            <TextInput style={styles.input} value={cancelReason} onChangeText={setCancelReason}
+              placeholder="Cancel reason..." placeholderTextColor={Colors.dark.textMuted} />
+            <TouchableOpacity style={styles.btnDanger} onPress={() => handleAction(() => escrowApi.cancel(id, {reason: cancelReason}), 'Cancelled!')} disabled={busy || !cancelReason.trim()}>
+              {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnDangerText}>Cancel Transaction</Text>}
+            </TouchableOpacity>
+          </>
+        )}
+
+        {/* ── Dispute (either party) ───────────────────────────── */}
         {['Delivered', 'InProgress', 'Funded'].includes(detail.status) && (
           <TouchableOpacity style={styles.btnDanger} onPress={() => handleAction(() => escrowApi.dispute(id), 'Dispute opened.')} disabled={busy}>
             {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnDangerText}>Open Dispute</Text>}
@@ -442,6 +560,99 @@ const styles = StyleSheet.create({
   timelineStatus: {fontWeight: '600', fontSize: FontSize.md, color: Colors.light.text},
   timelineDate: {fontSize: FontSize.xs, color: Colors.light.textMuted, marginTop: 2},
   timelineNotes: {fontSize: FontSize.xs, color: Colors.light.textSecondary, marginTop: 2},
+
+  // Dispatch form styles
+  dispatchForm: {
+    backgroundColor: '#0f1525',
+    borderWidth: 1,
+    borderColor: '#1e2a45',
+    borderRadius: Radius.xl,
+    padding: Spacing.xl,
+    gap: Spacing.md,
+  },
+  dispatchTitle: {
+    fontSize: FontSize.lg,
+    fontWeight: '700',
+    color: Colors.light.text,
+    marginBottom: Spacing.sm,
+  },
+  dispatchTypeRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  dispatchTypeBtn: {
+    flex: 1,
+    paddingVertical: Spacing.sm,
+    alignItems: 'center',
+    borderRadius: Radius.md,
+    borderWidth: 1.5,
+    borderColor: '#30363d',
+    backgroundColor: '#0d1117',
+  },
+  dispatchTypeActive: {
+    borderColor: Colors.accent,
+    backgroundColor: Colors.accentLight,
+  },
+  dispatchTypeText: {
+    fontSize: FontSize.xs,
+    fontWeight: '600',
+    color: Colors.light.textSecondary,
+  },
+  dispatchTypeTextActive: {
+    color: Colors.accent,
+  },
+  ackRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.sm,
+  },
+  ackCheckbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 4,
+    borderWidth: 2,
+    borderColor: '#30363d',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#0d1117',
+  },
+  ackCheckboxActive: {
+    borderColor: Colors.accent,
+    backgroundColor: Colors.accent,
+  },
+  ackCheckmark: {
+    fontSize: 12,
+    color: '#000',
+    fontWeight: '700',
+  },
+  ackLabel: {
+    flex: 1,
+    fontSize: FontSize.xs,
+    color: Colors.light.textSecondary,
+    lineHeight: 16,
+  },
+  dispatchActions: {
+    flexDirection: 'row',
+    gap: Spacing.md,
+    marginTop: Spacing.sm,
+  },
+  btnOutline: {
+    flex: 1,
+    borderRadius: Radius.lg,
+    borderWidth: 1.5,
+    borderColor: '#30363d',
+    padding: Spacing.lg,
+    alignItems: 'center',
+    minHeight: 48,
+    justifyContent: 'center',
+  },
+  btnOutlineText: {
+    color: Colors.light.textMuted,
+    fontWeight: '600',
+    fontSize: FontSize.xl,
+  },
 
   // Receipt styles
   receiptCard: {
