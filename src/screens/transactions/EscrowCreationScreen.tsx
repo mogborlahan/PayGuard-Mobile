@@ -22,6 +22,7 @@ import {
 } from 'react-native';
 import {escrowApi} from '../../api/escrow';
 import {parseApiError} from '../../api/client';
+import {useAuth} from '../../context/AuthContext';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
 
 interface ResolvedSeller {
@@ -33,6 +34,9 @@ interface ResolvedSeller {
 }
 
 export default function EscrowCreationScreen({navigation}: any) {
+  const {user} = useAuth();
+  const isKycVerified = user?.kycStatus === 'Verified';
+
   // Step 1: Resolve seller
   const [sellerId, setSellerId] = useState('');
   const [seller, setSeller] = useState<ResolvedSeller | null>(null);
@@ -163,8 +167,28 @@ export default function EscrowCreationScreen({navigation}: any) {
           Create a secure escrow. Funds are held by PayGuard and only released when both parties confirm.
         </Text>
 
+        {/* KYC Prerequisite Banner */}
+        {!isKycVerified && (
+          <View style={styles.kycBlockBanner}>
+            <View style={styles.kycBlockIcon}>
+              <Text style={{fontSize: 24}}>🔒</Text>
+            </View>
+            <View style={styles.kycBlockContent}>
+              <Text style={styles.kycBlockTitle}>KYC Verification Required</Text>
+              <Text style={styles.kycBlockText}>
+                You must complete identity verification before you can create or fund escrows. This is required by regulations to prevent fraud.
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.kycBlockBtn}
+              onPress={() => navigation.navigate('More', {screen: 'Kyc'})}>
+              <Text style={styles.kycBlockBtnText}>Verify Now</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* Step 1: Seller Lookup */}
-        <View style={styles.card}>
+        <View style={[styles.card, !isKycVerified && {opacity: 0.5}]} pointerEvents={isKycVerified ? 'auto' : 'none'}>
           <Text style={styles.stepLabel}>Step 1</Text>
           <Text style={styles.sectionTitle}>Seller Escrow ID</Text>
           <Text style={styles.sectionDesc}>
@@ -221,7 +245,7 @@ export default function EscrowCreationScreen({navigation}: any) {
 
         {/* Step 2: Transaction Details */}
         {resolved && seller && (
-          <View style={styles.card}>
+          <View style={[styles.card, !isKycVerified && {opacity: 0.5}]} pointerEvents={isKycVerified ? 'auto' : 'none'}>
             <Text style={styles.stepLabel}>Step 2</Text>
             <Text style={styles.sectionTitle}>Transaction Details</Text>
 
@@ -388,4 +412,23 @@ const styles = StyleSheet.create({
   },
   infoIcon: {fontSize: 16, marginRight: 10, marginTop: 1},
   infoText: {flex: 1, fontSize: 12, color: Colors.accent, lineHeight: 17},
+
+  // KYC Block
+  kycBlockBanner: {
+    backgroundColor: '#0f1525', borderWidth: 1, borderColor: 'rgba(245,158,11,0.3)',
+    borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg,
+    alignItems: 'center',
+  },
+  kycBlockIcon: {marginBottom: Spacing.md},
+  kycBlockContent: {alignItems: 'center', marginBottom: Spacing.lg},
+  kycBlockTitle: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.warning, marginBottom: Spacing.sm, textAlign: 'center'},
+  kycBlockText: {
+    fontSize: FontSize.sm, color: Colors.light.textSecondary, textAlign: 'center',
+    lineHeight: 20, paddingHorizontal: Spacing.md,
+  },
+  kycBlockBtn: {
+    backgroundColor: Colors.warning, borderRadius: Radius.lg,
+    paddingVertical: Spacing.md, paddingHorizontal: Spacing['3xl'],
+  },
+  kycBlockBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
 });

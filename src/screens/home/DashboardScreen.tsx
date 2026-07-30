@@ -145,9 +145,18 @@ export default function DashboardScreen({navigation}: any) {
           onPress={() => navigation.navigate('Transactions', {screen: 'CreateEscrow'})}>
           <Text style={styles.actionBtnText}>+ New Escrow</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.actionBtnSecondary}
-          onPress={() => navigation.navigate('More', {screen: 'CreatePaymentLink'})}>
-          <Text style={styles.actionBtnSecondaryText}>Create Link</Text>
+        <TouchableOpacity
+          style={[styles.actionBtnSecondary, user?.kycStatus !== 'Verified' && styles.actionBtnDisabled]}
+          onPress={() => {
+            if (user?.kycStatus === 'Verified') {
+              navigation.navigate('More', {screen: 'CreatePaymentLink'});
+            } else {
+              navigation.navigate('More', {screen: 'Kyc'});
+            }
+          }}>
+          <Text style={[styles.actionBtnSecondaryText, user?.kycStatus !== 'Verified' && {color: Colors.light.textMuted}]}>
+            {user?.kycStatus === 'Verified' ? 'Create Link' : 'Verify to Create Link'}
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -230,6 +239,7 @@ const styles = StyleSheet.create({
   actionBtnSecondary: {flex: 1, backgroundColor: '#0d1117', borderRadius: Radius.lg,
     padding: Spacing.lg, alignItems: 'center', minHeight: 48, justifyContent: 'center',
     borderWidth: 1, borderColor: '#30363d'},
+  actionBtnDisabled: {opacity: 0.5, borderColor: '#1e2a45'},
   actionBtnSecondaryText: {color: Colors.light.text, fontWeight: '600', fontSize: FontSize.lg},
   // Stats
   sectionHeader: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',

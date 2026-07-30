@@ -289,54 +289,7 @@ export default function KycScreen({navigation}: any) {
       {/* Verification Progress */}
       <Text style={styles.sectionTitle}>Verification Progress</Text>
 
-      {/* NIN Status Card */}
-      <TouchableOpacity
-        style={[styles.actionCard, ninVerified && faceMatched && styles.actionCardDone]}
-        onPress={() => { if (!ninVerified || !faceMatched) { setNinNumber(''); setNinSelfie(''); setShowNinModal(true); } }}
-        activeOpacity={ninVerified && faceMatched ? 1 : 0.7}
-        disabled={ninVerified && faceMatched}>
-        <View style={styles.actionCardLeft}>
-          <View style={[styles.actionIcon, {backgroundColor: ninVerified && faceMatched ? '#D1FAE5' : '#FEF3C7'}]}>
-            <Text style={styles.actionIconText}>{ninVerified && faceMatched ? '✓' : '!'}</Text>
-          </View>
-          <View style={styles.actionCardInfo}>
-            <Text style={styles.actionCardTitle}>
-              {ninVerified && faceMatched ? 'NIN + Face Verified' : ninVerified ? 'NIN Verified (Face pending)' : 'Verify NIN'}
-            </Text>
-            <Text style={styles.actionCardDesc}>
-              {ninVerified && faceMatched
-                ? `Ref: ${status?.ninVerificationRef || '-'}`
-                : ninVerified
-                  ? 'NIN verified, complete face match for full points'
-                  : 'Verify your NIN to start (+15 pts)'}
-            </Text>
-          </View>
-        </View>
-        {ninVerified && faceMatched && (
-          <View style={[styles.actionBadge, {backgroundColor: '#D1FAE5'}]}>
-            <Text style={[styles.actionBadgeText, {color: '#065F46'}]}>Done</Text>
-          </View>
-        )}
-      </TouchableOpacity>
-
-      {/* Face Match hint */}
-      {ninVerified && !faceMatched && (
-        <View style={[styles.actionCard, {borderColor: '#FEF3C7', borderWidth: 1}]}>
-          <View style={styles.actionCardLeft}>
-            <View style={[styles.actionIcon, {backgroundColor: '#FEF3C7'}]}>
-              <Text style={styles.actionIconText}>👤</Text>
-            </View>
-            <View style={styles.actionCardInfo}>
-              <Text style={styles.actionCardTitle}>Face Match Pending</Text>
-              <Text style={styles.actionCardDesc}>
-                Submit a selfie with your NIN via the modal above to complete face match
-              </Text>
-            </View>
-          </View>
-        </View>
-      )}
-
-      {/* BVN Card */}
+      {/* BVN Card — Primary verification */}
       <TouchableOpacity
         style={[styles.actionCard, bvnVerified && styles.actionCardDone]}
         onPress={() => !bvnVerified && setShowBvnModal(true)}
@@ -347,11 +300,13 @@ export default function KycScreen({navigation}: any) {
             <Text style={styles.actionIconText}>{bvnVerified ? '✓' : '!'}</Text>
           </View>
           <View style={styles.actionCardInfo}>
-            <Text style={styles.actionCardTitle}>{bvnVerified ? 'BVN Verified' : 'Verify BVN'}</Text>
+            <Text style={styles.actionCardTitle}>
+              {bvnVerified ? 'BVN Verified' : 'Verify BVN (Required)'}
+            </Text>
             <Text style={styles.actionCardDesc}>
               {bvnVerified
                 ? `Ref: ${status?.bvnVerificationRef || '-'}`
-                : 'Verify your BVN (+10 pts) to enable bank account setup'}
+                : 'Verify your Bank Verification Number (+10 pts) to enable bank account setup'}
             </Text>
           </View>
         </View>
@@ -380,7 +335,7 @@ export default function KycScreen({navigation}: any) {
               <Text style={styles.actionCardDesc}>
                 {bankAdded
                   ? `****${(status?.bankAccountNumber || '').slice(-4)}${status?.bankAccountName ? ` (${status.bankAccountName})` : ''}`
-                  : 'Add your bank account to receive payouts (+5 pts)'}
+                  : 'Link your bank account to receive payouts (+5 pts)'}
               </Text>
             </View>
           </View>
@@ -390,6 +345,55 @@ export default function KycScreen({navigation}: any) {
             </View>
           )}
         </TouchableOpacity>
+      )}
+
+      {/* NIN Status Card — Optional / secondary */}
+      <Text style={styles.optionalSectionTitle}>Optional Verification</Text>
+
+      <TouchableOpacity
+        style={[styles.actionCard, ninVerified && faceMatched && styles.actionCardDone]}
+        onPress={() => { if (!ninVerified || !faceMatched) { setNinNumber(''); setNinSelfie(''); setShowNinModal(true); } }}
+        activeOpacity={ninVerified && faceMatched ? 1 : 0.7}
+        disabled={ninVerified && faceMatched}>
+        <View style={styles.actionCardLeft}>
+          <View style={[styles.actionIcon, {backgroundColor: ninVerified && faceMatched ? '#D1FAE5' : '#FEF3C7'}]}>
+            <Text style={styles.actionIconText}>{ninVerified && faceMatched ? '✓' : '!'}</Text>
+          </View>
+          <View style={styles.actionCardInfo}>
+            <Text style={styles.actionCardTitle}>
+              {ninVerified && faceMatched ? 'NIN + Face Verified' : ninVerified ? 'NIN Verified (Face pending)' : 'Verify NIN (Optional)'}
+            </Text>
+            <Text style={styles.actionCardDesc}>
+              {ninVerified && faceMatched
+                ? `Ref: ${status?.ninVerificationRef || '-'}`
+                : ninVerified
+                  ? 'NIN verified, complete face match for more points'
+                  : 'National Identification Number (+15 pts)'}
+            </Text>
+          </View>
+        </View>
+        {ninVerified && faceMatched && (
+          <View style={[styles.actionBadge, {backgroundColor: '#D1FAE5'}]}>
+            <Text style={[styles.actionBadgeText, {color: '#065F46'}]}>Done</Text>
+          </View>
+        )}
+      </TouchableOpacity>
+
+      {/* Face Match hint */}
+      {ninVerified && !faceMatched && (
+        <View style={[styles.actionCard, {borderColor: '#FEF3C7', borderWidth: 1}]}>
+          <View style={styles.actionCardLeft}>
+            <View style={[styles.actionIcon, {backgroundColor: '#FEF3C7'}]}>
+              <Text style={styles.actionIconText}>👤</Text>
+            </View>
+            <View style={styles.actionCardInfo}>
+              <Text style={styles.actionCardTitle}>Face Match Pending</Text>
+              <Text style={styles.actionCardDesc}>
+                Submit a selfie to complete face match for bonus points
+              </Text>
+            </View>
+          </View>
+        </View>
       )}
 
       {/* Status Banner */}
@@ -594,6 +598,7 @@ const styles = StyleSheet.create({
   scoreSubtitle: {fontSize: FontSize.sm, color: Colors.light.textMuted, marginTop: 2},
   // Action cards
   sectionTitle: {fontSize: FontSize.xl, fontWeight: '600', color: Colors.light.text, marginBottom: Spacing.md, marginTop: Spacing.lg},
+  optionalSectionTitle: {fontSize: FontSize.md, fontWeight: '600', color: Colors.light.textMuted, marginBottom: Spacing.md, marginTop: Spacing.xl, textTransform: 'uppercase', letterSpacing: 0.5},
   actionCard: {backgroundColor: '#161b22', borderWidth: 1, borderColor: '#30363d',
     borderRadius: Radius.xl, padding: Spacing.lg, marginBottom: Spacing.sm, flexDirection: 'row', alignItems: 'center'},
   actionCardDone: {opacity: 0.7},
