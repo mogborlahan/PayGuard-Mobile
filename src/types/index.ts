@@ -37,7 +37,17 @@ export interface RegisterStep3VerifyEmail {
   otp: string;
 }
 
-export interface RegisterStep4SetupCredentials {
+export interface RegisterStep4SetPhone {
+  registrationToken: string;
+  phone: string;
+}
+
+export interface RegisterStep5VerifyPhone {
+  phone: string;
+  otp: string;
+}
+
+export interface RegisterStep6SetupCredentials {
   registrationToken: string;
   username: string;
   password: string;
@@ -52,6 +62,7 @@ export interface TransactionResult {
   id: string;
   reference: string;
   status: string;
+  displayStatus?: string;
   amount: number;
   currency: string;
   description?: string;
@@ -60,6 +71,16 @@ export interface TransactionResult {
   fundedAt?: string;
   deliveredAt?: string;
   releasedAt?: string;
+  buyerId?: string;
+  sellerId?: string;
+  buyerName?: string;
+  sellerName?: string;
+  buyerPhone?: string;
+  sellerPhone?: string;
+  buyerTrustScore?: number;
+  sellerTrustScore?: number;
+  riderName?: string;
+  riderPhone?: string;
 }
 
 export interface TransactionEvent {
@@ -196,6 +217,33 @@ export interface NotificationPreference {
   eventType: string;
   channel: string;
   isEnabled: boolean;
+}
+
+// ── Return ────────────────────────────────────────────────────────────
+
+export interface ReturnRecordResult {
+  id: string;
+  transactionId: string;
+  status: string;
+  faultParty?: string;
+  costResponsibility?: string;
+  returnDeadline?: string;
+  riderOrBusName?: string;
+  riderOrBusPhone?: string;
+  pickupStationName?: string;
+  handoffPhotoUrl?: string;
+  dispatchedAt?: string;
+  confirmedAt?: string;
+  sellerDisputedCondition?: boolean;
+  createdAt: string;
+}
+
+export interface SubmitReturnDispatchRequest {
+  riderOrBusName: string;
+  riderOrBusPhone: string;
+  pickupStationName?: string;
+  handoffPhotoUrl: string;
+  handoffPhotoTakenAt?: string;
 }
 
 // ── Delivery / Dispatch ────────────────────────────────────────────────

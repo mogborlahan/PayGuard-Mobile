@@ -6,10 +6,10 @@ import {
 import {useAuth} from '../../context/AuthContext';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
 
-type Step = 'nin' | 'email' | 'otp' | 'credentials' | 'done';
+type Step = 'nin' | 'email' | 'otp' | 'phone' | 'phoneOtp' | 'credentials' | 'done';
 
 export default function RegisterScreen({navigation}: any) {
-  const {registerNin, setEmail, verifyEmail, setupCredentials} = useAuth();
+  const {registerNin, setEmail, verifyEmail, setPhone, verifyPhone, setupCredentials} = useAuth();
 
   const [step, setStep] = useState<Step>('nin');
   const [loading, setLoading] = useState(false);
@@ -19,6 +19,8 @@ export default function RegisterScreen({navigation}: any) {
   const [nin, setNin] = useState('');
   const [email, setEmailField] = useState('');
   const [otp, setOtp] = useState('');
+  const [phone, setPhoneField] = useState('');
+  const [phoneOtp, setPhoneOtp] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
 
@@ -70,6 +72,38 @@ export default function RegisterScreen({navigation}: any) {
     if (err) {
       setError(err);
     } else {
+      setStep('phone');
+    }
+  };
+
+  const handleSetPhone = async () => {
+    if (!phone.trim() || phone.trim().length < 7) {
+      setError('Please enter a valid phone number');
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    const err = await setPhone(registrationToken, phone.trim());
+    setLoading(false);
+    if (err) {
+      setError(err);
+    } else {
+      setStep('phoneOtp');
+    }
+  };
+
+  const handleVerifyPhone = async () => {
+    if (!phoneOtp.trim()) {
+      setError('OTP is required');
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    const err = await verifyPhone(phone.trim(), phoneOtp.trim());
+    setLoading(false);
+    if (err) {
+      setError(err);
+    } else {
       setStep('credentials');
     }
   };
@@ -99,7 +133,7 @@ export default function RegisterScreen({navigation}: any) {
       case 'nin':
         return (
           <>
-            <Text style={styles.title}>Step 1 of 4</Text>
+            <Text style={styles.title}>Step 1 of 6</Text>
             <Text style={styles.subtitle}>Enter your National Identification Number (NIN)</Text>
             <View>
               <Text style={styles.label}>NIN</Text>
@@ -118,7 +152,7 @@ export default function RegisterScreen({navigation}: any) {
       case 'email':
         return (
           <>
-            <Text style={styles.title}>Step 2 of 4</Text>
+            <Text style={styles.title}>Step 2 of 6</Text>
             <Text style={styles.subtitle}>Set your email address</Text>
             <View>
               <Text style={styles.label}>Email</Text>
@@ -137,7 +171,7 @@ export default function RegisterScreen({navigation}: any) {
       case 'otp':
         return (
           <>
-            <Text style={styles.title}>Step 3 of 4</Text>
+            <Text style={styles.title}>Step 3 of 6</Text>
             <Text style={styles.subtitle}>Enter the verification code sent to your email</Text>
             <View>
               <Text style={styles.label}>Verification Code</Text>
@@ -153,10 +187,49 @@ export default function RegisterScreen({navigation}: any) {
           </>
         );
 
+      case 'phone':
+        return (
+          <>
+            <Text style={styles.title}>Step 4 of 6</Text>
+            <Text style={styles.subtitle}>Enter your phone number for verification</Text>
+            <View>
+              <Text style={styles.label}>Phone Number</Text>
+              <TextInput style={styles.input} value={phone} onChangeText={setPhoneField}
+                placeholder="08012345678" placeholderTextColor={Colors.dark.textMuted}
+                keyboardType="phone-pad" maxLength={15} />
+              <Text style={styles.hint}>A voice OTP will be sent to this number</Text>
+            </View>
+            <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]}
+              onPress={handleSetPhone} disabled={loading} activeOpacity={0.8}>
+              {loading ? <ActivityIndicator color="#000" size="small" /> :
+                <Text style={styles.buttonText}>Send Voice OTP</Text>}
+            </TouchableOpacity>
+          </>
+        );
+
+      case 'phoneOtp':
+        return (
+          <>
+            <Text style={styles.title}>Step 5 of 6</Text>
+            <Text style={styles.subtitle}>Enter the voice OTP sent to your phone</Text>
+            <View>
+              <Text style={styles.label}>Verification Code</Text>
+              <TextInput style={styles.input} value={phoneOtp} onChangeText={setPhoneOtp}
+                placeholder="6-digit code" placeholderTextColor={Colors.dark.textMuted}
+                keyboardType="number-pad" maxLength={6} />
+            </View>
+            <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]}
+              onPress={handleVerifyPhone} disabled={loading} activeOpacity={0.8}>
+              {loading ? <ActivityIndicator color="#000" size="small" /> :
+                <Text style={styles.buttonText}>Verify Phone</Text>}
+            </TouchableOpacity>
+          </>
+        );
+
       case 'credentials':
         return (
           <>
-            <Text style={styles.title}>Step 4 of 4</Text>
+            <Text style={styles.title}>Step 6 of 6</Text>
             <Text style={styles.subtitle}>Set your username and password</Text>
             <View>
               <Text style={styles.label}>Username</Text>

@@ -2,39 +2,27 @@
   "migIndex": 1,
   "data": [
     {
-      "path": "assets/fonts/Ubuntu-Bold.ttf",
-      "sha1": "6c3efcd7ecea59874a16d313247c5eba6bf3e08c"
-    },
-    {
-      "path": "assets/fonts/Ubuntu-Medium.ttf",
-      "sha1": "a73a514d0fab786e1c4e6154e5af72dbf143643c"
-    },
-    {
-      "path": "assets/fonts/Ubuntu-Regular.ttf",
-      "sha1": "cefdbc90125073c6cc2f4af0460ca15b2b28c9e1"
-    },
-    {
-      "path": "assets/fonts/Geist-Regular.ttf",
+      "path": "assets/fonts/Comfortaa-Regular.ttf",
       "sha1": ""
     },
     {
-      "path": "assets/fonts/Geist-Medium.ttf",
+      "path": "assets/fonts/Comfortaa-Medium.ttf",
       "sha1": ""
     },
     {
-      "path": "assets/fonts/Geist-Bold.ttf",
+      "path": "assets/fonts/Comfortaa-Bold.ttf",
       "sha1": ""
     },
     {
-      "path": "assets/fonts/GeistMono-Regular.ttf",
+      "path": "assets/fonts/JetBrainsMono-Regular.ttf",
       "sha1": ""
     },
     {
-      "path": "assets/fonts/GeistMono-Medium.ttf",
+      "path": "assets/fonts/JetBrainsMono-Medium.ttf",
       "sha1": ""
     },
     {
-      "path": "assets/fonts/GeistMono-Bold.ttf",
+      "path": "assets/fonts/JetBrainsMono-Bold.ttf",
       "sha1": ""
     }
   ]

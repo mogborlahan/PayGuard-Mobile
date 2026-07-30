@@ -79,10 +79,10 @@ export const Radius = {
 } as const;
 
 export const FontFamily = {
-  regular: 'Geist-Regular, Ubuntu-Regular',
-  medium: 'Geist-Medium, Ubuntu-Medium',
-  bold: 'Geist-Bold, Ubuntu-Bold',
-  mono: 'GeistMono, SF Mono, JetBrains Mono, Fira Code, monospace',
+  regular: 'Comfortaa-Regular',
+  medium: 'Comfortaa-Medium',
+  bold: 'Comfortaa-Bold',
+  mono: 'JetBrainsMono-Regular, SF Mono, JetBrains Mono, Fira Code, monospace',
 } as const;
 
 export const FontSize = {

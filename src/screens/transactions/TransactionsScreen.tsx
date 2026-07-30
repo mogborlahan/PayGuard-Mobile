@@ -10,15 +10,19 @@ import StatusBadge from '../../components/StatusBadge';
 import SkeletonLoader from '../../components/SkeletonLoader';
 import EmptyState from '../../components/EmptyState';
 import {parseDescription} from '../../utils/transaction';
+import {useAuth} from '../../context/AuthContext';
 
 const TABS = ['All', 'Pending', 'Funded', 'InProgress', 'Delivered', 'Released', 'Cancelled'];
+const ROLE_FILTERS = ['All', 'Buyer', 'Seller'];
 
 export default function TransactionsScreen({navigation}: any) {
+  const {user} = useAuth();
   const [txns, setTxns] = useState<TransactionResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState('All');
+  const [roleFilter, setRoleFilter] = useState('All');
   const mountedRef = useRef(true);
 
   const loadData = useCallback(async () => {
@@ -53,6 +57,8 @@ export default function TransactionsScreen({navigation}: any) {
 
   const filtered = txns.filter(t => {
     if (activeTab !== 'All' && t.status !== activeTab) return false;
+    if (roleFilter === 'Buyer' && t.buyerId !== user?.userId) return false;
+    if (roleFilter === 'Seller' && t.sellerId !== user?.userId) return false;
     if (search) {
       const q = search.toLowerCase();
       return t.reference?.toLowerCase().includes(q) ||
@@ -83,6 +89,17 @@ export default function TransactionsScreen({navigation}: any) {
           placeholder="Search by reference..." placeholderTextColor={Colors.dark.textMuted} />
       </View>
 
+      {/* Role filter: All / Buyer / Seller */}
+      <View style={styles.roleRow}>
+        {ROLE_FILTERS.map(role => (
+          <TouchableOpacity key={role}
+            style={[styles.roleBtn, roleFilter === role && styles.roleBtnActive]}
+            onPress={() => setRoleFilter(role)}>
+            <Text style={[styles.roleBtnText, roleFilter === role && styles.roleBtnTextActive]}>{role}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs}>
         {TABS.map(tab => (
           <TouchableOpacity key={tab} style={[styles.tab, activeTab === tab && styles.tabActive]}
@@ -104,7 +121,7 @@ export default function TransactionsScreen({navigation}: any) {
             onPress={() => navigation.navigate('TransactionDetail', {id: txn.id})}>
             <View style={styles.txnHeader}>
               <Text style={styles.txnRef}>{txn.reference}</Text>
-              <StatusBadge status={txn.status} size="sm" />
+              <StatusBadge status={txn.displayStatus || txn.status} size="sm" />
             </View>
             <Text style={styles.txnAmount}>
               {txn.amount.toLocaleString()} <Text style={styles.txnCurrency}>{txn.currency}</Text>
@@ -118,6 +135,12 @@ export default function TransactionsScreen({navigation}: any) {
                 </View>
               );
             })()}
+            {txn.riderName ? (
+              <View style={styles.riderRow}>
+                <Text style={styles.riderLabel}>Rider:</Text>
+                <Text style={styles.riderValue}>{txn.riderName}{txn.riderPhone ? ` (${txn.riderPhone})` : ''}</Text>
+              </View>
+            ) : null}
             <View style={styles.txnMeta}>
               <Text style={styles.txnDate}>
                 {new Date(txn.createdAt).toLocaleDateString('en-US', {
@@ -161,4 +184,48 @@ const styles = StyleSheet.create({
   txnMeta: {flexDirection: 'row', justifyContent: 'space-between', marginTop: Spacing.sm},
   txnDate: {fontSize: FontSize.xs, color: Colors.light.textMuted},
   txnMetaText: {fontSize: FontSize.xs, color: Colors.light.textMuted},
+  roleRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    marginBottom: Spacing.md,
+  },
+  roleBtn: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radius.pill,
+    borderWidth: 1.5,
+    borderColor: '#30363d',
+  },
+  roleBtnActive: {
+    backgroundColor: Colors.accent,
+    borderColor: Colors.accent,
+  },
+  roleBtnText: {
+    fontSize: FontSize.xs,
+    fontWeight: '600',
+    color: Colors.light.textSecondary,
+  },
+  roleBtnTextActive: {
+    color: '#000',
+  },
+  riderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 4,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    backgroundColor: Colors.accentLight,
+    borderRadius: Radius.sm,
+  },
+  riderLabel: {
+    fontSize: FontSize.xs,
+    color: Colors.accent,
+    fontWeight: '600',
+    marginRight: 4,
+  },
+  riderValue: {
+    fontSize: FontSize.xs,
+    color: Colors.light.text,
+    fontWeight: '500',
+  },
 });

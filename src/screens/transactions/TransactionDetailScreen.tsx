@@ -1,7 +1,10 @@
 import React, {useState, useEffect, useRef} from 'react';
-import {View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator} from 'react-native';
+import {View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Modal} from 'react-native';
 import {escrowApi} from '../../api/escrow';
-import {TransactionDetail, TransactionEvent, PaymentReceiptResult, SubmitDispatchRequest} from '../../types';
+import {
+  TransactionDetail, TransactionEvent, PaymentReceiptResult, SubmitDispatchRequest,
+  DeliveryRecordDetailResult, ReturnRecordResult, SubmitReturnDispatchRequest,
+} from '../../types';
 import StatusBadge from '../../components/StatusBadge';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import DeadlineTimer from '../../components/DeadlineTimer';
@@ -69,12 +72,46 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   const [informalAck, setInformalAck] = useState(false);
   const dispatchTypes = ['InformalRider', 'FormalCourier', 'BusPark'];
 
+  // ── Delivery & Return records ──────────────────────────────────────
+  const [deliveryRecord, setDeliveryRecord] = useState<DeliveryRecordDetailResult | null>(null);
+  const [returnRecord, setReturnRecord] = useState<ReturnRecordResult | null>(null);
+
+  // ── PIN confirmation state ─────────────────────────────────────────
+  const [showPinForm, setShowPinForm] = useState(false);
+  const [deliveryPin, setDeliveryPin] = useState('');
+
+  // ── DTMF mock form state ──────────────────────────────────────────
+  const [showDtmfForm, setShowDtmfForm] = useState(false);
+  const [dtmfCallSid, setDtmfCallSid] = useState('');
+  const [dtmfDigits, setDtmfDigits] = useState('');
+  const [dtmfIsDispatchLeg, setDtmfIsDispatchLeg] = useState(true);
+
+  // ── Return dispatch form state ────────────────────────────────────
+  const [showReturnForm, setShowReturnForm] = useState(false);
+  const [retRiderName, setRetRiderName] = useState('');
+  const [retRiderPhone, setRetRiderPhone] = useState('');
+  const [retStation, setRetStation] = useState('');
+  const [retPhotoUrl, setRetPhotoUrl] = useState('');
+
+  // ── Return PIN state ─────────────────────────────────────────────
+  const [showReturnPinForm, setShowReturnPinForm] = useState(false);
+  const [returnPin, setReturnPin] = useState('');
+
   useEffect(() => {
     mountedRef.current = true;
     (async () => {
       try {
         const data = await escrowApi.getDetail(id);
         if (mountedRef.current) setDetail(data);
+
+        // Auto-fetch delivery and return records
+        let del, ret;
+        try { del = await escrowApi.getDeliveryRecord(id); } catch {}
+        try { ret = await escrowApi.getReturnRecord(id); } catch {}
+        if (mountedRef.current) {
+          setDeliveryRecord(del ?? null);
+          setReturnRecord(ret ?? null);
+        }
 
         // Auto-fetch receipt if the transaction is released/completed
         if (data?.status === 'Released' || data?.status === 'Completed') {
@@ -142,6 +179,140 @@ export default function TransactionDetailScreen({route, navigation}: any) {
       if (mountedRef.current) setDetail(d);
     }
     catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Dispatch failed'); }
+    setBusy(false);
+  };
+
+  // ── IVR Actions ──────────────────────────────────────────────────
+  const handleTriggerDispatchCall = async () => {
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      await escrowApi.triggerDispatchCall(id);
+      setSuccess('Dispatch call connected!');
+      const d = await escrowApi.getDeliveryRecord(id);
+      if (mountedRef.current) setDeliveryRecord(d);
+    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Call failed'); }
+    setBusy(false);
+  };
+
+  const handleInitiateDeliveryCall = async () => {
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      await escrowApi.initiateDeliveryCall(id);
+      setSuccess('Delivery IVR initiated!');
+    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Call failed'); }
+    setBusy(false);
+  };
+
+  const handleStillWaiting = async () => {
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      await escrowApi.stillWaiting(id);
+      setSuccess('Still waiting ping sent. Overdue timer extended.');
+    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Ping failed'); }
+    setBusy(false);
+  };
+
+  // ── PIN Confirmation ─────────────────────────────────────────────
+  const handleConfirmDeliveryByPin = async () => {
+    if (!deliveryPin || deliveryPin.length !== 6 || !/^[0-9]{6}$/.test(deliveryPin)) {
+      setError('Please enter a valid 6-digit PIN');
+      return;
+    }
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      await escrowApi.confirmDeliveryByPin(id, deliveryPin);
+      setSuccess('Delivery confirmed!');
+      setShowPinForm(false);
+      setDeliveryPin('');
+      const d = await escrowApi.getDetail(id);
+      if (mountedRef.current) setDetail(d);
+    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'PIN confirmation failed'); }
+    setBusy(false);
+  };
+
+  // ── DTMF Mock ────────────────────────────────────────────────────
+  const handleSubmitDtmf = async () => {
+    if (!dtmfCallSid.trim()) { setError('Call SID is required'); return; }
+    if (!dtmfDigits || dtmfDigits.length !== 4 || !/^[0-9]{4}$/.test(dtmfDigits)) {
+      setError('Please enter a valid 4-digit PIN');
+      return;
+    }
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      const res = await escrowApi.mockEnterDtmf(dtmfCallSid.trim(), dtmfDigits, dtmfIsDispatchLeg);
+      setSuccess(res?.verified ? 'DTMF verified! PIN correct.' : 'DTMF submitted. PIN incorrect.');
+      setShowDtmfForm(false);
+      setDtmfCallSid(''); setDtmfDigits('');
+    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'DTMF failed'); }
+    setBusy(false);
+  };
+
+  // ── Reissue Delivery ─────────────────────────────────────────────
+  const handleReissueDelivery = async () => {
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      await escrowApi.reissueDelivery(id);
+      setSuccess('Delivery reissued!');
+      const d = await escrowApi.getDeliveryRecord(id);
+      if (mountedRef.current) setDeliveryRecord(d);
+    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Reissue failed'); }
+    setBusy(false);
+  };
+
+  // ── Return Flow ──────────────────────────────────────────────────
+  const handleSubmitReturn = async () => {
+    if (!retRiderName.trim() || !retRiderPhone.trim()) {
+      setError('Rider name and phone are required');
+      return;
+    }
+    if (!retPhotoUrl.trim()) {
+      setError('Handoff photo URL is required');
+      return;
+    }
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      const req: SubmitReturnDispatchRequest = {
+        riderOrBusName: retRiderName.trim(),
+        riderOrBusPhone: retRiderPhone.trim(),
+        pickupStationName: retStation.trim() || undefined,
+        handoffPhotoUrl: retPhotoUrl.trim(),
+        handoffPhotoTakenAt: new Date().toISOString(),
+      };
+      await escrowApi.submitReturnDispatch(id, req);
+      setSuccess('Return dispatched!');
+      setShowReturnForm(false);
+      setRetRiderName(''); setRetRiderPhone(''); setRetStation(''); setRetPhotoUrl('');
+      const r = await escrowApi.getReturnRecord(id);
+      if (mountedRef.current) setReturnRecord(r);
+    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Return dispatch failed'); }
+    setBusy(false);
+  };
+
+  const handleConfirmReturnByPin = async () => {
+    if (!returnPin || returnPin.length !== 6 || !/^[0-9]{6}$/.test(returnPin)) {
+      setError('Please enter a valid 6-digit PIN');
+      return;
+    }
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      await escrowApi.confirmReturnByPin(id, returnPin);
+      setSuccess('Return confirmed! Refund will proceed.');
+      setShowReturnPinForm(false);
+      setReturnPin('');
+      const r = await escrowApi.getReturnRecord(id);
+      if (mountedRef.current) setReturnRecord(r);
+    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'PIN confirmation failed'); }
+    setBusy(false);
+  };
+
+  const handleDisputeReturnCondition = async () => {
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      await escrowApi.disputeReturnCondition(id);
+      setSuccess('Return condition disputed. Admin will review.');
+      const r = await escrowApi.getReturnRecord(id);
+      if (mountedRef.current) setReturnRecord(r);
+    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Failed to dispute'); }
     setBusy(false);
   };
 
@@ -297,7 +468,6 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           <View style={styles.dispatchForm}>
             <Text style={styles.dispatchTitle}>Dispatch Details</Text>
 
-            {/* Dispatch Type selector */}
             <View style={styles.dispatchTypeRow}>
               {dispatchTypes.map(dt => (
                 <TouchableOpacity key={dt}
@@ -382,16 +552,286 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           </>
         )}
 
+        {/* ── IVR: Trigger Dispatch Call (Seller, InProgress with delivery) ── */}
+        {detail.status === 'InProgress' && isSeller && deliveryRecord && deliveryRecord.status === 'DispatchPinIssued' && (
+          <TouchableOpacity style={styles.btnPrimary} onPress={handleTriggerDispatchCall} disabled={busy}>
+            {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}> Call Rider (IVR)</Text>}
+          </TouchableOpacity>
+        )}
+
+        {/* ── IVR: Initiate Delivery Call (Buyer, InProgress with delivery in transit) ── */}
+        {detail.status === 'InProgress' && !isSeller && deliveryRecord && (deliveryRecord.status === 'InTransit' || deliveryRecord.status === 'DispatchConfirmed') && (
+          <TouchableOpacity style={styles.btnPrimary} onPress={handleInitiateDeliveryCall} disabled={busy}>
+            {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}> Initiate Delivery IVR</Text>}
+          </TouchableOpacity>
+        )}
+
+        {/* ── Still Waiting (Buyer, InProgress with delivery in transit) ── */}
+        {detail.status === 'InProgress' && !isSeller && deliveryRecord && (deliveryRecord.status === 'InTransit' || deliveryRecord.status === 'DispatchConfirmed') && (
+          <TouchableOpacity style={styles.btnOutline} onPress={handleStillWaiting} disabled={busy}>
+            {busy ? <ActivityIndicator color={Colors.light.textMuted} /> : <Text style={styles.btnOutlineText}> Still Waiting</Text>}
+          </TouchableOpacity>
+        )}
+
+        {/* ── PIN Delivery Confirmation (Buyer, InProgress with dispatch submitted) ── */}
+        {detail.status === 'InProgress' && !isSeller && !showPinForm && (
+          <TouchableOpacity style={styles.btnPrimary} onPress={() => setShowPinForm(true)} disabled={busy}>
+            <Text style={styles.btnPrimaryText}>Enter PIN to Confirm</Text>
+          </TouchableOpacity>
+        )}
+
+        {detail.status === 'InProgress' && !isSeller && showPinForm && (
+          <View style={styles.dispatchForm}>
+            <Text style={styles.dispatchTitle}>Confirm Delivery</Text>
+            <Text style={{color: Colors.light.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md}}>
+              Enter the 6-digit delivery PIN you received from the rider.
+            </Text>
+            <TextInput style={[styles.input, {fontSize: 24, letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
+              value={deliveryPin} onChangeText={setDeliveryPin}
+              placeholder="000000" maxLength={6} keyboardType="number-pad"
+              placeholderTextColor={Colors.dark.textMuted} />
+            <View style={styles.dispatchActions}>
+              <TouchableOpacity style={styles.btnPrimary} onPress={handleConfirmDeliveryByPin}
+                disabled={busy || deliveryPin.length !== 6}>
+                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Confirm Delivery</Text>}
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.btnOutline} onPress={() => { setShowPinForm(false); setDeliveryPin(''); }}>
+                <Text style={styles.btnOutlineText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {/* ── DTMF Mock Form (any party, when delivery call in progress) ── */}
+        {deliveryRecord && (deliveryRecord.status === 'DispatchCallInProgress' || deliveryRecord.status === 'DeliveryCallInProgress') && !showDtmfForm && (
+          <TouchableOpacity style={styles.btnOutline} onPress={() => setShowDtmfForm(true)} disabled={busy}>
+            <Text style={styles.btnOutlineText}>Enter DTMF (Mock)</Text>
+          </TouchableOpacity>
+        )}
+
+        {showDtmfForm && (
+          <View style={styles.dispatchForm}>
+            <Text style={styles.dispatchTitle}>Mock DTMF Entry</Text>
+            <Text style={{color: Colors.light.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md}}>
+              Simulate entering DTMF digits for testing.
+            </Text>
+            <TextInput style={styles.input} value={dtmfCallSid} onChangeText={setDtmfCallSid}
+              placeholder="Call SID" placeholderTextColor={Colors.dark.textMuted} />
+            <TextInput style={[styles.input, {fontSize: 24, letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
+              value={dtmfDigits} onChangeText={setDtmfDigits}
+              placeholder="1234" maxLength={4} keyboardType="number-pad"
+              placeholderTextColor={Colors.dark.textMuted} />
+            <View style={styles.dispatchTypeRow}>
+              <TouchableOpacity style={[styles.dispatchTypeBtn, dtmfIsDispatchLeg && styles.dispatchTypeActive]}
+                onPress={() => setDtmfIsDispatchLeg(true)}>
+                <Text style={[styles.dispatchTypeText, dtmfIsDispatchLeg && styles.dispatchTypeTextActive]}>Dispatch</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.dispatchTypeBtn, !dtmfIsDispatchLeg && styles.dispatchTypeActive]}
+                onPress={() => setDtmfIsDispatchLeg(false)}>
+                <Text style={[styles.dispatchTypeText, !dtmfIsDispatchLeg && styles.dispatchTypeTextActive]}>Delivery</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.dispatchActions}>
+              <TouchableOpacity style={styles.btnPrimary} onPress={handleSubmitDtmf}
+                disabled={busy || !dtmfCallSid.trim() || dtmfDigits.length !== 4}>
+                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Submit DTMF</Text>}
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.btnOutline} onPress={() => { setShowDtmfForm(false); setDtmfCallSid(''); setDtmfDigits(''); }}>
+                <Text style={styles.btnOutlineText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {/* ── Reissue Delivery (when delivery locked) ───────────── */}
+        {deliveryRecord && deliveryRecord.status === 'DispatchLocked' && deliveryRecord.hasReissueAvailable && (
+          <TouchableOpacity style={styles.btnPrimary} onPress={handleReissueDelivery} disabled={busy}>
+            {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Reissue Delivery</Text>}
+          </TouchableOpacity>
+        )}
+
         {/* ── Dispute (either party) ───────────────────────────── */}
         {['Delivered', 'InProgress', 'Funded'].includes(detail.status) && (
           <TouchableOpacity style={styles.btnDanger} onPress={() => handleAction(() => escrowApi.dispute(id), 'Dispute opened.')} disabled={busy}>
             {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnDangerText}>Open Dispute</Text>}
           </TouchableOpacity>
         )}
+
+        {/* ── Return: Submit Return Dispatch (Buyer, when return required) ── */}
+        {returnRecord && returnRecord.status === 'ReturnRequired' && !isSeller && !showReturnForm && (
+          <TouchableOpacity style={styles.btnWarning} onPress={() => setShowReturnForm(true)} disabled={busy}>
+            <Text style={styles.btnWarningText}>Submit Return Dispatch</Text>
+          </TouchableOpacity>
+        )}
+
+        {showReturnForm && (
+          <View style={styles.dispatchForm}>
+            <Text style={styles.dispatchTitle}>Return Dispatch</Text>
+            <TextInput style={styles.input} value={retRiderName} onChangeText={setRetRiderName}
+              placeholder="Rider name *" placeholderTextColor={Colors.dark.textMuted} />
+            <TextInput style={styles.input} value={retRiderPhone} onChangeText={setRetRiderPhone}
+              placeholder="Rider phone *" keyboardType="phone-pad" placeholderTextColor={Colors.dark.textMuted} />
+            <TextInput style={styles.input} value={retStation} onChangeText={setRetStation}
+              placeholder="Pickup station (optional)" placeholderTextColor={Colors.dark.textMuted} />
+            <TextInput style={styles.input} value={retPhotoUrl} onChangeText={setRetPhotoUrl}
+              placeholder="Handoff photo URL *" placeholderTextColor={Colors.dark.textMuted} />
+            <View style={styles.dispatchActions}>
+              <TouchableOpacity style={styles.btnPrimary} onPress={handleSubmitReturn}
+                disabled={busy || !retRiderName.trim() || !retRiderPhone.trim() || !retPhotoUrl.trim()}>
+                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Submit Return</Text>}
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.btnOutline} onPress={() => { setShowReturnForm(false); setRetRiderName(''); setRetRiderPhone(''); setRetStation(''); setRetPhotoUrl(''); }}>
+                <Text style={styles.btnOutlineText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {/* ── Return: Confirm Return Receipt (Seller, when return dispatched) ── */}
+        {returnRecord && returnRecord.status === 'ReturnDispatchSubmitted' && isSeller && !showReturnPinForm && (
+          <TouchableOpacity style={styles.btnPrimary} onPress={() => setShowReturnPinForm(true)} disabled={busy}>
+            <Text style={styles.btnPrimaryText}>Confirm Return Receipt</Text>
+          </TouchableOpacity>
+        )}
+
+        {showReturnPinForm && (
+          <View style={styles.dispatchForm}>
+            <Text style={styles.dispatchTitle}>Confirm Return Receipt</Text>
+            <Text style={{color: Colors.light.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md}}>
+              Enter the 6-digit return PIN you received from the buyer.
+            </Text>
+            <TextInput style={[styles.input, {fontSize: 24, letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
+              value={returnPin} onChangeText={setReturnPin}
+              placeholder="000000" maxLength={6} keyboardType="number-pad"
+              placeholderTextColor={Colors.dark.textMuted} />
+            <View style={styles.dispatchActions}>
+              <TouchableOpacity style={styles.btnPrimary} onPress={handleConfirmReturnByPin}
+                disabled={busy || returnPin.length !== 6}>
+                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Confirm Receipt</Text>}
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.btnOutline} onPress={() => { setShowReturnPinForm(false); setReturnPin(''); }}>
+                <Text style={styles.btnOutlineText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {/* ── Return: Dispute Return Condition (Seller, after return receipt) ── */}
+        {returnRecord && (returnRecord.status === 'ReturnDispatchSubmitted' || returnRecord.status === 'ReturnReceiptConfirmed') && isSeller && !returnRecord.sellerDisputedCondition && (
+          <TouchableOpacity style={styles.btnDanger} onPress={handleDisputeReturnCondition} disabled={busy}>
+            {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnDangerText}>Dispute Item Condition</Text>}
+          </TouchableOpacity>
+        )}
       </View>
 
       {error ? <View style={styles.alert}><Text style={styles.alertDanger}>{error}</Text></View> : null}
       {success ? <View style={styles.alertSuccess}><Text style={styles.alertSuccessText}>{success}</Text></View> : null}
+
+      {/* ── Delivery Record ────────────────────────────────────────── */}
+      {deliveryRecord && deliveryRecord.status !== 'AwaitingDispatch' && (
+        <View style={styles.detailCard}>
+          <Text style={styles.sectionTitle}>Delivery Details</Text>
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Dispatch Type</Text>
+            <Text style={styles.detailValue}>{deliveryRecord.dispatchType}</Text>
+          </View>
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Rider / Bus</Text>
+            <Text style={styles.detailValue}>{deliveryRecord.riderOrBusName} ({deliveryRecord.riderOrBusPhone})</Text>
+          </View>
+          {deliveryRecord.pickupStationName ? (
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Pickup Station</Text>
+              <Text style={styles.detailValue}>{deliveryRecord.pickupStationName}</Text>
+            </View>
+          ) : null}
+          {deliveryRecord.formalCourierName ? (
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Courier</Text>
+              <Text style={styles.detailValue}>{deliveryRecord.formalCourierName} {deliveryRecord.formalCourierTrackingCode ? `(${deliveryRecord.formalCourierTrackingCode})` : ''}</Text>
+            </View>
+          ) : null}
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Status</Text>
+            <StatusBadge status={deliveryRecord.status} size="sm" />
+          </View>
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Dispatched</Text>
+            <Text style={styles.detailValue}>{new Date(deliveryRecord.dispatchedAt).toLocaleString()}</Text>
+          </View>
+          {deliveryRecord.confirmedAt ? (
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Confirmed</Text>
+              <Text style={styles.detailValue}>{new Date(deliveryRecord.confirmedAt).toLocaleString()}</Text>
+            </View>
+          ) : null}
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Still Waiting Pings</Text>
+            <Text style={styles.detailValue}>{deliveryRecord.stillWaitingPingCount} (last: {deliveryRecord.lastStillWaitingPing ? new Date(deliveryRecord.lastStillWaitingPing).toLocaleString() : 'None'})</Text>
+          </View>
+          {deliveryRecord.handoffPhotoUrl ? (
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Handoff Photo</Text>
+              <Text style={[styles.detailValue, {color: Colors.accent}]}>{deliveryRecord.handoffPhotoUrl}</Text>
+            </View>
+          ) : null}
+        </View>
+      )}
+
+      {/* ── Return Record ──────────────────────────────────────────── */}
+      {returnRecord && returnRecord.faultParty && returnRecord.faultParty !== 'None' && returnRecord.status && returnRecord.status !== 'None' && (
+        <View style={styles.detailCard}>
+          <Text style={styles.sectionTitle}>Return Details</Text>
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Status</Text>
+            <StatusBadge status={returnRecord.status} size="sm" />
+          </View>
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Fault Party</Text>
+            <Text style={styles.detailValue}>{returnRecord.faultParty}</Text>
+          </View>
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>Cost Responsibility</Text>
+            <Text style={styles.detailValue}>{returnRecord.costResponsibility || '-'}</Text>
+          </View>
+          {returnRecord.returnDeadline ? (
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Return Deadline</Text>
+              <Text style={styles.detailValue}>{new Date(returnRecord.returnDeadline).toLocaleString()}</Text>
+            </View>
+          ) : null}
+          {returnRecord.riderOrBusName ? (
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Rider / Bus</Text>
+              <Text style={styles.detailValue}>{returnRecord.riderOrBusName} ({returnRecord.riderOrBusPhone})</Text>
+            </View>
+          ) : null}
+          {returnRecord.handoffPhotoUrl ? (
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Handoff Photo</Text>
+              <Text style={[styles.detailValue, {color: Colors.accent}]}>{returnRecord.handoffPhotoUrl}</Text>
+            </View>
+          ) : null}
+          {returnRecord.dispatchedAt ? (
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Dispatched</Text>
+              <Text style={styles.detailValue}>{new Date(returnRecord.dispatchedAt).toLocaleString()}</Text>
+            </View>
+          ) : null}
+          {returnRecord.confirmedAt ? (
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Confirmed</Text>
+              <Text style={styles.detailValue}>{new Date(returnRecord.confirmedAt).toLocaleString()}</Text>
+            </View>
+          ) : null}
+          {returnRecord.sellerDisputedCondition ? (
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Condition Disputed</Text>
+              <Text style={[styles.detailValue, {color: Colors.danger}]}>Yes — Item Condition Disputed</Text>
+            </View>
+          ) : null}
+        </View>
+      )}
 
       {/* Progress Bar */}
       <View style={styles.progressCard}>
@@ -651,6 +1091,19 @@ const styles = StyleSheet.create({
   btnOutlineText: {
     color: Colors.light.textMuted,
     fontWeight: '600',
+    fontSize: FontSize.xl,
+  },
+  btnWarning: {
+    backgroundColor: Colors.warning,
+    borderRadius: Radius.lg,
+    padding: Spacing.lg,
+    alignItems: 'center',
+    minHeight: 48,
+    justifyContent: 'center',
+  },
+  btnWarningText: {
+    color: '#fff',
+    fontWeight: '700',
     fontSize: FontSize.xl,
   },
 

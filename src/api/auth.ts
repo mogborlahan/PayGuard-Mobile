@@ -39,8 +39,22 @@ export const authApi = {
     return data;
   },
 
-  // Step 4: Set username & password to complete registration — returns AuthResponse
-  async setupCredentials(req: RegisterStep4SetupCredentials): Promise<LoginResponse> {
+  // Step 4: Set phone number on pending registration — sends voice OTP
+  async setPhone(req: RegisterStep4SetPhone): Promise<{message: string}> {
+    const client = await getApiClient();
+    const {data} = await client.post('/api/v1/auth/set-phone', req);
+    return data;
+  },
+
+  // Step 5: Verify phone with OTP
+  async verifyPhone(req: RegisterStep5VerifyPhone): Promise<{message: string}> {
+    const client = await getApiClient();
+    const {data} = await client.post('/api/v1/auth/verify-phone', req);
+    return data;
+  },
+
+  // Step 6: Set username & password to complete registration — returns AuthResponse
+  async setupCredentials(req: RegisterStep6SetupCredentials): Promise<LoginResponse> {
     const client = await getApiClient();
     const {data} = await client.post('/api/v1/auth/setup-credentials', req);
     return data;

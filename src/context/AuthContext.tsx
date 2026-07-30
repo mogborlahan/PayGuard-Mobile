@@ -24,7 +24,11 @@ interface AuthContextType {
   setEmail: (registrationToken: string, email: string) => Promise<string | null>;
   /** NIN-only registration: step 3 — verify email with OTP */
   verifyEmail: (email: string, otp: string) => Promise<string | null>;
-  /** NIN-only registration: step 4 — set username & password, receives JWT */
+  /** NIN-only registration: step 4 — set phone number, sends voice OTP */
+  setPhone: (registrationToken: string, phone: string) => Promise<string | null>;
+  /** NIN-only registration: step 5 — verify phone with OTP */
+  verifyPhone: (phone: string, otp: string) => Promise<string | null>;
+  /** NIN-only registration: step 6 — set username & password, receives JWT */
   setupCredentials: (registrationToken: string, username: string, password: string) => Promise<string | null>;
   logout: () => Promise<void>;
   restoreSession: () => Promise<void>;
@@ -161,6 +165,24 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     }
   };
 
+  const setPhone = async (registrationToken: string, phone: string): Promise<string | null> => {
+    try {
+      await authApi.setPhone({registrationToken, phone});
+      return null;
+    } catch (err: any) {
+      return err?.response?.data?.error || err?.message || 'Failed to set phone number';
+    }
+  };
+
+  const verifyPhone = async (phone: string, otp: string): Promise<string | null> => {
+    try {
+      await authApi.verifyPhone({phone, otp});
+      return null;
+    } catch (err: any) {
+      return err?.response?.data?.error || err?.message || 'Phone verification failed';
+    }
+  };
+
   const setupCredentials = async (registrationToken: string, username: string, password: string): Promise<string | null> => {
     try {
       const res = await authApi.setupCredentials({registrationToken, username, password});
@@ -203,6 +225,8 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         registerNin,
         setEmail,
         verifyEmail,
+        setPhone,
+        verifyPhone,
         setupCredentials,
         logout,
         restoreSession,

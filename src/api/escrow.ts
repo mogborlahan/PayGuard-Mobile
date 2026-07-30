@@ -8,6 +8,8 @@ import {
   PaymentReceiptResult,
   SubmitDispatchRequest,
   DeliveryRecordDetailResult,
+  ReturnRecordResult,
+  SubmitReturnDispatchRequest,
 } from '../types';
 
 export const escrowApi = {
@@ -83,32 +85,123 @@ export const escrowApi = {
     return data;
   },
 
-  ///**
-  // * Trigger an outbound IVR call to the rider for dispatch confirmation.
-  // */
-  //async triggerDispatchCall(id: string): Promise<any> {
-  //  const client = await getApiClient();
-  //  const {data} = await client.post(`/api/delivery/${id}/trigger-dispatch-call`);
-  //  return data;
-  //},
-  //
-  ///**
-  // * Initiate delivery IVR call (buyer-side).
-  // */
-  //async initiateDeliveryCall(id: string): Promise<any> {
-  //  const client = await getApiClient();
-  //  const {data} = await client.post(`/api/delivery/${id}/initiate-delivery-call`);
-  //  return data;
-  //},
-  //
-  ///**
-  // * Enter mock DTMF digits for IVR verification during development.
-  // */
-  //async mockEnterDtmf(callSid: string, dtmfDigits: string, isDispatchLeg: boolean): Promise<any> {
-  //  const client = await getApiClient();
-  //  const {data} = await client.post('/api/delivery/mock-enter-dtmf', { callSid, dtmfDigits, isDispatchLeg });
-  //  return data;
-  //},
+  async triggerDispatchCall(id: string): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/delivery/${id}/trigger-dispatch-call`);
+    return data;
+  },
+
+  async initiateDeliveryCall(id: string): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/delivery/${id}/initiate-delivery-call`);
+    return data;
+  },
+
+  async mockEnterDtmf(callSid: string, dtmfDigits: string, isDispatchLeg: boolean): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post('/api/delivery/mock-enter-dtmf', { callSid, dtmfDigits, isDispatchLeg });
+    return data;
+  },
+
+  async stillWaiting(id: string): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/delivery/${id}/still-waiting`);
+    return data;
+  },
+
+  async getDeliveryRecord(id: string): Promise<DeliveryRecordDetailResult> {
+    const client = await getApiClient();
+    const {data} = await client.get(`/api/delivery/${id}/delivery`);
+    return data;
+  },
+
+  async confirmDeliveryByPin(id: string, pin: string): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/delivery/${id}/confirm-delivery`, { pin });
+    return data;
+  },
+
+  async reissueDelivery(id: string): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/delivery/${id}/reissue-delivery`);
+    return data;
+  },
+
+  // ── Return Flow ─────────────────────────────────────────────────────
+
+  async getReturnRecord(id: string): Promise<ReturnRecordResult> {
+    const client = await getApiClient();
+    const {data} = await client.get(`/api/delivery/${id}/return`);
+    return data;
+  },
+
+  async submitReturnDispatch(id: string, req: SubmitReturnDispatchRequest): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/delivery/${id}/submit-return`, req);
+    return data;
+  },
+
+  async confirmReturnByPin(id: string, pin: string): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/delivery/${id}/confirm-return`, { pin });
+    return data;
+  },
+
+  async disputeReturnCondition(id: string): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/delivery/${id}/dispute-return`);
+    return data;
+  },
+
+  // ── Mock Flow Endpoints (single-click testing) ────────────────────
+
+  async mockFund(id: string): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/mock/${id}/fund`);
+    return data;
+  },
+
+  async mockDispatch(id: string): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/mock/${id}/dispatch`);
+    return data;
+  },
+
+  async mockConfirmDelivery(id: string): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/mock/${id}/confirm-delivery`);
+    return data;
+  },
+
+  async mockRelease(id: string): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/mock/${id}/release`);
+    return data;
+  },
+
+  async mockDispute(id: string): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/mock/${id}/dispute`, { reason: 'Mock test dispute' });
+    return data;
+  },
+
+  async mockResolveDispute(id: string, inFavorOf?: string): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/mock/${id}/resolve-dispute`, { inFavorOf: inFavorOf || 'buyer' });
+    return data;
+  },
+
+  async mockReturn(id: string): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/mock/${id}/return`);
+    return data;
+  },
+
+  async mockRefund(id: string): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/mock/${id}/refund`);
+    return data;
+  },
 
   // ── Resolve Escrow ID (from .RN integration) ───────────────────────
 
