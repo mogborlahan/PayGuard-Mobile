@@ -84,6 +84,10 @@ export default function LoginScreen({navigation, route}: any) {
           </TouchableOpacity>
         </View>
 
+        <TouchableOpacity onPress={() => navigation.navigate('ForgotPassword')}>
+          <Text style={styles.linkSmall}>Forgot Password?</Text>
+        </TouchableOpacity>
+
         <TouchableOpacity onPress={() => navigation.navigate('Register')}>
           <Text style={styles.link}>Create an account</Text>
         </TouchableOpacity>
@@ -130,6 +134,7 @@ const styles = StyleSheet.create({
   buttonDisabled: {opacity: 0.5},
   buttonText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl},
   link: {color: Colors.accent, textAlign: 'center', marginTop: Spacing.xl, fontWeight: '500'},
+  linkSmall: {color: Colors.light.textSecondary, textAlign: 'center', marginTop: Spacing.md, fontWeight: '400', fontSize: FontSize.sm},
   trust: {flexDirection: 'row', justifyContent: 'center', gap: Spacing.sm, marginTop: Spacing['3xl']},
   trustBadge: {
     fontSize: FontSize.xs, color: Colors.accent, paddingHorizontal: 8, paddingVertical: 4,

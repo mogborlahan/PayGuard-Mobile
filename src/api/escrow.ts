@@ -13,9 +13,17 @@ import {
 } from '../types';
 
 export const escrowApi = {
-  async list(): Promise<TransactionResult[]> {
+  async list(params?: {role?: 'buyer' | 'seller'; page?: number; pageSize?: number; status?: string}): Promise<TransactionResult[]> {
     const client = await getApiClient();
-    const {data} = await client.get('/api/v1/escrow');
+    let endpoint = '/api/v1/escrow';
+    const query: any = {};
+    if (params?.role) {
+      endpoint = params.role === 'buyer' ? '/api/v1/escrow/buyer-transactions' : '/api/v1/escrow/seller-transactions';
+    }
+    if (params?.page) query.page = params.page;
+    if (params?.pageSize) query.pageSize = params.pageSize;
+    if (params?.status) query.status = params.status;
+    const {data} = await client.get(endpoint, {params: query});
     return data;
   },
 
@@ -154,6 +162,12 @@ export const escrowApi = {
   },
 
   // ── Mock Flow Endpoints (single-click testing) ────────────────────
+
+  async mockCreate(amount: number = 50000, currency: string = 'NGN', description: string = 'Mock E2E test'): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post('/api/v1/mock/create', { amount, currency, description });
+    return data;
+  },
 
   async mockFund(id: string): Promise<any> {
     const client = await getApiClient();

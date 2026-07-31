@@ -5,6 +5,7 @@ import {
   TransactionDetail, TransactionEvent, PaymentReceiptResult, SubmitDispatchRequest,
   DeliveryRecordDetailResult, ReturnRecordResult, SubmitReturnDispatchRequest,
 } from '../../types';
+import {Icons} from '../../icons';
 import StatusBadge from '../../components/StatusBadge';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import DeadlineTimer from '../../components/DeadlineTimer';
@@ -305,6 +306,25 @@ export default function TransactionDetailScreen({route, navigation}: any) {
     setBusy(false);
   };
 
+  // ── Mock Actions ─────────────────────────────────────────────────
+  const [showMockActions, setShowMockActions] = useState(false);
+
+  const handleMockFund = async () => {
+    handleAction(() => escrowApi.mockFund(id), 'Mock fund complete!');
+  };
+
+  const handleMockDispatch = async () => {
+    handleAction(() => escrowApi.mockDispatch(id), 'Mock dispatch complete!');
+  };
+
+  const handleMockConfirmDelivery = async () => {
+    handleAction(() => escrowApi.mockConfirmDelivery(id), 'Mock delivery confirmed!');
+  };
+
+  const handleMockRelease = async () => {
+    handleAction(() => escrowApi.mockRelease(id), 'Mock release complete!');
+  };
+
   const handleDisputeReturnCondition = async () => {
     setBusy(true); setError(''); setSuccess('');
     try {
@@ -340,7 +360,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
 
     return (
       <View style={{position:'relative', paddingLeft: 28}}>
-        <View style={{position:'absolute', left: 11, top: 10, bottom: 10, width: 2, backgroundColor: '#30363d', borderRadius: 1}} />
+        <View style={{position:'absolute', left: 11, top: 10, bottom: 10, width: 2, backgroundColor: Colors.dark.border, borderRadius: 1}} />
 
         {stageDefs.map((s, i) => {
           const isCompleted = i < currentIdx;
@@ -348,9 +368,9 @@ export default function TransactionDetailScreen({route, navigation}: any) {
 
           if (isTerminal && i > currentIdx) return null;
 
-          const dotColor = isCompleted ? Colors.success : isActive ? Colors.warning : Colors.light.textMuted;
-          const dotBg = isCompleted ? Colors.success : isActive ? Colors.warning : '#161b22';
-          const titleColor = isCompleted ? Colors.success : isActive ? Colors.warning : Colors.light.textMuted;
+          const dotColor = isCompleted ? Colors.success : isActive ? Colors.warning : Colors.dark.textMuted;
+          const dotBg = isCompleted ? Colors.success : isActive ? Colors.warning : Colors.dark.surface;
+          const titleColor = isCompleted ? Colors.success : isActive ? Colors.warning : Colors.dark.textMuted;
           const dotSize = isActive ? 14 : 12;
           const eventTime = getEventTime(s.key, txn);
 
@@ -367,9 +387,9 @@ export default function TransactionDetailScreen({route, navigation}: any) {
               </View>
               <View style={{paddingLeft: 4}}>
                 <Text style={{fontSize: 14, fontWeight: '600', color: titleColor}}>{s.label}</Text>
-                {eventTime ? <Text style={{fontSize: 11, color: Colors.light.textMuted, marginTop: 1}}>{eventTime}</Text> : null}
+                {eventTime ? <Text style={{fontSize: 11, color: Colors.dark.textMuted, marginTop: 1}}>{eventTime}</Text> : null}
                 {getStageDesc(s.key, isCompleted, isActive) ? (
-                  <Text style={{fontSize: 12, color: Colors.light.textMuted, lineHeight: 16, marginTop: 2}}>
+                  <Text style={{fontSize: 12, color: Colors.dark.textMuted, lineHeight: 16, marginTop: 2}}>
                     {getStageDesc(s.key, isCompleted, isActive)}
                   </Text>
                 ) : null}
@@ -389,7 +409,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
               <Text style={{fontSize: 14, fontWeight: '600', color: Colors.danger}}>
                 {txn.status === 'Disputed' ? 'Disputed' : txn.status}
               </Text>
-              <Text style={{fontSize: 12, color: Colors.light.textMuted, marginTop: 2}}>
+              <Text style={{fontSize: 12, color: Colors.dark.textMuted, marginTop: 2}}>
                 {txn.status === 'Disputed' ? 'A dispute has been opened' : 'Transaction ' + txn.status.toLowerCase()}
               </Text>
             </View>
@@ -401,7 +421,10 @@ export default function TransactionDetailScreen({route, navigation}: any) {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <TouchableOpacity onPress={() => navigation.goBack()}><Text style={styles.back}> Back</Text></TouchableOpacity>
+      <TouchableOpacity onPress={() => navigation.goBack()} style={{flexDirection: 'row', alignItems: 'center'}}>
+          <Icons.ArrowLeft size={18} color={Colors.accent} />
+          <Text style={styles.back}> Back</Text>
+        </TouchableOpacity>
 
       <View style={styles.headerCard}>
         <View style={styles.headerRow}>
@@ -569,7 +592,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         {/* ── Still Waiting (Buyer, InProgress with delivery in transit) ── */}
         {detail.status === 'InProgress' && !isSeller && deliveryRecord && (deliveryRecord.status === 'InTransit' || deliveryRecord.status === 'DispatchConfirmed') && (
           <TouchableOpacity style={styles.btnOutline} onPress={handleStillWaiting} disabled={busy}>
-            {busy ? <ActivityIndicator color={Colors.light.textMuted} /> : <Text style={styles.btnOutlineText}> Still Waiting</Text>}
+            {busy ? <ActivityIndicator color={Colors.dark.textMuted} /> : <Text style={styles.btnOutlineText}> Still Waiting</Text>}
           </TouchableOpacity>
         )}
 
@@ -583,7 +606,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         {detail.status === 'InProgress' && !isSeller && showPinForm && (
           <View style={styles.dispatchForm}>
             <Text style={styles.dispatchTitle}>Confirm Delivery</Text>
-            <Text style={{color: Colors.light.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md}}>
+            <Text style={{color: Colors.dark.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md}}>
               Enter the 6-digit delivery PIN you received from the rider.
             </Text>
             <TextInput style={[styles.input, {fontSize: 24, letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
@@ -612,7 +635,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         {showDtmfForm && (
           <View style={styles.dispatchForm}>
             <Text style={styles.dispatchTitle}>Mock DTMF Entry</Text>
-            <Text style={{color: Colors.light.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md}}>
+            <Text style={{color: Colors.dark.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md}}>
               Simulate entering DTMF digits for testing.
             </Text>
             <TextInput style={styles.input} value={dtmfCallSid} onChangeText={setDtmfCallSid}
@@ -697,7 +720,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         {showReturnPinForm && (
           <View style={styles.dispatchForm}>
             <Text style={styles.dispatchTitle}>Confirm Return Receipt</Text>
-            <Text style={{color: Colors.light.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md}}>
+            <Text style={{color: Colors.dark.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md}}>
               Enter the 6-digit return PIN you received from the buyer.
             </Text>
             <TextInput style={[styles.input, {fontSize: 24, letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
@@ -723,6 +746,45 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           </TouchableOpacity>
         )}
       </View>
+
+      {/* ── Mock Actions (testing shortcuts) ──────────────────────── */}
+      <TouchableOpacity
+        style={styles.mockToggle}
+        onPress={() => setShowMockActions(!showMockActions)}>
+        <Text style={styles.mockToggleText}>
+          {showMockActions ? '▾ Hide Mock Actions' : '▸ Mock Actions (Testing)'}
+        </Text>
+      </TouchableOpacity>
+
+      {showMockActions && (
+        <View style={styles.mockSection}>
+          <View style={styles.mockRow}>
+            {detail.status === 'AwaitingFunding' && (
+              <TouchableOpacity style={styles.mockBtn} onPress={handleMockFund} disabled={busy}>
+                {busy ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.mockBtnText}>M-Fund</Text>}
+              </TouchableOpacity>
+            )}
+            {detail.status === 'Funded' && (
+              <TouchableOpacity style={styles.mockBtn} onPress={handleMockDispatch} disabled={busy}>
+                {busy ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.mockBtnText}>M-Dispatch</Text>}
+              </TouchableOpacity>
+            )}
+            {detail.status === 'InProgress' && (
+              <TouchableOpacity style={styles.mockBtn} onPress={handleMockConfirmDelivery} disabled={busy}>
+                {busy ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.mockBtnText}>M-Confirm</Text>}
+              </TouchableOpacity>
+            )}
+            {detail.status === 'Delivered' && (
+              <TouchableOpacity style={styles.mockBtn} onPress={handleMockRelease} disabled={busy}>
+                {busy ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.mockBtnText}>M-Release</Text>}
+              </TouchableOpacity>
+            )}
+          </View>
+          <Text style={styles.mockHint}>
+            One-click mock actions for testing. Skips real payment/dispatch flows.
+          </Text>
+        </View>
+      )}
 
       {error ? <View style={styles.alert}><Text style={styles.alertDanger}>{error}</Text></View> : null}
       {success ? <View style={styles.alertSuccess}><Text style={styles.alertSuccessText}>{success}</Text></View> : null}
@@ -935,7 +997,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             </>
           ) : (
             <View style={styles.receiptEmpty}>
-              <Text style={styles.receiptEmptyIcon}>📄</Text>
+              <Icons.Transactions size={36} color={Colors.dark.textMuted} />
               <Text style={styles.receiptEmptyText}>Receipt not yet available</Text>
             </View>
           )}
@@ -946,31 +1008,31 @@ export default function TransactionDetailScreen({route, navigation}: any) {
 }
 
 const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: '#000'},
+  container: {flex: 1, backgroundColor: Colors.dark.bg},
   content: {padding: Spacing.lg, paddingBottom: 100},
   back: {color: Colors.accent, fontSize: FontSize.md, fontWeight: '500', marginBottom: Spacing.md},
-  headerCard: {backgroundColor: '#161b22', borderWidth: 1, borderColor: '#30363d',
+  headerCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
     borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg},
   headerRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: Spacing.md},
-  ref: {fontSize: FontSize.xs, color: Colors.light.textMuted},
-  amount: {fontSize: 36, fontWeight: '700', color: Colors.light.text, marginBottom: Spacing.sm},
-  currency: {fontSize: FontSize.xl, fontWeight: '500', color: Colors.light.textSecondary},
-  desc: {color: Colors.light.textSecondary, fontSize: FontSize.md},
+  ref: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
+  amount: {fontSize: 36, fontWeight: '700', color: Colors.dark.text, marginBottom: Spacing.sm},
+  currency: {fontSize: FontSize.xl, fontWeight: '500', color: Colors.dark.textSecondary},
+  desc: {color: Colors.dark.textSecondary, fontSize: FontSize.md},
   descWrap: {marginBottom: 4},
-  descCategory: {fontSize: 11, color: Colors.light.textMuted, marginBottom: 2},
-  notFound: {color: Colors.light.textMuted, textAlign: 'center', marginTop: 100, fontSize: FontSize.xl},
-  detailCard: {backgroundColor: '#161b22', borderWidth: 1, borderColor: '#30363d',
+  descCategory: {fontSize: 11, color: Colors.dark.textMuted, marginBottom: 2},
+  notFound: {color: Colors.dark.textMuted, textAlign: 'center', marginTop: 100, fontSize: FontSize.xl},
+  detailCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
     borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg},
-  sectionTitle: {fontSize: FontSize.xl, fontWeight: '600', color: Colors.light.text, marginBottom: Spacing.md},
+  sectionTitle: {fontSize: FontSize.xl, fontWeight: '600', color: Colors.dark.text, marginBottom: Spacing.md},
   detailRow: {flexDirection: 'row', justifyContent: 'space-between', paddingVertical: Spacing.sm},
-  detailLabel: {fontSize: FontSize.sm, color: Colors.light.textMuted},
-  detailValue: {fontSize: FontSize.sm, fontWeight: '500', color: Colors.light.text},
+  detailLabel: {fontSize: FontSize.sm, color: Colors.dark.textMuted},
+  detailValue: {fontSize: FontSize.sm, fontWeight: '500', color: Colors.dark.text},
   trustSection: {flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.lg},
   trustBadge: {fontSize: FontSize.xs, color: Colors.accent, paddingHorizontal: 8, paddingVertical: 4,
     backgroundColor: Colors.accentLight, borderRadius: Radius.sm, overflow: 'hidden'},
   actions: {gap: Spacing.md, marginBottom: Spacing.lg},
-  input: {backgroundColor: '#0d1117', borderWidth: 1.5, borderColor: '#30363d',
-    borderRadius: Radius.lg, padding: Spacing.md, color: '#e6edf3', fontSize: FontSize.md},
+  input: {backgroundColor: Colors.dark.bgSecondary, borderWidth: 1.5, borderColor: Colors.dark.border,
+    borderRadius: Radius.lg, padding: Spacing.md, color: Colors.dark.text, fontSize: FontSize.md},
   btnPrimary: {backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.lg,
     alignItems: 'center', minHeight: 48, justifyContent: 'center'},
   btnPrimaryText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl},
@@ -983,29 +1045,29 @@ const styles = StyleSheet.create({
   alertSuccess: {backgroundColor: Colors.successLight, borderRadius: Radius.md,
     padding: Spacing.md, marginBottom: Spacing.md},
   alertSuccessText: {color: Colors.success, fontSize: FontSize.md},
-  progressCard: {backgroundColor: '#161b22', borderWidth: 1, borderColor: '#30363d',
+  progressCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
     borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg},
   progressHeader: {flexDirection: 'row', justifyContent: 'space-between', marginBottom: Spacing.sm},
-  progressLabel: {fontSize: FontSize.sm, color: Colors.light.textSecondary},
-  progressPct: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.light.text},
-  progressBar: {height: 6, backgroundColor: '#0d1117', borderRadius: 3, overflow: 'hidden'},
+  progressLabel: {fontSize: FontSize.sm, color: Colors.dark.textSecondary},
+  progressPct: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.dark.text},
+  progressBar: {height: 6, backgroundColor: Colors.dark.bgSecondary, borderRadius: 3, overflow: 'hidden'},
   progressFill: {height: '100%', backgroundColor: Colors.accent, borderRadius: 3},
   progressLabels: {flexDirection: 'row', justifyContent: 'space-between', marginTop: 4},
-  progressEnd: {fontSize: 11, color: Colors.light.textMuted},
-  timelineCard: {backgroundColor: '#161b22', borderWidth: 1, borderColor: '#30363d',
+  progressEnd: {fontSize: 11, color: Colors.dark.textMuted},
+  timelineCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
     borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg},
   timelineItem: {flexDirection: 'row', gap: Spacing.md, paddingVertical: Spacing.sm},
   timelineDot: {width: 12, height: 12, borderRadius: 6, marginTop: 4},
   timelineContent: {flex: 1},
-  timelineStatus: {fontWeight: '600', fontSize: FontSize.md, color: Colors.light.text},
-  timelineDate: {fontSize: FontSize.xs, color: Colors.light.textMuted, marginTop: 2},
-  timelineNotes: {fontSize: FontSize.xs, color: Colors.light.textSecondary, marginTop: 2},
+  timelineStatus: {fontWeight: '600', fontSize: FontSize.md, color: Colors.dark.text},
+  timelineDate: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 2},
+  timelineNotes: {fontSize: FontSize.xs, color: Colors.dark.textSecondary, marginTop: 2},
 
   // Dispatch form styles
   dispatchForm: {
-    backgroundColor: '#0f1525',
+    backgroundColor: Colors.dark.bgSecondary,
     borderWidth: 1,
-    borderColor: '#1e2a45',
+    borderColor: Colors.dark.border,
     borderRadius: Radius.xl,
     padding: Spacing.xl,
     gap: Spacing.md,
@@ -1013,7 +1075,7 @@ const styles = StyleSheet.create({
   dispatchTitle: {
     fontSize: FontSize.lg,
     fontWeight: '700',
-    color: Colors.light.text,
+    color: Colors.dark.text,
     marginBottom: Spacing.sm,
   },
   dispatchTypeRow: {
@@ -1027,8 +1089,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: Radius.md,
     borderWidth: 1.5,
-    borderColor: '#30363d',
-    backgroundColor: '#0d1117',
+    borderColor: Colors.dark.border,
+    backgroundColor: Colors.dark.bgSecondary,
   },
   dispatchTypeActive: {
     borderColor: Colors.accent,
@@ -1037,7 +1099,7 @@ const styles = StyleSheet.create({
   dispatchTypeText: {
     fontSize: FontSize.xs,
     fontWeight: '600',
-    color: Colors.light.textSecondary,
+    color: Colors.dark.textSecondary,
   },
   dispatchTypeTextActive: {
     color: Colors.accent,
@@ -1053,10 +1115,10 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 4,
     borderWidth: 2,
-    borderColor: '#30363d',
+    borderColor: Colors.dark.border,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0d1117',
+    backgroundColor: Colors.dark.bgSecondary,
   },
   ackCheckboxActive: {
     borderColor: Colors.accent,
@@ -1070,7 +1132,7 @@ const styles = StyleSheet.create({
   ackLabel: {
     flex: 1,
     fontSize: FontSize.xs,
-    color: Colors.light.textSecondary,
+    color: Colors.dark.textSecondary,
     lineHeight: 16,
   },
   dispatchActions: {
@@ -1082,14 +1144,14 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: Radius.lg,
     borderWidth: 1.5,
-    borderColor: '#30363d',
+    borderColor: Colors.dark.border,
     padding: Spacing.lg,
     alignItems: 'center',
     minHeight: 48,
     justifyContent: 'center',
   },
   btnOutlineText: {
-    color: Colors.light.textMuted,
+    color: Colors.dark.textMuted,
     fontWeight: '600',
     fontSize: FontSize.xl,
   },
@@ -1109,9 +1171,9 @@ const styles = StyleSheet.create({
 
   // Receipt styles
   receiptCard: {
-    backgroundColor: '#0f1525',
+    backgroundColor: Colors.dark.bgSecondary,
     borderWidth: 1,
-    borderColor: '#1e2a45',
+    borderColor: Colors.dark.border,
     borderRadius: Radius.xl,
     padding: Spacing.xl,
     marginBottom: Spacing.lg,
@@ -1125,7 +1187,7 @@ const styles = StyleSheet.create({
   receiptTitle: {
     fontSize: FontSize.xl,
     fontWeight: '700',
-    color: Colors.light.text,
+    color: Colors.dark.text,
   },
   receiptVerifiedBadge: {
     backgroundColor: 'rgba(34,197,94,0.12)',
@@ -1146,7 +1208,7 @@ const styles = StyleSheet.create({
   },
   receiptRefLabel: {
     fontSize: FontSize.sm,
-    color: Colors.light.textMuted,
+    color: Colors.dark.textMuted,
   },
   receiptRefValue: {
     fontSize: FontSize.sm,
@@ -1156,7 +1218,7 @@ const styles = StyleSheet.create({
   },
   receiptDivider: {
     height: 1,
-    backgroundColor: '#1e2a45',
+    backgroundColor: Colors.dark.border,
     marginVertical: Spacing.md,
   },
   receiptAmountRow: {
@@ -1165,7 +1227,7 @@ const styles = StyleSheet.create({
   },
   receiptAmountLabel: {
     fontSize: FontSize.xs,
-    color: Colors.light.textMuted,
+    color: Colors.dark.textMuted,
     textTransform: 'uppercase',
     letterSpacing: 1,
     marginBottom: 4,
@@ -1173,13 +1235,13 @@ const styles = StyleSheet.create({
   receiptAmount: {
     fontSize: 32,
     fontWeight: '800',
-    color: Colors.light.text,
+    color: Colors.dark.text,
     letterSpacing: -0.5,
   },
   receiptCurrency: {
     fontSize: FontSize.lg,
     fontWeight: '500',
-    color: Colors.light.textSecondary,
+    color: Colors.dark.textSecondary,
   },
   receiptRow: {
     flexDirection: 'row',
@@ -1188,12 +1250,12 @@ const styles = StyleSheet.create({
   },
   receiptLabel: {
     fontSize: FontSize.sm,
-    color: Colors.light.textMuted,
+    color: Colors.dark.textMuted,
   },
   receiptValue: {
     fontSize: FontSize.sm,
     fontWeight: '500',
-    color: Colors.light.text,
+    color: Colors.dark.text,
   },
   receiptFooter: {
     marginTop: Spacing.lg,
@@ -1205,7 +1267,7 @@ const styles = StyleSheet.create({
   },
   receiptFooterText: {
     fontSize: 11,
-    color: Colors.light.textSecondary,
+    color: Colors.dark.textSecondary,
     textAlign: 'center',
     lineHeight: 16,
   },
@@ -1213,12 +1275,53 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: Spacing.xl,
   },
-  receiptEmptyIcon: {
-    fontSize: 36,
-    marginBottom: Spacing.sm,
-  },
+
   receiptEmptyText: {
     fontSize: FontSize.sm,
-    color: Colors.light.textMuted,
+    color: Colors.dark.textMuted,
+  },
+
+  // Mock Actions styles
+  mockToggle: {
+    paddingVertical: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  mockToggleText: {
+    fontSize: FontSize.sm,
+    color: Colors.dark.textMuted,
+    fontWeight: '600',
+  },
+  mockSection: {
+    backgroundColor: 'rgba(167,139,250,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(167,139,250,0.2)',
+    borderRadius: Radius.xl,
+    padding: Spacing.lg,
+    marginBottom: Spacing.lg,
+  },
+  mockRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+  },
+  mockBtn: {
+    backgroundColor: Colors.escrow,
+    borderRadius: Radius.lg,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.xl,
+    alignItems: 'center',
+    minWidth: 100,
+  },
+  mockBtnText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: FontSize.md,
+    fontFamily: 'monospace',
+  },
+  mockHint: {
+    fontSize: FontSize.xs,
+    color: Colors.dark.textMuted,
+    marginTop: Spacing.sm,
+    fontStyle: 'italic',
   },
 });

@@ -4,9 +4,16 @@ import {
   RegisterStep1Request,
   RegisterStep2SetEmail,
   RegisterStep3VerifyEmail,
-  RegisterStep4SetupCredentials,
+  RegisterStep4SetPhone,
+  RegisterStep5VerifyPhone,
+  RegisterStep6SetupCredentials,
   RegisterResponse,
   UserInfo,
+  SwitchRoleResponse,
+  StepUpInitiateResponse,
+  StepUpVerifyRequest,
+  ChangePasswordRequest,
+  UserRole,
 } from '../types';
 
 export const authApi = {
@@ -18,42 +25,36 @@ export const authApi = {
     return data;
   },
 
-  // Step 1: Register with NIN only — returns registrationToken
   async registerNin(req: RegisterStep1Request): Promise<RegisterResponse> {
     const client = await getApiClient();
     const {data} = await client.post('/api/v1/auth/register', req);
     return data;
   },
 
-  // Step 2: Set email on pending registration
   async setEmail(req: RegisterStep2SetEmail): Promise<{message: string}> {
     const client = await getApiClient();
     const {data} = await client.post('/api/v1/auth/set-email', req);
     return data;
   },
 
-  // Step 3: Verify email with OTP
   async verifyEmail(req: RegisterStep3VerifyEmail): Promise<{message: string}> {
     const client = await getApiClient();
     const {data} = await client.post('/api/v1/auth/verify-email', req);
     return data;
   },
 
-  // Step 4: Set phone number on pending registration — sends voice OTP
   async setPhone(req: RegisterStep4SetPhone): Promise<{message: string}> {
     const client = await getApiClient();
     const {data} = await client.post('/api/v1/auth/set-phone', req);
     return data;
   },
 
-  // Step 5: Verify phone with OTP
   async verifyPhone(req: RegisterStep5VerifyPhone): Promise<{message: string}> {
     const client = await getApiClient();
     const {data} = await client.post('/api/v1/auth/verify-phone', req);
     return data;
   },
 
-  // Step 6: Set username & password to complete registration — returns AuthResponse
   async setupCredentials(req: RegisterStep6SetupCredentials): Promise<LoginResponse> {
     const client = await getApiClient();
     const {data} = await client.post('/api/v1/auth/setup-credentials', req);
@@ -79,6 +80,42 @@ export const authApi = {
   async getProfile(): Promise<UserInfo> {
     const client = await getApiClient();
     const {data} = await client.get('/api/v1/auth/profile');
+    return data;
+  },
+
+  async switchRole(role: UserRole): Promise<SwitchRoleResponse> {
+    const client = await getApiClient();
+    const {data} = await client.post('/api/v1/auth/switch-role', {role});
+    return data;
+  },
+
+  async forgotPassword(email: string): Promise<{message: string}> {
+    const client = await getApiClient();
+    const {data} = await client.post('/api/v1/auth/forgot-password', {email});
+    return data;
+  },
+
+  async resetPassword(email: string, code: string, newPassword: string): Promise<{message: string}> {
+    const client = await getApiClient();
+    const {data} = await client.post('/api/v1/auth/reset-password', {email, code, newPassword});
+    return data;
+  },
+
+  async stepUpInitiate(): Promise<StepUpInitiateResponse> {
+    const client = await getApiClient();
+    const {data} = await client.post('/api/v1/auth/step-up/initiate');
+    return data;
+  },
+
+  async stepUpVerify(req: StepUpVerifyRequest): Promise<{message: string}> {
+    const client = await getApiClient();
+    const {data} = await client.post('/api/v1/auth/step-up/verify', req);
+    return data;
+  },
+
+  async logoutAll(): Promise<{message: string; revokedCount: number}> {
+    const client = await getApiClient();
+    const {data} = await client.post('/api/v1/auth/logout-all');
     return data;
   },
 };

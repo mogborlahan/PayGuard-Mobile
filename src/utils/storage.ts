@@ -6,6 +6,9 @@ const KEYS = {
   USER_INFO: '@payguard/user_info',
   API_BASE_URL: '@payguard/api_base_url',
   THEME: '@payguard/theme',
+  ACTIVE_ROLE: '@payguard/active_role',
+  DEVICE_ID: '@payguard/device_id',
+  REG_TOKEN: '@payguard/reg_token',
 } as const;
 
 export const SecureStorage = {
@@ -46,21 +49,38 @@ export const SecureStorage = {
     await AsyncStorageLib.setItem(KEYS.THEME, theme);
   },
 
+  //  Active Role 
+  async getActiveRole(): Promise<'Buyer' | 'Seller' | null> {
+    return (await AsyncStorageLib.getItem(KEYS.ACTIVE_ROLE)) as 'Buyer' | 'Seller' | null;
+  },
+  async setActiveRole(role: 'Buyer' | 'Seller'): Promise<void> {
+    await AsyncStorageLib.setItem(KEYS.ACTIVE_ROLE, role);
+  },
+
+  //  Registration Token (for multi-step registration persistence)
+  async getRegToken(): Promise<string | null> {
+    return AsyncStorageLib.getItem(KEYS.REG_TOKEN);
+  },
+  async setRegToken(token: string): Promise<void> {
+    await AsyncStorageLib.setItem(KEYS.REG_TOKEN, token);
+  },
+  async clearRegToken(): Promise<void> {
+    await AsyncStorageLib.removeItem(KEYS.REG_TOKEN);
+  },
+
   //  Device ID (persistent unique identifier for this device)
   async getOrCreateDeviceId(): Promise<string> {
-    const key = '@payguard/device_id';
-    let id = await AsyncStorageLib.getItem(key);
+    let id = await AsyncStorageLib.getItem(KEYS.DEVICE_ID);
     if (!id) {
-      // Generate a random identifier using Math.random + timestamp
       id = 'd_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 10) + Math.random().toString(36).substring(2, 6);
-      await AsyncStorageLib.setItem(key, id);
+      await AsyncStorageLib.setItem(KEYS.DEVICE_ID, id);
     }
     return id;
   },
 
   //  Clear all 
   async clearAll(): Promise<void> {
-    const keys: string[] = [...Object.values(KEYS), '@payguard/device_id'];
+    const keys: string[] = Object.values(KEYS);
     for (const key of keys) {
       await AsyncStorageLib.removeItem(key);
     }

@@ -1,122 +1,607 @@
-import React, {useState} from 'react';
-import {View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Alert} from 'react-native';
+import React, {useState, useEffect, useCallback} from 'react';
+import {
+  View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Alert,
+  Modal,
+} from 'react-native';
+import {useAuth} from '../../context/AuthContext';
+import {useToast} from '../../context/ToastContext';
+import {escrowApi} from '../../api/escrow';
 import {paymentLinkApi} from '../../api/paymentLink';
+import {Icons} from '../../icons';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
 
-const CATEGORIES = ['Electronics','Fashion','Services','Vehicles','RealEstate','Collectibles','Art','Food','Health','Sports','Books','Music','Toys','Home','Office','Other'];
+const CATEGORIES = ['Electronics','Fashion','Services','Vehicles','RealEstate','Food','Other'];
+const INSPECTION_OPTIONS = [
+  {label: 'None', value: 0},
+  {label: '24 hours', value: 24},
+  {label: '48 hours', value: 48},
+  {label: '72 hours', value: 72},
+  {label: '7 days', value: 168},
+];
+
+type Step = 'verify-buyer' | 'create-link' | 'done';
 
 export default function CreatePaymentLinkScreen({navigation}: any) {
-  const [cat, setCat] = useState(''); const [desc, setDesc] = useState(''); const [detailed, setDetailed] = useState('');
-  const [inspection, setInspection] = useState(48); const [qty, setQty] = useState(1); const [price, setPrice] = useState(0);
-  const [currency, setCurrency] = useState('NGN'); const [expiry, setExpiry] = useState(7);
-  const [submitting, setSubmitting] = useState(false); const [createdUrl, setCreatedUrl] = useState<string|null>(null);
+  const {user, activeRole} = useAuth();
+  const toast = useToast();
 
-  const subtotal = qty * price;
-  const buyerFee = subtotal * 0.01;
-  const sellerFee = subtotal * 0.01;
-  const sellerPayout = subtotal - sellerFee;
-  const totalPrice = subtotal + buyerFee;
+  // Step tracking
+  const [step, setStep] = useState<Step>('verify-buyer');
 
-  const handleSubmit = async () => {
+  // Step 1: Verify buyer
+  const [escrowIdInput, setEscrowIdInput] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const [verifiedBuyer, setVerifiedBuyer] = useState<{
+    id: string; firstName: string; lastName: string; trustBand: string; trustScore: number;
+  } | null>(null);
+
+  // Step 2: Create link form
+  const [title, setTitle] = useState('');
+  const [detailedDesc, setDetailedDesc] = useState('');
+  const [category, setCategory] = useState(CATEGORIES[0]);
+  const [unitPrice, setUnitPrice] = useState('');
+  const [quantity, setQuantity] = useState('1');
+  const [deliveryFee, setDeliveryFee] = useState('0');
+  const [inspection, setInspection] = useState(48);
+  const [imageUrls, setImageUrls] = useState<string[]>([]);
+  const [imageInput, setImageInput] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [createdUrl, setCreatedUrl] = useState<string | null>(null);
+  const [showCopyModal, setShowCopyModal] = useState(false);
+
+  const isKycOk = !!user?.escrowId;
+
+  // Fee preview
+  const priceNum = parseFloat(unitPrice) || 0;
+  const qtyNum = parseInt(quantity) || 1;
+  const deliveryNum = parseFloat(deliveryFee) || 0;
+  const itemTotal = priceNum * qtyNum;
+  const sellerFee = itemTotal * 0.01;
+  const payout = itemTotal - sellerFee + deliveryNum;
+
+  // KYC guard
+  useEffect(() => {
+    if (!isKycOk) {
+      Alert.alert(
+        'KYC Required',
+        'Your KYC status must be Verified to generate payment links. Complete KYC verification first.',
+        [{text: 'Go Back', onPress: () => navigation.goBack()}],
+      );
+    }
+  }, []);
+
+  // Step 1: Verify buyer
+  const handleVerifyBuyer = useCallback(async () => {
+    const id = escrowIdInput.trim().toUpperCase();
+    if (!id) { toast.warning('Please enter the buyer EscrowID'); return; }
+    setVerifying(true);
+    try {
+      const res = await escrowApi.resolveEscrowId(id);
+      setVerifiedBuyer(res);
+      toast.success('Buyer verified!');
+    } catch (err: any) {
+      Alert.alert('Not Found', 'Buyer not found. Double-check the EscrowID and try again.');
+    } finally {
+      setVerifying(false);
+    }
+  }, [escrowIdInput, toast]);
+
+  // Step 2: Create link
+  const handleCreate = useCallback(async () => {
+    if (!verifiedBuyer) { toast.warning('Please verify the buyer first'); return; }
+    if (!title.trim()) { toast.warning('Item title is required'); return; }
+    if (priceNum <= 0) { toast.warning('Price must be positive'); return; }
+    if (imageUrls.length === 0) { toast.warning('Please add at least 1 product image URL'); return; }
+
+    const desc = title.trim();
+    let detailDesc = detailedDesc.trim() || desc;
+    if (detailDesc.length < 10) detailDesc = desc + ' - ' + (detailDesc || 'standard item');
+
     setSubmitting(true);
     try {
       const result = await paymentLinkApi.create({
-        description: desc, detailedDescription: detailed, category: cat,
-        quantity: qty, unitPrice: price, currency,
-        expiresAt: new Date(Date.now() + expiry * 86400000).toISOString(),
+        description: desc,
+        detailedDescription: detailDesc,
+        category,
+        quantity: qtyNum,
+        unitPrice: priceNum,
+        currency: 'NGN',
+        expiresAt: new Date(Date.now() + 30 * 86400000).toISOString(),
         inspectionWindowHours: inspection,
-      });
+        deliveryFee: deliveryNum,
+        imageUrls: imageUrls.filter(Boolean),
+        buyerPublicId: verifiedBuyer.id,
+      } as any);
       setCreatedUrl(result.shareUrl);
-    } catch (e: any) { Alert.alert('Error', e?.response?.data?.error || e.message); }
-    setSubmitting(false);
+      setShowCopyModal(true);
+      toast.success('Payment link created!');
+    } catch (err: any) {
+      Alert.alert('Error', err?.response?.data?.error || err?.message || 'Failed to create payment link');
+    } finally {
+      setSubmitting(false);
+    }
+  }, [verifiedBuyer, title, detailedDesc, category, priceNum, qtyNum, deliveryNum, inspection, imageUrls, toast]);
+
+  const addImageUrl = () => {
+    const url = imageInput.trim();
+    if (!url) return;
+    if (imageUrls.length >= 5) { toast.warning('Max 5 images allowed'); return; }
+    setImageUrls(prev => [...prev, url]);
+    setImageInput('');
   };
 
-  if (createdUrl) return (
-    <View style={styles.container}><View style={styles.content}>
-      <TouchableOpacity onPress={() => navigation.goBack()}><Text style={styles.back}> Back</Text></TouchableOpacity>
-      <View style={styles.successCard}>
-        <Text style={styles.successTitle}>Escrow Contract Created!</Text>
-        <Text style={styles.code}>{createdUrl}</Text>
-        <TouchableOpacity style={styles.btnPrimary} onPress={() => navigation.navigate('PaymentLinks')}>
-          <Text style={styles.btnPrimaryText}>View All Contracts</Text>
-        </TouchableOpacity>
+  const removeImage = (index: number) => {
+    setImageUrls(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const trustBandColor = (band: string) => {
+    if (band === 'Excellent') return Colors.success;
+    if (band === 'Average') return Colors.warning;
+    return Colors.danger;
+  };
+
+  // Done state
+  if (showCopyModal && createdUrl) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.content}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+            <Icons.ArrowLeft size={20} color={Colors.accent} />
+          </TouchableOpacity>
+          <View style={styles.successCard}>
+            <View style={styles.successIcon}>
+              <Icons.CheckCircle size={32} color={Colors.success} />
+            </View>
+            <Text style={styles.successTitle}>Payment Link Generated</Text>
+            <Text style={styles.successDesc}>Share this link with buyers. They can view the item details and pay into escrow.</Text>
+            <View style={styles.urlBox}>
+              <Text style={styles.urlText}>{createdUrl}</Text>
+            </View>
+            <View style={styles.successActions}>
+              <TouchableOpacity style={styles.copyBtn} onPress={() => {
+                Alert.alert('Copied', 'Link copied to clipboard');
+              }}>
+                <Icons.Copy size={16} color="#000" />
+                <Text style={styles.copyBtnText}>Copy Link</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.doneBtn} onPress={() => navigation.navigate('PaymentLinks')}>
+                <Text style={styles.doneBtnText}>View All Links</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
       </View>
-    </View></View>
-  );
+    );
+  }
+
+  // Role guard
+  if (activeRole !== 'Seller') {
+    return (
+      <View style={styles.container}>
+        <View style={styles.content}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+            <Icons.ArrowLeft size={20} color={Colors.accent} />
+          </TouchableOpacity>
+          <View style={styles.centerCard}>
+            <Icons.Shield size={48} color={Colors.warning} />
+            <Text style={styles.centerTitle}>Seller Role Required</Text>
+            <Text style={styles.centerDesc}>Switch to Seller role to create payment links.</Text>
+            <TouchableOpacity style={styles.primaryBtn} onPress={() => navigation.goBack()}>
+              <Text style={styles.primaryBtnText}>Go Back</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <TouchableOpacity onPress={() => navigation.goBack()}><Text style={styles.back}> Back</Text></TouchableOpacity>
-      <Text style={styles.title}>Create Escrow Contract</Text>
-
-      <Text style={styles.label}>Category</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{marginBottom: Spacing.md}}>
-        {CATEGORIES.map(c => (
-          <TouchableOpacity key={c} style={[styles.chip, cat === c && styles.chipActive]} onPress={() => setCat(c)}>
-            <Text style={[styles.chipText, cat === c && styles.chipTextActive]}>{c}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-
-      <View><Text style={styles.label}>Short Description</Text><TextInput style={styles.input} value={desc} onChangeText={setDesc} placeholder="e.g., Used iPhone 14" placeholderTextColor={Colors.dark.textMuted} /></View>
-      <View><Text style={styles.label}>Detailed Description</Text><TextInput style={[styles.input, {minHeight: 80}]} value={detailed} onChangeText={setDetailed} placeholder="Describe the item in detail..." placeholderTextColor={Colors.dark.textMuted} multiline /><Text style={styles.hint}>{detailed.length}/10 min</Text></View>
-      <View style={styles.row}><View style={{flex:1}}><Text style={styles.label}>Inspection (hours)</Text><TextInput style={styles.input} value={String(inspection)} onChangeText={v => setInspection(Number(v) || 0)} keyboardType="numeric" /></View>
-        <View style={{flex:2}}><Text style={styles.label}>Quantity</Text><TextInput style={styles.input} value={String(qty)} onChangeText={v => setQty(Number(v) || 0)} keyboardType="numeric" /></View></View>
-      <View style={styles.row}><View style={{flex:2}}><Text style={styles.label}>Unit Price</Text><TextInput style={styles.input} value={String(price)} onChangeText={v => setPrice(Number(v) || 0)} keyboardType="decimal-pad" /></View>
-        <View style={{flex:1}}><Text style={styles.label}>Currency</Text>
-          <View style={styles.currencyRow}>
-            <TouchableOpacity style={[styles.currencyBtn, currency === 'NGN' && styles.currencyActive]} onPress={() => setCurrency('NGN')}>
-              <Text style={[styles.currencyText, currency === 'NGN' && styles.currencyTextActive]}>NGN</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.currencyBtn, currency === 'USD' && styles.currencyActive]} onPress={() => setCurrency('USD')}>
-              <Text style={[styles.currencyText, currency === 'USD' && styles.currencyTextActive]}>USD</Text>
-            </TouchableOpacity>
-          </View></View></View>
-      <View><Text style={styles.label}>Expiry (days)</Text><TextInput style={styles.input} value={String(expiry)} onChangeText={v => setExpiry(Number(v) || 0)} keyboardType="numeric" /></View>
-
-      <View style={styles.feeCard}>
-        <Text style={styles.feeTitle}>Your Payout Preview</Text>
-        <View style={styles.feeRow}><Text>Item Price ({qty} x {price.toFixed(2)})</Text><Text style={styles.feeAmt}>{currency} {subtotal.toFixed(2)}</Text></View>
-        <View style={styles.feeRow}><Text style={{color: Colors.light.textMuted}}>Platform Fee (1%)</Text><Text style={[styles.feeAmt, {color: Colors.light.textMuted}]}>-{currency} {sellerFee.toFixed(2)}</Text></View>
-        <View style={styles.divider} />
-        <View style={styles.feeRow}><Text style={{fontWeight:'700'}}>Your Payout</Text><Text style={[styles.feeAmt, {color: Colors.success, fontSize: 16}]}>{currency} {sellerPayout.toFixed(2)}</Text></View>
-        <Text style={styles.feeNote}>Buyer pays: {currency} {totalPrice.toFixed(2)} (incl. 1% buyer fee of {currency} {buyerFee.toFixed(2)})</Text>
+      {/* Header */}
+      <View style={styles.headerRow}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+          <Icons.ArrowLeft size={20} color={Colors.accent} />
+        </TouchableOpacity>
+        <View style={styles.headerTextWrap}>
+          <Text style={styles.title}>
+            {step === 'verify-buyer' ? 'Verify Buyer' : 'Generate Escrow Link'}
+          </Text>
+          <Text style={styles.subtitle}>
+            {step === 'verify-buyer'
+              ? 'Enter the buyer EscrowID to verify they are on the platform'
+              : 'Fill in the item details to create a payment link'}
+          </Text>
+        </View>
       </View>
 
-      <TouchableOpacity style={[styles.btnPrimary, submitting && {opacity: 0.5}]} onPress={handleSubmit} disabled={submitting}>
-        {submitting ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Create Escrow Contract</Text>}
-      </TouchableOpacity>
+      {/* Step indicator */}
+      <View style={styles.stepsRow}>
+        <View style={[styles.stepDot, step !== 'verify-buyer' && styles.stepDotDone]}>
+          {step === 'verify-buyer' ? (
+            <Text style={styles.stepDotText}>1</Text>
+          ) : (
+            <Icons.Check size={12} color="#000" />
+          )}
+        </View>
+        <View style={styles.stepLine} />
+        <View style={[styles.stepDot, step === 'create-link' && styles.stepDotActive]}>
+          <Text style={[styles.stepDotText, step === 'create-link' && styles.stepDotTextActive]}>2</Text>
+        </View>
+      </View>
+
+      {/* ──────── STEP 1: Verify Buyer ──────── */}
+      {step === 'verify-buyer' && (
+        <>
+          <View style={styles.verifyCard}>
+            <Icons.Users size={20} color={Colors.accent} />
+            <Text style={styles.verifyCardTitle}>Verify Buyer</Text>
+            <Text style={styles.verifyCardDesc}>
+              Enter the EscrowID to verify the buyer is on the platform and view their trust score before creating a payment link.
+            </Text>
+
+            <Text style={styles.inputLabel}>Buyer EscrowID *</Text>
+            <TextInput style={[styles.input, styles.monoInput]}
+              placeholder="e.g. 7K4M-8QRT-C"
+              autoCapitalize="characters"
+              autoCorrect={false}
+              value={escrowIdInput}
+              onChangeText={setEscrowIdInput}
+              onSubmitEditing={handleVerifyBuyer}
+              placeholderTextColor={Colors.dark.textMuted} />
+
+            {verifiedBuyer && (
+              <View style={styles.verifiedBanner}>
+                <View style={styles.verifiedAvatar}>
+                  <Text style={styles.verifiedAvatarText}>
+                    {((verifiedBuyer.firstName?.[0] || 'B') + (verifiedBuyer.lastName?.[0] || '')).toUpperCase()}
+                  </Text>
+                </View>
+                <View style={styles.verifiedInfo}>
+                  <Text style={styles.verifiedName}>
+                    {verifiedBuyer.firstName} {verifiedBuyer.lastName}
+                  </Text>
+                  <View style={styles.verifiedTrustRow}>
+                    <Text style={styles.verifiedTrustLabel}>Trust Score: </Text>
+                    <Text style={[styles.verifiedTrustValue, {color: trustBandColor(verifiedBuyer.trustBand)}]}>
+                      {Math.round(verifiedBuyer.trustScore)}
+                    </Text>
+                    <View style={[styles.trustBadge, {backgroundColor: trustBandColor(verifiedBuyer.trustBand) + '20', borderColor: trustBandColor(verifiedBuyer.trustBand)}]}>
+                      <Text style={[styles.trustBadgeText, {color: trustBandColor(verifiedBuyer.trustBand)}]}>
+                        {verifiedBuyer.trustBand}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+                <View style={styles.verifiedCheck}>
+                  <Icons.CheckCircle size={20} color={Colors.success} />
+                </View>
+              </View>
+            )}
+
+            <Text style={styles.errorText} id="verifyError" />
+          </View>
+
+          <View style={styles.actions}>
+            {!verifiedBuyer ? (
+              <TouchableOpacity style={[styles.primaryBtn, verifying && {opacity: 0.6}]}
+                onPress={handleVerifyBuyer} disabled={verifying}>
+                {verifying ? (
+                  <ActivityIndicator color="#000" size="small" />
+                ) : (
+                  <>
+                    <Icons.CheckCircle size={16} color="#000" />
+                    <Text style={styles.primaryBtnText}>Verify Buyer</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            ) : (
+              <>
+                <TouchableOpacity style={styles.outlineBtn} onPress={() => {setVerifiedBuyer(null); setEscrowIdInput('');}}>
+                  <Icons.X size={16} color={Colors.dark.textMuted} />
+                  <Text style={styles.outlineBtnText}>Change Buyer</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.primaryBtn} onPress={() => setStep('create-link')}>
+                  <Icons.ChevronRight size={16} color="#000" />
+                  <Text style={styles.primaryBtnText}>Continue to Create Link</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        </>
+      )}
+
+      {/* ──────── STEP 2: Create Link Form ──────── */}
+      {step === 'create-link' && verifiedBuyer && (
+        <>
+          {/* Buyer info banner */}
+          <View style={styles.buyerBanner}>
+            <View style={styles.buyerBannerAvatar}>
+              <Text style={styles.buyerBannerAvatarText}>
+                {((verifiedBuyer.firstName?.[0] || 'B') + (verifiedBuyer.lastName?.[0] || '')).toUpperCase()}
+              </Text>
+            </View>
+            <View style={styles.buyerBannerInfo}>
+              <Text style={styles.buyerBannerName}>
+                {verifiedBuyer.firstName} {verifiedBuyer.lastName}
+              </Text>
+              <Text style={styles.buyerBannerTrust}>
+                Trust Score: <Text style={{color: trustBandColor(verifiedBuyer.trustBand)}}>{Math.round(verifiedBuyer.trustScore)}</Text>
+                {' '}<Text style={[styles.buyerBannerBand, {color: trustBandColor(verifiedBuyer.trustBand)}]}>{verifiedBuyer.trustBand}</Text>
+              </Text>
+            </View>
+            <View style={styles.buyerBannerTag}>
+              <Text style={styles.buyerBannerTagText}>Locked To</Text>
+            </View>
+          </View>
+
+          {/* Item Title */}
+          <Text style={styles.inputLabel}>Item Title *</Text>
+          <TextInput style={styles.input} placeholder="e.g. iPhone 14 Pro"
+            value={title} onChangeText={setTitle} placeholderTextColor={Colors.dark.textMuted} />
+
+          {/* Price + Quantity row */}
+          <View style={styles.row}>
+            <View style={{flex: 2}}>
+              <Text style={styles.inputLabel}>Unit Price (₦) *</Text>
+              <TextInput style={styles.input} placeholder="e.g. 500000" keyboardType="decimal-pad"
+                value={unitPrice} onChangeText={setUnitPrice} placeholderTextColor={Colors.dark.textMuted} />
+            </View>
+            <View style={{flex: 1}}>
+              <Text style={styles.inputLabel}>Quantity</Text>
+              <TextInput style={styles.input} placeholder="1" keyboardType="number-pad"
+                value={quantity} onChangeText={v => setQuantity(v.replace(/[^0-9]/g, ''))} placeholderTextColor={Colors.dark.textMuted} />
+            </View>
+          </View>
+
+          {/* Delivery Fee */}
+          <Text style={styles.inputLabel}>Delivery Fee (₦) <Text style={styles.inputHintTag}>— no 1% fee on delivery</Text></Text>
+          <TextInput style={styles.input} placeholder="0" keyboardType="decimal-pad"
+            value={deliveryFee} onChangeText={setDeliveryFee} placeholderTextColor={Colors.dark.textMuted} />
+
+          {/* Category + Inspection row */}
+          <View style={styles.row}>
+            <View style={{flex: 1}}>
+              <Text style={styles.inputLabel}>Category</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                {CATEGORIES.map(c => (
+                  <TouchableOpacity key={c} style={[styles.chip, category === c && styles.chipActive]} onPress={() => setCategory(c)}>
+                    <Text style={[styles.chipText, category === c && styles.chipTextActive]}>{c}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+          </View>
+
+          {/* Currency + Inspection */}
+          <View style={styles.row}>
+            <View style={{flex: 1}}>
+              <Text style={styles.inputLabel}>Currency</Text>
+              <View style={styles.currencyBox}>
+                <Icons.DollarSign size={14} color={Colors.accent} />
+                <Text style={styles.currencyText}>NGN</Text>
+              </View>
+            </View>
+            <View style={{flex: 2}}>
+              <Text style={styles.inputLabel}>Inspection Window</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                {INSPECTION_OPTIONS.map(opt => (
+                  <TouchableOpacity key={opt.value}
+                    style={[styles.chip, inspection === opt.value && styles.chipActive]}
+                    onPress={() => setInspection(opt.value)}>
+                    <Text style={[styles.chipText, inspection === opt.value && styles.chipTextActive]}>{opt.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
+          </View>
+
+          {/* Detailed Description */}
+          <Text style={styles.inputLabel}>Detailed Description</Text>
+          <TextInput style={[styles.input, styles.textarea]} placeholder="Describe the item in detail..."
+            value={detailedDesc} onChangeText={setDetailedDesc} multiline
+            placeholderTextColor={Colors.dark.textMuted} />
+          <Text style={styles.inputHint}>{detailedDesc.length}/10 min chars</Text>
+
+          {/* Product Images */}
+          <Text style={styles.inputLabel}>Product Image URLs * <Text style={styles.inputHintTag}>(at least 1 required)</Text></Text>
+          <View style={styles.imageInputRow}>
+            <TextInput style={[styles.input, {flex: 1}]} placeholder="https://example.com/product.jpg"
+              value={imageInput} onChangeText={setImageInput} autoCapitalize="none" autoCorrect={false}
+              placeholderTextColor={Colors.dark.textMuted} />
+            <TouchableOpacity style={styles.addImageBtn} onPress={addImageUrl}>
+              <Icons.PlusCircle size={20} color={Colors.accent} />
+            </TouchableOpacity>
+          </View>
+          {imageUrls.length > 0 && (
+            <View style={styles.imageList}>
+              {imageUrls.map((url, i) => (
+                <View key={i} style={styles.imageItem}>
+                  <Text style={styles.imageItemUrl} numberOfLines={1}>{url}</Text>
+                  <TouchableOpacity onPress={() => removeImage(i)}>
+                    <Icons.X size={14} color={Colors.danger} />
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          )}
+          <Text style={styles.inputHint}>{imageUrls.length}/5 images added</Text>
+
+          {/* Fee Preview */}
+          <View style={styles.feeCard}>
+            <View style={styles.feeHeader}>
+              <Icons.Info size={14} color={Colors.dark.textMuted} />
+              <Text style={styles.feeTitle}>Fee Preview</Text>
+            </View>
+            <View style={styles.feeRow}>
+              <Text style={styles.feeLabel}>Item Price ({qtyNum} x {priceNum.toFixed(2)})</Text>
+              <Text style={styles.feeValue}>₦{itemTotal.toLocaleString()}</Text>
+            </View>
+            {deliveryNum > 0 && (
+              <View style={styles.feeRow}>
+                <Text style={styles.feeLabel}>Delivery Fee <Text style={styles.feeHint}>(no 1% fee)</Text></Text>
+                <Text style={styles.feeValue}>₦{deliveryNum.toLocaleString()}</Text>
+              </View>
+            )}
+            <View style={styles.feeRow}>
+              <Text style={styles.feeLabel}>Platform Fee (1%)</Text>
+              <Text style={[styles.feeValue, {color: Colors.warning}]}>-₦{sellerFee.toLocaleString()}</Text>
+            </View>
+            <View style={styles.feeDivider} />
+            <View style={styles.feeRow}>
+              <Text style={styles.feeTotalLabel}>Your Payout</Text>
+              <Text style={styles.feeTotalValue}>₦{payout.toLocaleString()}</Text>
+            </View>
+          </View>
+
+          {/* Submit */}
+          <TouchableOpacity style={[styles.primaryBtn, styles.submitBtn, submitting && {opacity: 0.6}]}
+            onPress={handleCreate} disabled={submitting}>
+            {submitting ? (
+              <ActivityIndicator color="#000" size="small" />
+            ) : (
+              <>
+                <Icons.PlusCircle size={18} color="#000" />
+                <Text style={styles.primaryBtnText}>Generate Link</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </>
+      )}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: '#000'}, content: {padding: Spacing.lg, paddingBottom: 100},
-  back: {color: Colors.accent, fontSize: FontSize.md, fontWeight: '500', marginBottom: Spacing.md},
-  title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.light.text, marginBottom: Spacing.xl},
-  label: {fontSize: FontSize.md, fontWeight: '500', color: Colors.light.text, marginBottom: 4, marginTop: Spacing.md},
-  input: {backgroundColor: '#0d1117', borderWidth: 1.5, borderColor: '#30363d', borderRadius: Radius.lg, padding: Spacing.md, color: '#e6edf3', fontSize: FontSize.md},
-  hint: {fontSize: FontSize.xs, color: Colors.light.textMuted, marginTop: 4},
+  container: {flex: 1, backgroundColor: Colors.dark.bg},
+  content: {padding: Spacing.lg, paddingBottom: 100},
+
+  // Header
+  headerRow: {flexDirection: 'row', alignItems: 'flex-start', marginBottom: Spacing.xl, gap: Spacing.md},
+  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+    justifyContent: 'center', alignItems: 'center', marginTop: 2},
+  headerTextWrap: {flex: 1},
+  title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.dark.text},
+  subtitle: {fontSize: FontSize.sm, color: Colors.dark.textMuted, marginTop: 2, lineHeight: 18},
+
+  // Steps
+  stepsRow: {flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.xl, gap: Spacing.sm},
+  stepDot: {width: 28, height: 28, borderRadius: 14, backgroundColor: Colors.dark.surfaceHover,
+    justifyContent: 'center', alignItems: 'center', borderWidth: 1.5, borderColor: Colors.dark.border},
+  stepDotDone: {backgroundColor: Colors.success, borderColor: Colors.success},
+  stepDotActive: {borderColor: Colors.accent},
+  stepDotText: {fontSize: FontSize.sm, fontWeight: '700', color: Colors.dark.textMuted},
+  stepDotTextActive: {color: Colors.accent},
+  stepLine: {flex: 1, height: 1.5, backgroundColor: Colors.dark.border},
+
+  // Step 1: Verify buyer
+  verifyCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+    borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.xl, gap: Spacing.md},
+  verifyCardTitle: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.dark.text},
+  verifyCardDesc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, lineHeight: 20},
+  inputLabel: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.dark.text, marginBottom: 6, marginTop: Spacing.md},
+  input: {backgroundColor: Colors.dark.bg, borderWidth: 1.5, borderColor: Colors.dark.border,
+    borderRadius: Radius.lg, padding: Spacing.md, color: Colors.dark.text, fontSize: FontSize.md, marginBottom: Spacing.sm},
+  monoInput: {fontFamily: 'monospace', letterSpacing: 1},
+  errorText: {fontSize: FontSize.sm, color: Colors.danger},
+
+  verifiedBanner: {flexDirection: 'row', alignItems: 'center', gap: Spacing.md,
+    backgroundColor: Colors.successLight, borderWidth: 1, borderColor: Colors.successLight,
+    borderRadius: Radius.lg, padding: Spacing.lg, marginTop: Spacing.md},
+  verifiedAvatar: {width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.successLight,
+    justifyContent: 'center', alignItems: 'center'},
+  verifiedAvatarText: {fontSize: FontSize.lg, fontWeight: '700', color: Colors.success},
+  verifiedInfo: {flex: 1},
+  verifiedName: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.text},
+  verifiedTrustRow: {flexDirection: 'row', alignItems: 'center', marginTop: 2, flexWrap: 'wrap'},
+  verifiedTrustLabel: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
+  verifiedTrustValue: {fontSize: FontSize.sm, fontWeight: '700'},
+  trustBadge: {borderRadius: Radius.sm, paddingHorizontal: 6, paddingVertical: 2, marginLeft: 6, borderWidth: 1},
+  trustBadgeText: {fontSize: 10, fontWeight: '700'},
+  verifiedCheck: {},
+
+  // Step 2: Buyer banner
+  buyerBanner: {flexDirection: 'row', alignItems: 'center', gap: Spacing.md,
+    backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.successLight,
+    borderRadius: Radius.xl, padding: Spacing.lg, marginBottom: Spacing.xl},
+  buyerBannerAvatar: {width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.successLight,
+    justifyContent: 'center', alignItems: 'center'},
+  buyerBannerAvatarText: {fontSize: FontSize.md, fontWeight: '700', color: Colors.success},
+  buyerBannerInfo: {flex: 1},
+  buyerBannerName: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.text},
+  buyerBannerTrust: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 1},
+  buyerBannerBand: {fontWeight: '700'},
+  buyerBannerTag: {backgroundColor: Colors.successLight, borderRadius: Radius.sm, paddingHorizontal: 6, paddingVertical: 3},
+  buyerBannerTagText: {fontSize: 9, fontWeight: '700', color: Colors.success},
+
+  // Form
   row: {flexDirection: 'row', gap: Spacing.md},
-  chip: {paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, borderRadius: Radius.pill, borderWidth: 1, borderColor: '#30363d', marginRight: Spacing.sm},
-  chipActive: {backgroundColor: Colors.accent, borderColor: Colors.accent},
-  chipText: {fontSize: FontSize.sm, color: Colors.light.textSecondary},
-  chipTextActive: {color: '#000', fontWeight: '600'},
-  feeCard: {backgroundColor: '#0d1117', borderWidth: 1, borderColor: '#30363d', borderRadius: Radius.md, padding: Spacing.lg, marginVertical: Spacing.xl},
-  feeTitle: {fontSize: FontSize.xl, fontWeight: '600', color: Colors.light.text, marginBottom: Spacing.md},
+  inputHintTag: {fontWeight: '400', fontSize: 11, color: Colors.dark.textMuted},
+  chip: {paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, borderRadius: Radius.pill,
+    borderWidth: 1, borderColor: Colors.dark.border, marginRight: Spacing.sm, marginTop: 4},
+  chipActive: {backgroundColor: Colors.accentLight, borderColor: Colors.accent},
+  chipText: {fontSize: FontSize.sm, color: Colors.dark.textSecondary},
+  chipTextActive: {color: Colors.accent, fontWeight: '600'},
+  textarea: {minHeight: 80, textAlignVertical: 'top'},
+  inputHint: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: -4, marginBottom: Spacing.sm},
+
+  // Currency
+  currencyBox: {flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: Colors.dark.bg, borderWidth: 1.5, borderColor: Colors.dark.border,
+    borderRadius: Radius.lg, padding: Spacing.md, marginTop: 4},
+  currencyText: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text},
+
+  // Images
+  imageInputRow: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm},
+  addImageBtn: {width: 44, height: 44, borderRadius: Radius.lg, backgroundColor: Colors.dark.surfaceHover,
+    justifyContent: 'center', alignItems: 'center', borderWidth: 1.5, borderColor: Colors.dark.border},
+  imageList: {gap: Spacing.xs, marginBottom: Spacing.sm},
+  imageItem: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
+    backgroundColor: Colors.dark.surfaceHover, borderRadius: Radius.md, padding: Spacing.sm},
+  imageItemUrl: {flex: 1, fontSize: FontSize.xs, color: Colors.accent},
+
+  // Fee preview
+  feeCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+    borderRadius: Radius.xl, padding: Spacing.xl, marginVertical: Spacing.xl},
+  feeHeader: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.md},
+  feeTitle: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.text},
   feeRow: {flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4},
-  feeAmt: {fontWeight: '600'},
-  divider: {height: 1, backgroundColor: '#30363d', marginVertical: Spacing.sm},
-  feeNote: {fontSize: FontSize.xs, color: Colors.light.textMuted, marginTop: Spacing.md},
-  btnPrimary: {backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.lg, alignItems: 'center', minHeight: 48, justifyContent: 'center', marginTop: Spacing.md},
-  btnPrimaryText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl},
-  successCard: {backgroundColor: '#0d1117', borderWidth: 1, borderColor: Colors.success, borderRadius: Radius.xl, padding: Spacing.xl, alignItems: 'center'},
-  successTitle: {fontSize: FontSize.xl, fontWeight: '600', color: Colors.success, marginBottom: Spacing.lg},
-  code: {fontSize: FontSize.sm, color: Colors.accent, marginBottom: Spacing.lg},
-  // Currency picker
-  currencyRow: {flexDirection: 'row', gap: Spacing.sm, marginTop: 4},
-  currencyBtn: {flex: 1, paddingVertical: Spacing.md, borderRadius: Radius.md, borderWidth: 1.5, borderColor: '#30363d', alignItems: 'center', backgroundColor: '#0d1117'},
-  currencyActive: {borderColor: Colors.accent, backgroundColor: Colors.accentLight},
-  currencyText: {color: Colors.light.textSecondary, fontWeight: '600', fontSize: FontSize.md},
-  currencyTextActive: {color: Colors.accent, fontWeight: '700'},
+  feeLabel: {fontSize: FontSize.sm, color: Colors.dark.textSecondary},
+  feeValue: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.dark.text},
+  feeHint: {fontSize: 10, color: Colors.dark.textMuted, fontWeight: '400'},
+  feeDivider: {height: 1, backgroundColor: Colors.dark.border, marginVertical: Spacing.sm},
+  feeTotalLabel: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text},
+  feeTotalValue: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.success},
+
+  // Actions
+  actions: {flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.lg},
+  primaryBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.xl, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start'},
+  primaryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
+  outlineBtn: {borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl,
+    flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: Colors.dark.border},
+  outlineBtnText: {color: Colors.dark.textMuted, fontWeight: '600', fontSize: FontSize.md},
+  submitBtn: {alignSelf: 'stretch', justifyContent: 'center', marginTop: Spacing.md},
+
+  // Success/Done
+  successCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.successLight,
+    borderRadius: Radius.xl, padding: Spacing['2xl'], alignItems: 'center', marginTop: Spacing.xl},
+  successIcon: {width: 64, height: 64, borderRadius: 32, backgroundColor: Colors.successLight,
+    justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.lg},
+  successTitle: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.dark.text, marginBottom: Spacing.sm, textAlign: 'center'},
+  successDesc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, textAlign: 'center', marginBottom: Spacing.xl, lineHeight: 20},
+  urlBox: {backgroundColor: Colors.dark.bg, borderWidth: 1, borderColor: Colors.accent,
+    borderRadius: Radius.md, padding: Spacing.md, width: '100%', marginBottom: Spacing.xl},
+  urlText: {fontSize: FontSize.xs, color: Colors.accent, fontFamily: 'monospace'},
+  successActions: {flexDirection: 'row', gap: Spacing.md, flexWrap: 'wrap', justifyContent: 'center'},
+  copyBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.xl, flexDirection: 'row', alignItems: 'center', gap: 6},
+  copyBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
+  doneBtn: {borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl,
+    borderWidth: 1, borderColor: Colors.dark.border},
+  doneBtnText: {color: Colors.dark.textMuted, fontWeight: '600', fontSize: FontSize.md},
+
+  // KYC / Role guard
+  centerCard: {alignItems: 'center', gap: Spacing.md, padding: Spacing['2xl'], marginTop: '30%'},
+  centerTitle: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.dark.text, textAlign: 'center'},
+  centerDesc: {fontSize: FontSize.md, color: Colors.dark.textSecondary, textAlign: 'center', marginBottom: Spacing.lg},
 });

@@ -1,5 +1,5 @@
 import {getApiClient} from './client';
-import {NotificationResult, NotificationPreference} from '../types';
+import {NotificationResult, NotificationPreference, NotificationDigest} from '../types';
 
 /** Map dot-separated event types to human-readable names */
 function formatEventType(eventType: string): string {
@@ -72,5 +72,11 @@ export const notificationApi = {
   async setPreference(eventType: string, channel: string, enabled: boolean): Promise<void> {
     const client = await getApiClient();
     await client.put('/api/v1/notifications/preferences', {eventType, channel, isEnabled: enabled});
+  },
+
+  async getDigest(): Promise<NotificationDigest> {
+    const client = await getApiClient();
+    const {data} = await client.get('/api/v1/notifications/digest');
+    return data;
   },
 };

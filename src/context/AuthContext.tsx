@@ -2,9 +2,8 @@ import React, {createContext, useContext, useState, useEffect, useCallback} from
 import {SecureStorage} from '../utils/storage';
 import {authApi} from '../api/auth';
 import {getApiClient, resetApiClient} from '../api/client';
-import {UserInfo} from '../types';
+import {UserInfo, UserRole} from '../types';
 
-// Admin roles that are blocked from using the user app
 const ADMIN_ROLES = ['Admin', 'SuperAdmin', 'SupportAgent'];
 
 function hasAdminRole(user: UserInfo): boolean {
@@ -15,23 +14,25 @@ interface AuthContextType {
   isLoggedIn: boolean;
   isLoading: boolean;
   user: UserInfo | null;
-  /** True when the logged-in user has an admin role (blocked from using this app) */
   isBlockedAsAdmin: boolean;
+  activeRole: UserRole;
   login: (emailOrUsername: string, password: string) => Promise<string | null>;
-  /** NIN-only registration: step 1 — register with NIN, returns registrationToken */
   registerNin: (nin: string) => Promise<{registrationToken: string} | string>;
-  /** NIN-only registration: step 2 — set email on pending registration */
   setEmail: (registrationToken: string, email: string) => Promise<string | null>;
-  /** NIN-only registration: step 3 — verify email with OTP */
   verifyEmail: (email: string, otp: string) => Promise<string | null>;
-  /** NIN-only registration: step 4 — set phone number, sends voice OTP */
   setPhone: (registrationToken: string, phone: string) => Promise<string | null>;
-  /** NIN-only registration: step 5 — verify phone with OTP */
   verifyPhone: (phone: string, otp: string) => Promise<string | null>;
-  /** NIN-only registration: step 6 — set username & password, receives JWT */
   setupCredentials: (registrationToken: string, username: string, password: string) => Promise<string | null>;
+  switchRole: () => Promise<string | null>;
+  forgotPassword: (email: string) => Promise<string | null>;
+  resetPassword: (email: string, code: string, newPassword: string) => Promise<string | null>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<string | null>;
+  stepUpInitiate: () => Promise<{stepUpToken: string; sentTo: string; channel: string} | string>;
+  stepUpVerify: (stepUpToken: string, otp: string) => Promise<string | null>;
+  logoutAll: () => Promise<string | null>;
   logout: () => Promise<void>;
   restoreSession: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -39,8 +40,32 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({children}: {children: React.ReactNode}) {
   const [user, setUser] = useState<UserInfo | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [activeRole, setActiveRole] = useState<UserRole>('Buyer');
 
   const isBlockedAsAdmin = !!user && hasAdminRole(user);
+
+  const persistAuthData = async (res: {
+    accessToken: string; refreshToken: string; userId: string;
+    email: string; firstName: string; lastName: string;
+    roles: string[]; activeRole?: UserRole; username?: string;
+  }) => {
+    await SecureStorage.setAuthToken(res.accessToken);
+    await SecureStorage.setRefreshToken(res.refreshToken);
+    const role = res.activeRole || 'Buyer';
+    await SecureStorage.setActiveRole(role);
+    setActiveRole(role);
+    const userInfo: UserInfo = {
+      userId: res.userId,
+      email: res.email,
+      firstName: res.firstName,
+      lastName: res.lastName || '',
+      roles: res.roles || [],
+      username: res.username,
+      activeRole: role,
+    };
+    await SecureStorage.setUserInfo(userInfo);
+    setUser(userInfo);
+  };
 
   const restoreSession = useCallback(async () => {
     try {
@@ -49,27 +74,24 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         setIsLoading(false);
         return;
       }
-      // Validate the token by fetching profile
+      const savedRole = await SecureStorage.getActiveRole();
+      if (savedRole) setActiveRole(savedRole);
       try {
         const profile = await authApi.getProfile();
         if (hasAdminRole(profile)) {
-          // Admin users cannot use the user app  clear session
           await SecureStorage.clearAll();
           setUser(null);
           return;
         }
-        setUser(profile);
+        setUser({...profile, activeRole: savedRole || 'Buyer'});
       } catch {
-        // Token expired  try refresh
         const refreshToken = await SecureStorage.getRefreshToken();
         if (refreshToken) {
           try {
             const res = await authApi.refresh(refreshToken);
             if (hasAdminRole({
-              userId: res.userId,
-              email: res.email,
-              firstName: res.firstName,
-              lastName: res.lastName,
+              userId: res.userId, email: res.email,
+              firstName: res.firstName, lastName: res.lastName,
               roles: res.roles,
             })) {
               await SecureStorage.clearAll();
@@ -78,12 +100,12 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
             }
             await SecureStorage.setAuthToken(res.accessToken);
             await SecureStorage.setRefreshToken(res.refreshToken);
+            const role = savedRole || 'Buyer';
             const userInfo: UserInfo = {
-              userId: res.userId,
-              email: res.email,
-              firstName: res.firstName,
-              lastName: res.lastName || '',
-              roles: res.roles || [],
+              userId: res.userId, email: res.email,
+              firstName: res.firstName, lastName: res.lastName || '',
+              roles: res.roles || [], username: res.username,
+              activeRole: role,
             };
             setUser(userInfo);
           } catch {
@@ -106,12 +128,9 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     try {
       const deviceId = await SecureStorage.getOrCreateDeviceId();
       const res = await authApi.login(emailOrUsername, password, deviceId);
-      // Block admin users from using the user app
       if (hasAdminRole({
-        userId: res.userId,
-        email: res.email,
-        firstName: res.firstName,
-        lastName: res.lastName,
+        userId: res.userId, email: res.email,
+        firstName: res.firstName, lastName: res.lastName,
         roles: res.roles,
       })) {
         return 'Admin accounts cannot access this app. Please use the Admin Web Portal (http://localhost:5002/admin) instead.';
@@ -123,25 +142,11 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     }
   };
 
-  const persistAuthData = async (res: { accessToken: string; refreshToken: string; userId: string; email: string; firstName: string; lastName: string; roles: string[] }) => {
-    await SecureStorage.setAuthToken(res.accessToken);
-    await SecureStorage.setRefreshToken(res.refreshToken);
-    const userInfo: UserInfo = {
-      userId: res.userId,
-      email: res.email,
-      firstName: res.firstName,
-      lastName: res.lastName || '',
-      roles: res.roles || [],
-    };
-    await SecureStorage.setUserInfo(userInfo);
-    setUser(userInfo);
-  };
-
   const registerNin = async (nin: string): Promise<{registrationToken: string} | string> => {
     try {
       const deviceId = await SecureStorage.getOrCreateDeviceId();
       const res = await authApi.registerNin({nin, deviceId});
-      return res; // Returns { registrationToken }
+      return res;
     } catch (err: any) {
       return err?.response?.data?.error || err?.message || 'Registration failed';
     }
@@ -187,10 +192,8 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     try {
       const res = await authApi.setupCredentials({registrationToken, username, password});
       if (hasAdminRole({
-        userId: res.userId,
-        email: res.email,
-        firstName: res.firstName,
-        lastName: res.lastName,
+        userId: res.userId, email: res.email,
+        firstName: res.firstName, lastName: res.lastName,
         roles: res.roles,
       })) {
         return 'Admin accounts cannot access this app. Please use the Admin Web Portal (http://localhost:5002/admin) instead.';
@@ -199,6 +202,85 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       return null;
     } catch (err: any) {
       return err?.response?.data?.error || err?.message || 'Account setup failed';
+    }
+  };
+
+  const switchRole = async (): Promise<string | null> => {
+    const newRole: UserRole = activeRole === 'Buyer' ? 'Seller' : 'Buyer';
+    try {
+      const res = await authApi.switchRole(newRole);
+      await SecureStorage.setAuthToken(res.accessToken);
+      await SecureStorage.setRefreshToken(res.refreshToken);
+      await SecureStorage.setActiveRole(newRole);
+      setActiveRole(newRole);
+      setUser(prev => prev ? {...prev, activeRole: newRole} : prev);
+      return null;
+    } catch (err: any) {
+      return err?.response?.data?.error || err?.message || 'Role switch failed';
+    }
+  };
+
+  const refreshProfile = async (): Promise<void> => {
+    try {
+      const profile = await authApi.getProfile();
+      setUser(prev => prev ? {...prev, ...profile, activeRole: prev.activeRole} : {...profile, activeRole: 'Buyer'});
+    } catch {}
+  };
+
+  const forgotPassword = async (email: string): Promise<string | null> => {
+    try {
+      await authApi.forgotPassword(email);
+      return null;
+    } catch (err: any) {
+      return err?.response?.data?.error || err?.message || 'Failed to send reset code';
+    }
+  };
+
+  const resetPassword = async (email: string, code: string, newPassword: string): Promise<string | null> => {
+    try {
+      await authApi.resetPassword(email, code, newPassword);
+      return null;
+    } catch (err: any) {
+      return err?.response?.data?.error || err?.message || 'Password reset failed';
+    }
+  };
+
+  const changePassword = async (currentPassword: string, newPassword: string): Promise<string | null> => {
+    try {
+      await authApi.changePassword(currentPassword, newPassword);
+      return null;
+    } catch (err: any) {
+      return err?.response?.data?.error || err?.message || 'Password change failed';
+    }
+  };
+
+  const stepUpInitiate = async (): Promise<{stepUpToken: string; sentTo: string; channel: string} | string> => {
+    try {
+      const res = await authApi.stepUpInitiate();
+      return res;
+    } catch (err: any) {
+      return err?.response?.data?.error || err?.message || 'Step-up initiation failed';
+    }
+  };
+
+  const stepUpVerify = async (stepUpToken: string, otp: string): Promise<string | null> => {
+    try {
+      await authApi.stepUpVerify({stepUpToken, otp});
+      return null;
+    } catch (err: any) {
+      return err?.response?.data?.error || err?.message || 'Step-up verification failed';
+    }
+  };
+
+  const logoutAll = async (): Promise<string | null> => {
+    try {
+      await authApi.logoutAll();
+      await SecureStorage.clearAll();
+      await resetApiClient();
+      setUser(null);
+      return null;
+    } catch (err: any) {
+      return err?.response?.data?.error || err?.message || 'Logout all failed';
     }
   };
 
@@ -221,6 +303,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         isLoading,
         user,
         isBlockedAsAdmin,
+        activeRole,
         login,
         registerNin,
         setEmail,
@@ -228,8 +311,16 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         setPhone,
         verifyPhone,
         setupCredentials,
+        switchRole,
+        forgotPassword,
+        resetPassword,
+        changePassword,
+        stepUpInitiate,
+        stepUpVerify,
+        logoutAll,
         logout,
         restoreSession,
+        refreshProfile,
       }}>
       {children}
     </AuthContext.Provider>

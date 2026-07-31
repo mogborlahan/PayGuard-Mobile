@@ -1,13 +1,3 @@
-/**
- * KYC Verification Screen
- *
- * Merged implementation combining:
- * - .Mobile: Document management (upload, list with status)
- * - .RN: NIN verification, BVN verification, bank account setup, trust score
- *
- * Uses .Mobile's modular API (kycApi) with the new NIN/BVN/bank endpoints.
- */
-
 import React, {useState, useEffect, useCallback, useRef} from 'react';
 import {
   View,
@@ -17,10 +7,8 @@ import {
   TextInput, Modal,
 } from 'react-native';
 import {kycApi} from '../../api/kyc';
-import {KycDocument, KycStatus} from '../../types';
+import {Icons} from '../../icons';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
-import LoadingSpinner from '../../components/LoadingSpinner';
-import EmptyState from '../../components/EmptyState';
 
 const BANKS = [
   'Access Bank', 'Citibank', 'Ecobank', 'Fidelity Bank', 'First Bank',
@@ -32,81 +20,79 @@ const BANKS = [
   'Wema Bank', 'Zenith Bank',
 ];
 
-interface KycStatusFull {
-  ninVerified: boolean;
-  ninVerificationRef?: string;
-  phoneVerified: boolean;
-  faceMatched: boolean;
-  faceMatchRef?: string;
-  bvnVerified: boolean;
+interface KycStatusData {
+  ninVerified?: boolean;
+  phoneVerified?: boolean;
+  faceMatched?: boolean;
+  bvnVerified?: boolean;
   bvnVerificationRef?: string;
-  trustScore: number;
-  kycStatus: string;
+  trustScore?: number;
+  kycStatus?: string;
   bankName?: string;
   bankAccountNumber?: string;
-  escrowId?: string | null;
-  buyerEscrowId?: string | null;
   bankAccountName?: string;
-  scoring?: {
-    nin: number;
-    phone: number;
-    faceMatch: number;
-    bvn: number;
-    bankAccount: number;
-    total: number;
-  };
+  escrowId?: string;
+  buyerEscrowId?: string;
+  buyerTrustScore?: number;
 }
 
-const DOC_TYPES = [
-  {id: 'NationalId', label: 'National ID'},
-  {id: 'Passport', label: 'International Passport'},
-  {id: 'DriversLicense', label: "Driver's License"},
-  {id: 'UtilityBill', label: 'Utility Bill'},
-  {id: 'Selfie', label: 'Selfie'},
-  {id: 'BusinessRegistration', label: 'Business Registration'},
-];
+function tierLabel(score: number): string {
+  if (score >= 36) return 'Strong';
+  if (score >= 28) return 'Good';
+  if (score >= 15) return 'Fair';
+  return 'Developing';
+}
+
+function tierColor(score: number): string {
+  if (score >= 36) return '#22c55e';
+  if (score >= 28) return '#14b8a6';
+  if (score >= 15) return '#f59e0b';
+  return '#f87171';
+}
+
+function statusLabel(s: string | undefined): string {
+  if (s === 'Verified') return 'Completed';
+  if (s === 'Pending') return 'Pending';
+  if (s === 'Rejected') return 'Rejected';
+  return 'Incomplete';
+}
+
+function statusColor(s: string | undefined): string {
+  if (s === 'Verified') return Colors.success;
+  if (s === 'Pending') return Colors.warning;
+  if (s === 'Rejected') return Colors.danger;
+  return Colors.dark.textMuted;
+}
 
 export default function KycScreen({navigation}: any) {
-  const [status, setStatus] = useState<KycStatusFull | null>(null);
-  const [docs, setDocs] = useState<KycDocument[]>([]);
+  const [status, setStatus] = useState<KycStatusData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [selectedType, setSelectedType] = useState('');
-  const [uploading, setUploading] = useState(false);
-  const mountedRef = useRef(true);
-  const loadedRef = useRef(false);
+  const [dataLoaded, setDataLoaded] = useState(false);
 
-  // NIN form state
-  const [showNinModal, setShowNinModal] = useState(false);
-  const [ninNumber, setNinNumber] = useState('');
-  const [ninSelfie, setNinSelfie] = useState('');
-  const [ninSubmitting, setNinSubmitting] = useState(false);
-
-  // BVN form state
+  // BVN form
   const [showBvnModal, setShowBvnModal] = useState(false);
   const [bvnNumber, setBvnNumber] = useState('');
   const [bvnSelfie, setBvnSelfie] = useState('');
   const [bvnSubmitting, setBvnSubmitting] = useState(false);
 
-  // Bank account state
+  // Bank account form
   const [showBankModal, setShowBankModal] = useState(false);
   const [selectedBank, setSelectedBank] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
   const [accountName, setAccountName] = useState('');
   const [bankSubmitting, setBankSubmitting] = useState(false);
 
+  const mountedRef = useRef(true);
+
   const loadData = useCallback(async () => {
     try {
-      const [s, d] = await Promise.all([
-        kycApi.getStatus(),
-        kycApi.getDocuments(),
-      ]);
+      const s = await kycApi.getStatus();
       if (mountedRef.current) {
         setStatus(s);
-        setDocs(Array.isArray(d) ? d : []);
         setError(null);
-        loadedRef.current = true;
+        setDataLoaded(true);
       }
     } catch (e: any) {
       if (mountedRef.current) {
@@ -117,24 +103,11 @@ export default function KycScreen({navigation}: any) {
 
   useEffect(() => {
     mountedRef.current = true;
-    loadedRef.current = false;
-    const timer = setTimeout(() => {
-      if (mountedRef.current && !loadedRef.current) {
-        setLoading(false);
-        setError('Request timed out. Pull down to retry.');
-      }
-    }, 15000);
-
-    (async () => {
-      try { await loadData(); }
-      finally { if (mountedRef.current) setLoading(false); }
-    })();
-
-    return () => {
-      mountedRef.current = false;
-      loadedRef.current = false;
-      clearTimeout(timer);
-    };
+    setLoading(true);
+    loadData().finally(() => {
+      if (mountedRef.current) setLoading(false);
+    });
+    return () => {mountedRef.current = false;};
   }, [loadData]);
 
   const onRefresh = async () => {
@@ -143,53 +116,6 @@ export default function KycScreen({navigation}: any) {
     setRefreshing(false);
   };
 
-  const handleUpload = async () => {
-    if (!selectedType) {
-      Alert.alert('Error', 'Please select a document type');
-      return;
-    }
-    setUploading(true);
-    try {
-      await kycApi.upload(
-        selectedType,
-        'file://placeholder/' + selectedType + '.jpg',
-        selectedType + '.jpg',
-      );
-      Alert.alert('Success', `${DOC_TYPES.find(d => d.id === selectedType)?.label} submitted for review`);
-      setSelectedType('');
-      await loadData();
-    } catch (e: any) {
-      Alert.alert('Error', e?.response?.data?.error || e.message || 'Upload failed');
-    }
-    setUploading(false);
-  };
-
-  // NIN verification
-  const handleVerifyNin = useCallback(async () => {
-    if (!ninNumber || ninNumber.length !== 11) {
-      Alert.alert('Error', 'NIN must be exactly 11 digits');
-      return;
-    }
-    setNinSubmitting(true);
-    try {
-      if (ninSelfie.trim()) {
-        await kycApi.verifyNinWithFace(ninNumber.trim(), ninSelfie.trim());
-      } else {
-        await kycApi.verifyNin(ninNumber.trim());
-      }
-      Alert.alert('Success', 'NIN verified! Trust score updated.');
-      setShowNinModal(false);
-      setNinNumber('');
-      setNinSelfie('');
-      await loadData();
-    } catch (err: any) {
-      Alert.alert('Error', err?.message || 'NIN verification failed');
-    } finally {
-      setNinSubmitting(false);
-    }
-  }, [ninNumber, ninSelfie, loadData]);
-
-  // BVN verification
   const handleVerifyBvn = useCallback(async () => {
     if (!bvnNumber || bvnNumber.length !== 11) {
       Alert.alert('Error', 'BVN must be exactly 11 digits');
@@ -214,7 +140,6 @@ export default function KycScreen({navigation}: any) {
     }
   }, [bvnNumber, bvnSelfie, loadData]);
 
-  // Bank account
   const handleSetBankAccount = useCallback(async () => {
     if (!selectedBank) {
       Alert.alert('Error', 'Please select a bank');
@@ -231,7 +156,10 @@ export default function KycScreen({navigation}: any) {
         accountNumber.trim(),
         accountName.trim() || undefined,
       );
-      Alert.alert('Success', 'Bank account saved! Trust score updated.');
+      const msg = status?.kycStatus === 'Verified'
+        ? 'KYC complete! Your Escrow IDs are now active.'
+        : 'Bank account saved!';
+      Alert.alert('Success', msg);
       setShowBankModal(false);
       setSelectedBank('');
       setAccountNumber('');
@@ -242,278 +170,204 @@ export default function KycScreen({navigation}: any) {
     } finally {
       setBankSubmitting(false);
     }
-  }, [selectedBank, accountNumber, accountName, loadData]);
+  }, [selectedBank, accountNumber, accountName, loadData, status?.kycStatus]);
 
-  const statusColors: Record<string, string> = {
-    NotSubmitted: Colors.light.textMuted,
-    Pending: Colors.warning,
-    Verified: Colors.success,
-    Rejected: Colors.danger,
-  };
+  const vs = status || {};
+  const bvnVerified = vs.bvnVerified ?? null;
+  const bankAdded = !!(vs.bankName && vs.bankAccountNumber);
+  const buyerScore = vs.buyerTrustScore || vs.trustScore || 0;
+  const tier = tierLabel(buyerScore);
+  const tColor = tierColor(buyerScore);
+  const kycStatus = vs.kycStatus || 'Incomplete';
 
-  const ninVerified = status?.ninVerified ?? false;
-  const faceMatched = status?.faceMatched ?? false;
-  const bvnVerified = status?.bvnVerified ?? false;
-  const bankAdded = !!(status?.bankName && status?.bankAccountNumber);
-  const scorePercent = Math.round(((status?.trustScore || 0) / 100) * 100);
-  const scoreColor = scorePercent >= 75 ? '#00C853' : scorePercent >= 40 ? '#F59E0B' : '#FF3B30';
-
-  if (loading) return <LoadingSpinner message="Loading KYC data..." />;
+  if (loading) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={Colors.accent} />
+          <Text style={styles.loadingText}>Loading KYC data...</Text>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}>
-      <TouchableOpacity onPress={() => navigation.goBack()}><Text style={styles.back}>← Back</Text></TouchableOpacity>
-      <Text style={styles.title}>Identity Verification</Text>
+
+      {/* Header */}
+      <View style={styles.headerRow}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+          <Icons.ArrowLeft size={20} color={Colors.accent} />
+        </TouchableOpacity>
+        <View style={styles.headerTextWrap}>
+          <Text style={styles.title}>KYC Verification</Text>
+          <Text style={styles.subtitle}>Complete verification to unlock platform features</Text>
+        </View>
+        <TouchableOpacity onPress={onRefresh} style={styles.refreshBtn}>
+          <Icons.Refresh size={18} color={Colors.accent} />
+        </TouchableOpacity>
+      </View>
 
       {/* Error Banner */}
-      {error && (
+      {error && dataLoaded && (
         <View style={styles.errorBanner}>
+          <Icons.AlertTriangle size={16} color={Colors.danger} />
           <Text style={styles.errorText}>{error}</Text>
         </View>
       )}
 
-      {/* Trust Score Card */}
-      <View style={styles.scoreCard}>
-        <View style={styles.scoreRow}>
-          <View style={[styles.scoreCircle, {borderColor: scoreColor}]}>
-            <Text style={[styles.scoreText, {color: scoreColor}]}>{scorePercent}%</Text>
+      {/* Status Banner */}
+      <View style={styles.statusCard}>
+        <View style={styles.statusLeft}>
+          <View style={styles.statusBadge}>
+            <Icons.Shield size={24} color={statusColor(kycStatus)} />
           </View>
-          <View style={styles.scoreInfo}>
-            <Text style={styles.scoreTitle}>KYC Trust Score</Text>
-            <Text style={styles.scoreSubtitle}>{status?.trustScore || 0} / 100 points</Text>
+          <View>
+            <Text style={styles.statusLabel}>Status</Text>
+            <Text style={[styles.statusValue, {color: statusColor(kycStatus)}]}>
+              {statusLabel(kycStatus)}
+            </Text>
+            <Text style={styles.statusDesc}>
+              {kycStatus === 'Verified'
+                ? 'All verifications complete'
+                : kycStatus === 'Pending'
+                  ? 'Documents under review'
+                  : kycStatus === 'Rejected'
+                    ? 'Some verifications rejected. Please resubmit.'
+                    : 'Complete verification to unlock platform features'}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.tierBadge}>
+          <Text style={[styles.tierText, {color: tColor}]}>{tier}</Text>
+          <View style={styles.tierMeta}>
+            <Text style={styles.tierMetaLabel}>Trust</Text>
+            <Text style={styles.tierMetaLabel}>Standing</Text>
           </View>
         </View>
       </View>
 
-      {/* Verification Progress */}
-      <Text style={styles.sectionTitle}>Verification Progress</Text>
-
-      {/* BVN Card — Primary verification */}
-      <TouchableOpacity
-        style={[styles.actionCard, bvnVerified && styles.actionCardDone]}
-        onPress={() => !bvnVerified && setShowBvnModal(true)}
-        activeOpacity={bvnVerified ? 1 : 0.7}
-        disabled={bvnVerified}>
-        <View style={styles.actionCardLeft}>
-          <View style={[styles.actionIcon, {backgroundColor: bvnVerified ? '#D1FAE5' : '#FEF3C7'}]}>
-            <Text style={styles.actionIconText}>{bvnVerified ? '✓' : '!'}</Text>
-          </View>
-          <View style={styles.actionCardInfo}>
-            <Text style={styles.actionCardTitle}>
-              {bvnVerified ? 'BVN Verified' : 'Verify BVN (Required)'}
-            </Text>
-            <Text style={styles.actionCardDesc}>
-              {bvnVerified
-                ? `Ref: ${status?.bvnVerificationRef || '-'}`
-                : 'Verify your Bank Verification Number (+10 pts) to enable bank account setup'}
-            </Text>
+      {/* BVN Verification */}
+      {bvnVerified === true ? (
+        <View style={styles.card}>
+          <View style={[styles.previewCard, {borderColor: Colors.successLight}]}>
+            <View style={styles.previewLeft}>
+              <View style={[styles.iconCircle, {backgroundColor: Colors.successLight}]}>
+                <Icons.CheckCircle size={18} color={Colors.success} />
+              </View>
+              <View style={styles.previewInfo}>
+                <Text style={styles.previewTitle}>BVN Verified</Text>
+                <Text style={styles.previewDesc}>Ref: {vs.bvnVerificationRef || '-'}</Text>
+              </View>
+            </View>
+            <View style={[styles.doneBadge, {backgroundColor: Colors.successLight}]}>
+              <Text style={[styles.doneBadgeText, {color: Colors.success}]}>Done</Text>
+            </View>
           </View>
         </View>
-        {bvnVerified && (
-          <View style={[styles.actionBadge, {backgroundColor: '#D1FAE5'}]}>
-            <Text style={[styles.actionBadgeText, {color: '#065F46'}]}>Done</Text>
-          </View>
-        )}
-      </TouchableOpacity>
-
-      {/* Bank Account Card (after BVN) */}
-      {bvnVerified && (
-        <TouchableOpacity
-          style={[styles.actionCard, bankAdded && styles.actionCardDone]}
-          onPress={() => !bankAdded && setShowBankModal(true)}
-          activeOpacity={bankAdded ? 1 : 0.7}
-          disabled={bankAdded}>
-          <View style={styles.actionCardLeft}>
-            <View style={[styles.actionIcon, {backgroundColor: bankAdded ? '#D1FAE5' : '#FEF3C7'}]}>
-              <Text style={styles.actionIconText}>{bankAdded ? '✓' : '!'}</Text>
+      ) : (
+        <TouchableOpacity style={styles.card} onPress={() => setShowBvnModal(true)} activeOpacity={0.7}>
+          <View style={[styles.previewCard, {borderColor: Colors.warningLight}]}>
+            <View style={styles.previewLeft}>
+              <View style={[styles.iconCircle, {backgroundColor: Colors.warningLight}]}>
+                <Icons.XCircle size={18} color={Colors.warning} />
+              </View>
+              <View style={styles.previewInfo}>
+                <Text style={styles.previewTitle}>Verify BVN</Text>
+                <Text style={styles.previewDesc}>
+                  {bvnVerified === null
+                    ? 'Verify your BVN to enable bank account setup'
+                    : 'Verify your BVN via Prembly (+10 pts) to enable bank account setup'}
+                </Text>
+              </View>
             </View>
-            <View style={styles.actionCardInfo}>
-              <Text style={styles.actionCardTitle}>
-                {bankAdded ? status?.bankName || 'Bank Account' : 'Add Payout Bank Account'}
-              </Text>
-              <Text style={styles.actionCardDesc}>
-                {bankAdded
-                  ? `****${(status?.bankAccountNumber || '').slice(-4)}${status?.bankAccountName ? ` (${status.bankAccountName})` : ''}`
-                  : 'Link your bank account to receive payouts (+5 pts)'}
-              </Text>
+            <View style={[styles.pendingBadge, {backgroundColor: Colors.warningLight}]}>
+              <Text style={[styles.pendingBadgeText, {color: Colors.warning}]}>Pending</Text>
             </View>
           </View>
-          {bankAdded && (
-            <View style={[styles.actionBadge, {backgroundColor: '#D1FAE5'}]}>
-              <Text style={[styles.actionBadgeText, {color: '#065F46'}]}>Saved</Text>
-            </View>
-          )}
         </TouchableOpacity>
       )}
 
-      {/* NIN Status Card — Optional / secondary */}
-      <Text style={styles.optionalSectionTitle}>Optional Verification</Text>
-
-      <TouchableOpacity
-        style={[styles.actionCard, ninVerified && faceMatched && styles.actionCardDone]}
-        onPress={() => { if (!ninVerified || !faceMatched) { setNinNumber(''); setNinSelfie(''); setShowNinModal(true); } }}
-        activeOpacity={ninVerified && faceMatched ? 1 : 0.7}
-        disabled={ninVerified && faceMatched}>
-        <View style={styles.actionCardLeft}>
-          <View style={[styles.actionIcon, {backgroundColor: ninVerified && faceMatched ? '#D1FAE5' : '#FEF3C7'}]}>
-            <Text style={styles.actionIconText}>{ninVerified && faceMatched ? '✓' : '!'}</Text>
-          </View>
-          <View style={styles.actionCardInfo}>
-            <Text style={styles.actionCardTitle}>
-              {ninVerified && faceMatched ? 'NIN + Face Verified' : ninVerified ? 'NIN Verified (Face pending)' : 'Verify NIN (Optional)'}
-            </Text>
-            <Text style={styles.actionCardDesc}>
-              {ninVerified && faceMatched
-                ? `Ref: ${status?.ninVerificationRef || '-'}`
-                : ninVerified
-                  ? 'NIN verified, complete face match for more points'
-                  : 'National Identification Number (+15 pts)'}
-            </Text>
-          </View>
-        </View>
-        {ninVerified && faceMatched && (
-          <View style={[styles.actionBadge, {backgroundColor: '#D1FAE5'}]}>
-            <Text style={[styles.actionBadgeText, {color: '#065F46'}]}>Done</Text>
-          </View>
-        )}
-      </TouchableOpacity>
-
-      {/* Face Match hint */}
-      {ninVerified && !faceMatched && (
-        <View style={[styles.actionCard, {borderColor: '#FEF3C7', borderWidth: 1}]}>
-          <View style={styles.actionCardLeft}>
-            <View style={[styles.actionIcon, {backgroundColor: '#FEF3C7'}]}>
-              <Text style={styles.actionIconText}>👤</Text>
-            </View>
-            <View style={styles.actionCardInfo}>
-              <Text style={styles.actionCardTitle}>Face Match Pending</Text>
-              <Text style={styles.actionCardDesc}>
-                Submit a selfie to complete face match for bonus points
-              </Text>
-            </View>
-          </View>
-        </View>
-      )}
-
-      {/* Status Banner */}
-      <View style={styles.statusBanner}>
-        <Text style={styles.statusLabel}>Status: </Text>
-        <Text style={[styles.statusValue, {color: statusColors[status?.kycStatus || 'NotSubmitted'] || Colors.light.textMuted}]}>
-          {status?.kycStatus === 'Verified' ? 'Completed' : (status?.kycStatus || 'Incomplete')}
-        </Text>
-      </View>
-
-      {/* Submitted Documents */}
-      {docs.length > 0 && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Submitted Documents ({docs.length})</Text>
-          {docs.map(doc => (
-            <View key={doc.id} style={styles.docCard}>
-              <View style={styles.docHeader}>
-                <Text style={styles.docType}>{doc.documentType}</Text>
-                <Text style={[styles.docStatus, {
-                  color: doc.status === 'Verified' ? Colors.success :
-                    doc.status === 'Rejected' ? Colors.danger : Colors.warning}]}>
-                  {doc.status}
-                </Text>
+      {/* Bank Account (only after BVN) */}
+      {bvnVerified && (
+        bankAdded ? (
+          <View style={styles.card}>
+            <View style={[styles.previewCard, {borderColor: Colors.successLight}]}>
+              <View style={styles.previewLeft}>
+                <View style={[styles.iconCircle, {backgroundColor: Colors.successLight}]}>
+                  <Icons.CheckCircle size={18} color={Colors.success} />
+                </View>
+                <View style={styles.previewInfo}>
+                  <Text style={styles.previewTitle}>{vs.bankName || 'Bank Account'}</Text>
+                  <Text style={styles.previewDesc}>
+                    ***{(vs.bankAccountNumber || '').slice(-4)}
+                    {vs.bankAccountName ? ` (${vs.bankAccountName})` : ''}
+                  </Text>
+                </View>
               </View>
-              <Text style={styles.docDate}>Submitted {new Date(doc.uploadedAt).toLocaleDateString()}</Text>
-              {doc.rejectionReason && (
-                <Text style={styles.docRejection}>Reason: {doc.rejectionReason}</Text>
-              )}
-              {(doc.status === 'Rejected' || doc.status === 'Expired') && (
-                <TouchableOpacity
-                  onPress={async () => {
-                    try {
-                      await kycApi.resubmit(doc.id, doc.documentType);
-                      Alert.alert('Resubmitted', 'Document resubmitted for review');
-                      await loadData();
-                    } catch (e: any) {
-                      Alert.alert('Error', e?.message || 'Resubmit failed');
-                    }
-                  }}>
-                  <Text style={styles.resubmitLink}>Resubmit</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          ))}
-        </View>
-      )}
-
-      {/* Upload New Document */}
-      {status?.kycStatus !== 'Verified' && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
-            {docs.length > 0 ? 'Upload Additional Document' : 'Upload a Document'}
-          </Text>
-          <Text style={styles.helpText}>
-            Select a document type and upload a clear photo or scan.
-          </Text>
-
-          <View style={styles.docGrid}>
-            {DOC_TYPES.map(dt => (
-              <TouchableOpacity key={dt.id}
-                style={[styles.docOption, selectedType === dt.id && styles.docOptionActive,
-                  docs.find(d => d.documentType === dt.id) && styles.docOptionUsed]}
-                onPress={() => setSelectedType(dt.id)}>
-                <Text style={[styles.docOptionLabel, selectedType === dt.id && styles.docOptionLabelActive]}>
-                  {dt.label}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          {selectedType && (
-            <TouchableOpacity style={[styles.uploadBtn, uploading && {opacity: 0.5}]}
-              onPress={handleUpload} disabled={uploading}>
-              {uploading ? <ActivityIndicator color="#000" size="small" /> :
-                <Text style={styles.uploadBtnText}>Upload {DOC_TYPES.find(d => d.id === selectedType)?.label}</Text>}
-            </TouchableOpacity>
-          )}
-        </View>
-      )}
-
-      {/* NIN Modal */}
-      <Modal visible={showNinModal} transparent animationType="slide" onRequestClose={() => setShowNinModal(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modal}>
-            <Text style={styles.modalTitle}>Verify NIN</Text>
-            <Text style={styles.modalDesc}>Enter your 11-digit NIN. Add a selfie for combined liveness check (faster).</Text>
-            <Text style={styles.inputLabel}>NIN (11 digits) *</Text>
-            <TextInput style={styles.modalInput} placeholder="12345678901" keyboardType="number-pad" maxLength={11}
-              value={ninNumber} onChangeText={setNinNumber} placeholderTextColor={Colors.dark.textMuted} />
-            <Text style={styles.inputLabel}>Selfie URL (optional)</Text>
-            <TextInput style={styles.modalInput} placeholder="https://example.com/selfie.jpg"
-              autoCapitalize="none" autoCorrect={false} value={ninSelfie} onChangeText={setNinSelfie}
-              placeholderTextColor={Colors.dark.textMuted} />
-            <View style={styles.modalActions}>
-              <TouchableOpacity style={styles.cancelBtn}
-                onPress={() => { setShowNinModal(false); setNinNumber(''); setNinSelfie(''); }}>
-                <Text style={styles.cancelBtnText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.primaryBtn, ninSubmitting && {opacity: 0.6}]}
-                onPress={handleVerifyNin} disabled={ninSubmitting}>
-                {ninSubmitting ? <ActivityIndicator color="#FFF" size="small" /> :
-                  <Text style={styles.primaryBtnText}>Verify NIN</Text>}
-              </TouchableOpacity>
+              <View style={[styles.doneBadge, {backgroundColor: Colors.successLight}]}>
+                <Text style={[styles.doneBadgeText, {color: Colors.success}]}>Saved</Text>
+              </View>
             </View>
           </View>
+        ) : (
+          <TouchableOpacity style={styles.card} onPress={() => setShowBankModal(true)} activeOpacity={0.7}>
+            <View style={[styles.previewCard, {borderColor: Colors.warningLight}]}>
+              <View style={styles.previewLeft}>
+                <View style={[styles.iconCircle, {backgroundColor: Colors.warningLight}]}>
+                  <Icons.DollarSign size={18} color={Colors.warning} />
+                </View>
+                <View style={styles.previewInfo}>
+                  <Text style={styles.previewTitle}>Add Payout Bank Account</Text>
+                  <Text style={styles.previewDesc}>
+                    Add your bank account to receive payouts (+5 pts)
+                  </Text>
+                </View>
+              </View>
+              <View style={[styles.pendingBadge, {backgroundColor: Colors.warningLight}]}>
+                <Text style={[styles.pendingBadgeText, {color: Colors.warning}]}>Setup</Text>
+              </View>
+            </View>
+          </TouchableOpacity>
+        )
+      )}
+
+      {/* Info Card */}
+      <View style={styles.infoCard}>
+        <Icons.Info size={16} color={Colors.dark.textMuted} style={styles.infoIcon} />
+        <View>
+          <Text style={styles.infoTitle}>Escrow IDs are shown on Profile</Text>
+          <Text style={styles.infoText}>
+            Once KYC is complete (Verified), your Escrow IDs (buyer + seller) will be visible on the Profile screen.
+          </Text>
         </View>
-      </Modal>
+      </View>
 
       {/* BVN Modal */}
       <Modal visible={showBvnModal} transparent animationType="slide" onRequestClose={() => setShowBvnModal(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modal}>
-            <Text style={styles.modalTitle}>Verify BVN</Text>
-            <Text style={styles.modalDesc}>Enter your 11-digit BVN to enable bank account setup.</Text>
+            <View style={styles.modalHeader}>
+              <Icons.Shield size={22} color={Colors.accent} />
+              <Text style={styles.modalTitle}>Verify BVN</Text>
+            </View>
+            <Text style={styles.modalDesc}>
+              Enter your 11-digit BVN to verify your bank account via Prembly. This adds +10 to your trust score and enables payout bank account setup.
+            </Text>
+
             <Text style={styles.inputLabel}>BVN (11 digits)</Text>
             <TextInput style={styles.modalInput} placeholder="22123456781" keyboardType="number-pad" maxLength={11}
               value={bvnNumber} onChangeText={setBvnNumber} placeholderTextColor={Colors.dark.textMuted} />
+
             <Text style={styles.inputLabel}>Selfie URL (optional)</Text>
             <TextInput style={styles.modalInput} placeholder="https://example.com/selfie.jpg"
               autoCapitalize="none" autoCorrect={false} value={bvnSelfie} onChangeText={setBvnSelfie}
               placeholderTextColor={Colors.dark.textMuted} />
+            <Text style={styles.inputHint}>
+              Providing a selfie enables face match liveness in a single API call (faster)
+            </Text>
+
             <View style={styles.modalActions}>
               <TouchableOpacity style={styles.cancelBtn}
                 onPress={() => { setShowBvnModal(false); setBvnNumber(''); setBvnSelfie(''); }}>
@@ -521,8 +375,14 @@ export default function KycScreen({navigation}: any) {
               </TouchableOpacity>
               <TouchableOpacity style={[styles.primaryBtn, bvnSubmitting && {opacity: 0.6}]}
                 onPress={handleVerifyBvn} disabled={bvnSubmitting}>
-                {bvnSubmitting ? <ActivityIndicator color="#FFF" size="small" /> :
-                  <Text style={styles.primaryBtnText}>Verify BVN</Text>}
+                {bvnSubmitting ? (
+                  <ActivityIndicator color="#000" size="small" />
+                ) : (
+                  <>
+                    <Icons.CheckCircle size={16} color="#000" />
+                    <Text style={styles.primaryBtnText}>Verify BVN</Text>
+                  </>
+                )}
               </TouchableOpacity>
             </View>
           </View>
@@ -533,24 +393,36 @@ export default function KycScreen({navigation}: any) {
       <Modal visible={showBankModal} transparent animationType="slide" onRequestClose={() => setShowBankModal(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modal}>
-            <Text style={styles.modalTitle}>Add Payout Bank Account</Text>
-            <Text style={styles.modalDesc}>The name on this account MUST match your verified BVN/NIN name.</Text>
+            <View style={styles.modalHeader}>
+              <Icons.DollarSign size={22} color={Colors.accent} />
+              <Text style={styles.modalTitle}>Add Payout Bank Account</Text>
+            </View>
+            <Text style={styles.modalDesc}>
+              Add your bank account to receive payouts. The name on this account MUST match your verified BVN/NIN name.
+            </Text>
+
             <Text style={styles.inputLabel}>Bank Name *</Text>
             <ScrollView style={styles.pickerScroll} nestedScrollEnabled>
               {BANKS.map(bank => (
                 <TouchableOpacity key={bank}
-                  style={[styles.pickerItem, selectedBank === bank && {backgroundColor: Colors.accentLight}]}
+                  style={[styles.pickerItem, selectedBank === bank && styles.pickerItemActive]}
                   onPress={() => setSelectedBank(bank)}>
-                  <Text style={[styles.pickerItemText, selectedBank === bank && {color: Colors.accent}]}>{bank}</Text>
+                  <Text style={[styles.pickerItemText, selectedBank === bank && styles.pickerItemTextActive]}>
+                    {bank}
+                  </Text>
+                  {selectedBank === bank && <Icons.Check size={14} color={Colors.accent} />}
                 </TouchableOpacity>
               ))}
             </ScrollView>
+
             <Text style={styles.inputLabel}>Account Number * (10 digits)</Text>
             <TextInput style={styles.modalInput} placeholder="0123456789" keyboardType="number-pad" maxLength={10}
               value={accountNumber} onChangeText={setAccountNumber} placeholderTextColor={Colors.dark.textMuted} />
+
             <Text style={styles.inputLabel}>Account Holder Name (optional)</Text>
             <TextInput style={styles.modalInput} placeholder="John Doe" value={accountName}
               onChangeText={setAccountName} placeholderTextColor={Colors.dark.textMuted} />
+
             <View style={styles.modalActions}>
               <TouchableOpacity style={styles.cancelBtn}
                 onPress={() => { setShowBankModal(false); setSelectedBank(''); setAccountNumber(''); setAccountName(''); }}>
@@ -558,107 +430,104 @@ export default function KycScreen({navigation}: any) {
               </TouchableOpacity>
               <TouchableOpacity style={[styles.primaryBtn, bankSubmitting && {opacity: 0.6}]}
                 onPress={handleSetBankAccount} disabled={bankSubmitting}>
-                {bankSubmitting ? <ActivityIndicator color="#FFF" size="small" /> :
-                  <Text style={styles.primaryBtnText}>Save Account</Text>}
+                {bankSubmitting ? (
+                  <ActivityIndicator color="#000" size="small" />
+                ) : (
+                  <>
+                    <Icons.CheckCircle size={16} color="#000" />
+                    <Text style={styles.primaryBtnText}>Save Account</Text>
+                  </>
+                )}
               </TouchableOpacity>
             </View>
           </View>
         </View>
       </Modal>
-
-      {/* Info Card */}
-      <View style={styles.infoCard}>
-        <Text style={styles.infoTitle}>Why verify?</Text>
-        <Text style={styles.infoText}>✓ Unlock higher transaction limits</Text>
-        <Text style={styles.infoText}>✓ Build trust with buyers and sellers</Text>
-        <Text style={styles.infoText}>✓ Withdraw funds to your bank account</Text>
-        <Text style={styles.infoText}>✓ Get seller protection benefits</Text>
-      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: '#000'},
+  container: {flex: 1, backgroundColor: Colors.dark.bg},
   content: {padding: Spacing.lg, paddingBottom: 100},
-  back: {color: Colors.accent, fontSize: FontSize.md, fontWeight: '500', marginBottom: Spacing.md},
-  title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.light.text, marginBottom: Spacing.xl},
-  errorBanner: {backgroundColor: Colors.dangerLight, borderWidth: 1, borderColor: 'rgba(248,113,113,0.3)',
+  center: {flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: Colors.dark.bg},
+  loadingText: {color: Colors.dark.textMuted, fontSize: FontSize.md, marginTop: Spacing.md},
+
+  // Header
+  headerRow: {flexDirection: 'row', alignItems: 'flex-start', marginBottom: Spacing.xl, gap: Spacing.md},
+  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+    justifyContent: 'center', alignItems: 'center', marginTop: 2},
+  headerTextWrap: {flex: 1},
+  title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.dark.text},
+  subtitle: {fontSize: FontSize.sm, color: Colors.dark.textMuted, marginTop: 2, lineHeight: 18},
+  refreshBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+    justifyContent: 'center', alignItems: 'center', marginTop: 2},
+
+  // Error
+  errorBanner: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
+    backgroundColor: Colors.dangerLight, borderWidth: 1, borderColor: 'rgba(248,113,113,0.3)',
     borderRadius: Radius.md, padding: Spacing.lg, marginBottom: Spacing.lg},
-  errorText: {color: Colors.danger, fontSize: FontSize.md, textAlign: 'center', fontWeight: '500'},
-  // Trust Score
-  scoreCard: {backgroundColor: '#161b22', borderWidth: 1, borderColor: '#30363d',
-    borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg},
-  scoreRow: {flexDirection: 'row', alignItems: 'center'},
-  scoreCircle: {width: 56, height: 56, borderRadius: 28, borderWidth: 3,
-    justifyContent: 'center', alignItems: 'center', marginRight: Spacing.lg},
-  scoreText: {fontSize: 18, fontWeight: '700'},
-  scoreInfo: {flex: 1},
-  scoreTitle: {fontSize: FontSize.lg, fontWeight: '600', color: Colors.light.text},
-  scoreSubtitle: {fontSize: FontSize.sm, color: Colors.light.textMuted, marginTop: 2},
-  // Action cards
-  sectionTitle: {fontSize: FontSize.xl, fontWeight: '600', color: Colors.light.text, marginBottom: Spacing.md, marginTop: Spacing.lg},
-  optionalSectionTitle: {fontSize: FontSize.md, fontWeight: '600', color: Colors.light.textMuted, marginBottom: Spacing.md, marginTop: Spacing.xl, textTransform: 'uppercase', letterSpacing: 0.5},
-  actionCard: {backgroundColor: '#161b22', borderWidth: 1, borderColor: '#30363d',
-    borderRadius: Radius.xl, padding: Spacing.lg, marginBottom: Spacing.sm, flexDirection: 'row', alignItems: 'center'},
-  actionCardDone: {opacity: 0.7},
-  actionCardLeft: {flex: 1, flexDirection: 'row', alignItems: 'center'},
-  actionIcon: {width: 36, height: 36, borderRadius: 18,
-    justifyContent: 'center', alignItems: 'center', marginRight: Spacing.md},
-  actionIconText: {fontSize: 16, fontWeight: '700'},
-  actionCardInfo: {flex: 1},
-  actionCardTitle: {fontSize: FontSize.md, fontWeight: '600', color: Colors.light.text},
-  actionCardDesc: {fontSize: FontSize.xs, color: Colors.light.textMuted, marginTop: 2, lineHeight: 16},
-  actionBadge: {borderRadius: Radius.sm, paddingHorizontal: 8, paddingVertical: 3, marginLeft: 8},
-  actionBadgeText: {fontSize: 11, fontWeight: '600'},
+  errorText: {color: Colors.danger, fontSize: FontSize.sm, fontWeight: '500', flex: 1},
+
   // Status banner
-  statusBanner: {flexDirection: 'row', alignItems: 'center', marginVertical: Spacing.lg,
-    paddingVertical: Spacing.sm, paddingHorizontal: Spacing.md,
-    backgroundColor: '#0d1117', borderRadius: Radius.md},
-  statusLabel: {fontSize: FontSize.sm, color: Colors.light.textMuted},
-  statusValue: {fontSize: FontSize.md, fontWeight: '700'},
-  // Documents
-  section: {marginBottom: Spacing.xl},
-  helpText: {fontSize: FontSize.sm, color: Colors.light.textSecondary, marginBottom: Spacing.lg, lineHeight: 20},
-  docCard: {backgroundColor: '#0d1117', borderWidth: 1, borderColor: '#30363d',
-    borderRadius: Radius.md, padding: Spacing.md, marginBottom: Spacing.sm},
-  docHeader: {flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4},
-  docType: {fontSize: FontSize.md, fontWeight: '600', color: Colors.light.text},
-  docStatus: {fontSize: FontSize.sm, fontWeight: '600'},
-  docDate: {fontSize: 11, color: Colors.light.textMuted},
-  docRejection: {fontSize: FontSize.xs, color: Colors.danger, marginTop: 2},
-  resubmitLink: {fontSize: FontSize.sm, color: Colors.accent, fontWeight: '500', marginTop: 4},
-  // Upload grid
-  docGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.lg},
-  docOption: {backgroundColor: '#0d1117', borderWidth: 1, borderColor: '#30363d',
-    borderRadius: Radius.md, padding: Spacing.md, alignItems: 'center', width: '31%'},
-  docOptionActive: {borderColor: Colors.accent, backgroundColor: Colors.accentLight},
-  docOptionUsed: {opacity: 0.5},
-  docOptionLabel: {fontSize: 10, color: Colors.light.textSecondary, textAlign: 'center', fontWeight: '500'},
-  docOptionLabelActive: {color: Colors.accent},
-  uploadBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.lg,
-    alignItems: 'center', minHeight: 48, justifyContent: 'center'},
-  uploadBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl},
+  statusCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+    borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
+  statusLeft: {flexDirection: 'row', alignItems: 'center', gap: Spacing.md, flex: 1},
+  statusBadge: {width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.dark.surfaceHover,
+    justifyContent: 'center', alignItems: 'center'},
+  statusLabel: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontWeight: '500'},
+  statusValue: {fontSize: FontSize.lg, fontWeight: '700'},
+  statusDesc: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 1, lineHeight: 15},
+  tierBadge: {flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: Colors.dark.surfaceHover, borderRadius: Radius.md, paddingVertical: 6, paddingHorizontal: Spacing.md},
+  tierText: {fontSize: FontSize.md, fontWeight: '700'},
+  tierMeta: {},
+  tierMetaLabel: {fontSize: 9, color: Colors.dark.textMuted, lineHeight: 11, textAlign: 'right'},
+
+  // Cards
+  card: {marginBottom: Spacing.sm},
+  previewCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+    borderRadius: Radius.xl, padding: Spacing.lg, flexDirection: 'row', alignItems: 'center'},
+  previewLeft: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.md},
+  iconCircle: {width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center'},
+  previewInfo: {flex: 1},
+  previewTitle: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.text},
+  previewDesc: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 2, lineHeight: 16},
+  doneBadge: {borderRadius: Radius.sm, paddingHorizontal: 8, paddingVertical: 3, marginLeft: 8},
+  doneBadgeText: {fontSize: 11, fontWeight: '600'},
+  pendingBadge: {borderRadius: Radius.sm, paddingHorizontal: 8, paddingVertical: 3, marginLeft: 8},
+  pendingBadgeText: {fontSize: 11, fontWeight: '600'},
+
+  // Info
+  infoCard: {flexDirection: 'row', gap: Spacing.md, backgroundColor: Colors.dark.surface,
+    borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.md,
+    padding: Spacing.lg, marginTop: Spacing.xl, alignItems: 'flex-start'},
+  infoIcon: {marginTop: 2},
+  infoTitle: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.dark.text, marginBottom: 2},
+  infoText: {fontSize: FontSize.xs, color: Colors.dark.textSecondary, lineHeight: 18},
+
   // Modals
   modalOverlay: {flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end'},
-  modal: {backgroundColor: '#161b22', borderTopLeftRadius: Radius.xl, borderTopRightRadius: Radius.xl,
+  modal: {backgroundColor: Colors.dark.surface, borderTopLeftRadius: Radius.xl, borderTopRightRadius: Radius.xl,
     padding: Spacing.xl, maxHeight: '80%'},
-  modalTitle: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.light.text, marginBottom: Spacing.sm},
-  modalDesc: {fontSize: FontSize.sm, color: Colors.light.textSecondary, marginBottom: Spacing.lg, lineHeight: 20},
-  inputLabel: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.light.text, marginBottom: 6, marginTop: Spacing.md},
-  modalInput: {backgroundColor: '#0d1117', borderWidth: 1.5, borderColor: '#30363d',
-    borderRadius: Radius.lg, padding: Spacing.md, color: '#e6edf3', fontSize: FontSize.md, marginBottom: Spacing.sm},
+  modalHeader: {flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.sm},
+  modalTitle: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.dark.text, flex: 1},
+  modalDesc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, marginBottom: Spacing.lg, lineHeight: 20},
+  inputLabel: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.dark.text, marginBottom: 6, marginTop: Spacing.md},
+  modalInput: {backgroundColor: Colors.dark.bg, borderWidth: 1.5, borderColor: Colors.dark.border,
+    borderRadius: Radius.lg, padding: Spacing.md, color: Colors.dark.text, fontSize: FontSize.md, marginBottom: Spacing.sm},
+  inputHint: {fontSize: 11, color: Colors.dark.textMuted, marginTop: -4, marginBottom: Spacing.sm},
   modalActions: {flexDirection: 'row', justifyContent: 'flex-end', gap: Spacing.md, marginTop: Spacing.lg},
   cancelBtn: {paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl},
-  cancelBtnText: {color: Colors.light.textMuted, fontSize: FontSize.md, fontWeight: '500'},
-  primaryBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl},
+  cancelBtnText: {color: Colors.dark.textMuted, fontSize: FontSize.md, fontWeight: '500'},
+  primaryBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.xl, flexDirection: 'row', alignItems: 'center', gap: 6},
   primaryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
-  pickerScroll: {maxHeight: 160, backgroundColor: '#0d1117', borderRadius: Radius.md, marginBottom: Spacing.sm},
-  pickerItem: {paddingVertical: 10, paddingHorizontal: Spacing.md, borderBottomWidth: 1, borderBottomColor: '#30363d'},
-  pickerItemText: {fontSize: FontSize.sm, color: Colors.light.textSecondary},
-  // Info
-  infoCard: {backgroundColor: '#0d1117', borderWidth: 1, borderColor: '#30363d',
-    borderRadius: Radius.md, padding: Spacing.lg, marginBottom: Spacing.xl},
-  infoTitle: {fontSize: FontSize.md, fontWeight: '600', color: Colors.light.text, marginBottom: Spacing.sm},
-  infoText: {fontSize: FontSize.sm, color: Colors.light.textSecondary, lineHeight: 22},
+  pickerScroll: {maxHeight: 160, backgroundColor: Colors.dark.bg, borderRadius: Radius.md, marginBottom: Spacing.sm},
+  pickerItem: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingVertical: 10, paddingHorizontal: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.dark.border},
+  pickerItemActive: {backgroundColor: Colors.accentLight},
+  pickerItemText: {fontSize: FontSize.sm, color: Colors.dark.textSecondary},
+  pickerItemTextActive: {color: Colors.accent, fontWeight: '600'},
 });

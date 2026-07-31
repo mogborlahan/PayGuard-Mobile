@@ -40,6 +40,18 @@ export const paymentLinkApi = {
     return data;
   },
 
+  async getByToken(token: string): Promise<PaymentLinkResult> {
+    const client = await getApiClient();
+    const {data} = await client.get(`/api/v1/payment-links/${token}`);
+    return data;
+  },
+
+  async redeem(token: string): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/v1/payment-links/${token}/redeem`);
+    return data;
+  },
+
   async getFeePreview(amount: number, currency: string = 'NGN'): Promise<FeePreview> {
     const client = await getApiClient();
     const {data} = await client.get('/api/v1/payment-links/fee-preview', {

@@ -1,12 +1,22 @@
 //  Auth 
+export type UserRole = 'Buyer' | 'Seller';
+
 export interface UserInfo {
   userId: string;
   email: string;
   firstName: string;
   lastName?: string;
   phone?: string;
+  username?: string;
   kycStatus?: string;
+  kycEscrowId?: string;
+  buyerEscrowId?: string;
+  trustScore?: number;
+  emailVerified?: boolean;
+  phoneVerified?: boolean;
+  createdAt?: string;
   roles?: string[];
+  activeRole?: UserRole;
 }
 
 export interface LoginResponse {
@@ -19,6 +29,7 @@ export interface LoginResponse {
   lastName: string;
   roles: string[];
   username?: string;
+  activeRole?: UserRole;
   deviceId?: string;
 }
 
@@ -55,6 +66,43 @@ export interface RegisterStep6SetupCredentials {
 
 export interface RegisterResponse {
   registrationToken: string;
+}
+
+export interface SwitchRoleResponse {
+  accessToken: string;
+  refreshToken: string;
+  activeRole: UserRole;
+}
+
+export interface ForgotPasswordRequest {
+  email: string;
+}
+
+export interface ResetPasswordRequest {
+  email: string;
+  code: string;
+  newPassword: string;
+}
+
+export interface StepUpInitiateResponse {
+  stepUpToken: string;
+  sentTo: string;
+  channel: string;
+}
+
+export interface StepUpVerifyRequest {
+  stepUpToken: string;
+  otp: string;
+}
+
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export interface LogoutAllResponse {
+  message: string;
+  revokedCount: number;
 }
 
 //  Escrow / Transactions 
@@ -219,6 +267,17 @@ export interface NotificationPreference {
   isEnabled: boolean;
 }
 
+export interface DigestItem {
+  eventType: string;
+  count: number;
+  label: string;
+}
+
+export interface NotificationDigest {
+  totalUnread: number;
+  byEventType: DigestItem[];
+}
+
 // ── Return ────────────────────────────────────────────────────────────
 
 export interface ReturnRecordResult {
@@ -373,6 +432,8 @@ export type RootStackParamList = {
 export type AuthStackParamList = {
   Login: {returnUrl?: string} | undefined;
   Register: undefined;
+  ForgotPassword: undefined;
+  ResetPassword: {email: string} | undefined;
   NotFound: undefined;
 };
 
@@ -413,6 +474,7 @@ export type MoreStackParamList = {
   Settings: undefined;
   Profile: undefined;
   TrustScore: undefined;
+  MockFlow: undefined;
   About: undefined;
   NotFound: undefined;
 };

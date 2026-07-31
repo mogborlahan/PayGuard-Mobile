@@ -1,14 +1,3 @@
-/**
- * Escrow Creation Screen
- *
- * Allows the authenticated user to create a new escrow transaction:
- * 1. Enter the seller's Escrow ID → resolves to seller name/trust
- * 2. Enter amount, description, timeline
- * 3. Create the escrow → navigates to TransactionDetail
- *
- * Adapted from .RN version to use .Mobile's modular API (escrowApi).
- */
-
 import React, {useState, useCallback} from 'react';
 import {
   View,
@@ -22,6 +11,7 @@ import {
 } from 'react-native';
 import {escrowApi} from '../../api/escrow';
 import {parseApiError} from '../../api/client';
+import {Icons} from '../../icons';
 import {useAuth} from '../../context/AuthContext';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
 
@@ -37,19 +27,16 @@ export default function EscrowCreationScreen({navigation}: any) {
   const {user} = useAuth();
   const isKycVerified = user?.kycStatus === 'Verified';
 
-  // Step 1: Resolve seller
   const [sellerId, setSellerId] = useState('');
   const [seller, setSeller] = useState<ResolvedSeller | null>(null);
   const [resolving, setResolving] = useState(false);
   const [resolved, setResolved] = useState(false);
 
-  // Step 2: Transaction details
   const [amount, setAmount] = useState('');
   const [currency] = useState('NGN');
   const [description, setDescription] = useState('');
   const [timelineDays, setTimelineDays] = useState('7');
 
-  // Submission
   const [submitting, setSubmitting] = useState(false);
 
   const handleResolveSeller = useCallback(async () => {
@@ -143,18 +130,18 @@ export default function EscrowCreationScreen({navigation}: any) {
 
   const trustColor = (band: string) => {
     switch (band) {
-      case 'Excellent': return '#00C853';
-      case 'Average': return '#F59E0B';
-      default: return '#FF3B30';
+      case 'Excellent': return Colors.success;
+      case 'Average': return Colors.warning;
+      default: return Colors.danger;
     }
   };
 
   return (
     <View style={styles.container}>
-      {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text style={styles.backButton}>← Back</Text>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+          <Icons.ArrowLeft size={18} color={Colors.accent} />
+          <Text style={styles.backButton}> Back</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>New Escrow</Text>
         <View style={{width: 60}} />
@@ -167,12 +154,9 @@ export default function EscrowCreationScreen({navigation}: any) {
           Create a secure escrow. Funds are held by PayGuard and only released when both parties confirm.
         </Text>
 
-        {/* KYC Prerequisite Banner */}
         {!isKycVerified && (
           <View style={styles.kycBlockBanner}>
-            <View style={styles.kycBlockIcon}>
-              <Text style={{fontSize: 24}}>🔒</Text>
-            </View>
+            <Icons.Lock size={24} color={Colors.warning} />
             <View style={styles.kycBlockContent}>
               <Text style={styles.kycBlockTitle}>KYC Verification Required</Text>
               <Text style={styles.kycBlockText}>
@@ -187,7 +171,6 @@ export default function EscrowCreationScreen({navigation}: any) {
           </View>
         )}
 
-        {/* Step 1: Seller Lookup */}
         <View style={[styles.card, !isKycVerified && {opacity: 0.5}]} pointerEvents={isKycVerified ? 'auto' : 'none'}>
           <Text style={styles.stepLabel}>Step 1</Text>
           <Text style={styles.sectionTitle}>Seller Escrow ID</Text>
@@ -243,7 +226,6 @@ export default function EscrowCreationScreen({navigation}: any) {
           )}
         </View>
 
-        {/* Step 2: Transaction Details */}
         {resolved && seller && (
           <View style={[styles.card, !isKycVerified && {opacity: 0.5}]} pointerEvents={isKycVerified ? 'auto' : 'none'}>
             <Text style={styles.stepLabel}>Step 2</Text>
@@ -317,9 +299,8 @@ export default function EscrowCreationScreen({navigation}: any) {
           </View>
         )}
 
-        {/* Info Box */}
         <View style={styles.infoBox}>
-          <Text style={styles.infoIcon}>🔒</Text>
+          <Icons.Shield size={16} color={Colors.accent} />
           <Text style={styles.infoText}>
             PayGuard holds funds in escrow until both parties confirm satisfaction. A 1% platform fee is deducted from the seller's payout.
           </Text>
@@ -330,52 +311,53 @@ export default function EscrowCreationScreen({navigation}: any) {
 }
 
 const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: '#000'},
+  container: {flex: 1, backgroundColor: Colors.dark.bg},
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md,
-    borderBottomWidth: 1, borderBottomColor: '#30363d',
+    borderBottomWidth: 1, borderBottomColor: Colors.dark.border,
   },
+  backBtn: {flexDirection: 'row', alignItems: 'center'},
   backButton: {color: Colors.accent, fontSize: FontSize.md, fontWeight: '500'},
-  headerTitle: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.light.text},
+  headerTitle: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.dark.text},
   content: {padding: 16, paddingBottom: 40},
-  pageDesc: {fontSize: 13, color: Colors.light.textSecondary, lineHeight: 18, marginBottom: 20},
+  pageDesc: {fontSize: 13, color: Colors.dark.textSecondary, lineHeight: 18, marginBottom: 20},
 
   card: {
-    backgroundColor: '#161b22', borderWidth: 1, borderColor: '#30363d',
+    backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
     borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg,
   },
   stepLabel: {
     fontSize: 10, fontWeight: '700', color: Colors.accent,
     textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4,
   },
-  sectionTitle: {fontSize: 16, fontWeight: '700', color: Colors.light.text, marginBottom: 4},
-  sectionDesc: {fontSize: 12, color: Colors.light.textSecondary, marginBottom: 14, lineHeight: 16},
+  sectionTitle: {fontSize: 16, fontWeight: '700', color: Colors.dark.text, marginBottom: 4},
+  sectionDesc: {fontSize: 12, color: Colors.dark.textSecondary, marginBottom: 14, lineHeight: 16},
 
-  inputLabel: {fontSize: 12, fontWeight: '600', color: Colors.light.text, marginBottom: 6, marginTop: 12},
+  inputLabel: {fontSize: 12, fontWeight: '600', color: Colors.dark.text, marginBottom: 6, marginTop: 12},
   input: {
-    backgroundColor: '#0d1117', borderWidth: 1, borderColor: '#30363d',
+    backgroundColor: Colors.dark.bgSecondary, borderWidth: 1, borderColor: Colors.dark.border,
     borderRadius: Radius.lg, paddingHorizontal: 14, paddingVertical: 12,
-    fontSize: 15, color: '#e6edf3',
+    fontSize: 15, color: Colors.dark.text,
   },
-  inputDone: {borderColor: '#D1FAE5', backgroundColor: '#0d1117'},
-  inputHint: {fontSize: 11, color: Colors.light.textMuted, marginTop: 4},
+  inputDone: {borderColor: Colors.success, backgroundColor: Colors.dark.bgSecondary},
+  inputHint: {fontSize: 11, color: Colors.dark.textMuted, marginTop: 4},
   textArea: {minHeight: 80, textAlignVertical: 'top'},
-  charCount: {fontSize: 10, color: Colors.light.textMuted, textAlign: 'right', marginTop: 4},
+  charCount: {fontSize: 10, color: Colors.dark.textMuted, textAlign: 'right', marginTop: 4},
 
   amountRow: {flexDirection: 'row', alignItems: 'center', gap: 10},
   currencyBadge: {
     backgroundColor: Colors.accentLight, borderRadius: Radius.lg, paddingHorizontal: 14,
-    paddingVertical: 12, borderWidth: 1, borderColor: 'rgba(212,175,55,0.3)',
+    paddingVertical: 12, borderWidth: 1, borderColor: Colors.accent,
   },
   currencyText: {fontSize: 15, fontWeight: '700', color: Colors.accent},
   amountInput: {flex: 1, fontSize: 20, fontWeight: '700'},
 
-  feePreview: {backgroundColor: '#0d1117', borderRadius: 10, padding: 12, marginTop: 8},
+  feePreview: {backgroundColor: Colors.dark.bgSecondary, borderRadius: 10, padding: 12, marginTop: 8},
   feeRow: {flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4},
-  feeLabel: {fontSize: 12, color: Colors.light.textSecondary},
-  feeValue: {fontSize: 12, color: Colors.light.textSecondary},
-  feeValueBold: {fontSize: 13, fontWeight: '700', color: Colors.light.text},
+  feeLabel: {fontSize: 12, color: Colors.dark.textSecondary},
+  feeValue: {fontSize: 12, color: Colors.dark.textSecondary},
+  feeValueBold: {fontSize: 13, fontWeight: '700', color: Colors.dark.text},
 
   resolveBtn: {
     backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: 12,
@@ -385,8 +367,8 @@ const styles = StyleSheet.create({
 
   sellerInfo: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#0d1117', borderRadius: 12, padding: 14, marginTop: 8,
-    borderWidth: 1, borderColor: '#30363d',
+    backgroundColor: Colors.dark.bgSecondary, borderRadius: 12, padding: 14, marginTop: 8,
+    borderWidth: 1, borderColor: Colors.dark.border,
   },
   sellerAvatar: {
     width: 44, height: 44, borderRadius: 22,
@@ -394,14 +376,14 @@ const styles = StyleSheet.create({
   },
   sellerAvatarText: {color: '#000', fontSize: 16, fontWeight: '700'},
   sellerDetails: {flex: 1},
-  sellerName: {fontSize: 15, fontWeight: '700', color: Colors.light.text},
+  sellerName: {fontSize: 15, fontWeight: '700', color: Colors.dark.text},
   sellerTrustRow: {flexDirection: 'row', alignItems: 'center', marginTop: 4},
   trustDot: {width: 8, height: 8, borderRadius: 4, marginRight: 6},
   trustText: {fontSize: 12, fontWeight: '600'},
   changeBtn: {fontSize: 13, color: Colors.accent, fontWeight: '600'},
 
   createBtn: {
-    backgroundColor: '#00C853', borderRadius: Radius.xl, paddingVertical: 16,
+    backgroundColor: Colors.success, borderRadius: Radius.xl, paddingVertical: 16,
     alignItems: 'center', marginTop: 20,
   },
   createBtnText: {color: '#FFF', fontSize: 16, fontWeight: '700'},
@@ -410,20 +392,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row', backgroundColor: Colors.accentLight, borderRadius: Radius.lg,
     padding: 14, alignItems: 'flex-start',
   },
-  infoIcon: {fontSize: 16, marginRight: 10, marginTop: 1},
   infoText: {flex: 1, fontSize: 12, color: Colors.accent, lineHeight: 17},
 
-  // KYC Block
   kycBlockBanner: {
-    backgroundColor: '#0f1525', borderWidth: 1, borderColor: 'rgba(245,158,11,0.3)',
+    backgroundColor: Colors.dark.bgSecondary, borderWidth: 1, borderColor: Colors.warning,
     borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg,
     alignItems: 'center',
   },
-  kycBlockIcon: {marginBottom: Spacing.md},
-  kycBlockContent: {alignItems: 'center', marginBottom: Spacing.lg},
+  kycBlockContent: {alignItems: 'center', marginBottom: Spacing.lg, marginTop: Spacing.md},
   kycBlockTitle: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.warning, marginBottom: Spacing.sm, textAlign: 'center'},
   kycBlockText: {
-    fontSize: FontSize.sm, color: Colors.light.textSecondary, textAlign: 'center',
+    fontSize: FontSize.sm, color: Colors.dark.textSecondary, textAlign: 'center',
     lineHeight: 20, paddingHorizontal: Spacing.md,
   },
   kycBlockBtn: {

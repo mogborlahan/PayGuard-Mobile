@@ -78,4 +78,11 @@ export const kycApi = {
     });
     return data;
   },
+
+  /** Rotate the user's Escrow ID (requires step-up auth). */
+  async rotateEscrowId(): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post('/api/v1/kyc/rotate-escrow-id');
+    return data;
+  },
 };

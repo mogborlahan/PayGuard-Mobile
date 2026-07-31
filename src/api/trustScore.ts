@@ -18,6 +18,13 @@ export const trustScoreApi = {
   },
 };
 
+export const scoreAppealApi = {
+  async appeal(eventId: string, reason: string): Promise<void> {
+    const client = await getApiClient();
+    await client.post('/api/v1/score-appeal', {eventId, reason});
+  },
+};
+
 // Normalize PascalCase from backend to camelCase for frontend
 function normalizeSelfView(data: any): TrustScoreSelfViewResponse {
   return {

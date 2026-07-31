@@ -2,6 +2,8 @@ import React, {useState} from 'react';
 import {View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch} from 'react-native';
 import {useAuth} from '../../context/AuthContext';
 import {useTheme} from '../../context/ThemeContext';
+import {Icons} from '../../icons';
+import {getDefaultBaseUrl} from '../../utils/network';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
 
 export default function SettingsScreen({navigation}: any) {
@@ -41,14 +43,16 @@ export default function SettingsScreen({navigation}: any) {
       title: 'Preferences',
       items: [
         {label: 'Currency', value: 'NGN', isInfo: true},
-        {label: 'API Base URL', value: 'http://localhost:5001', isInfo: true},
+        {label: 'API Base URL', value: getDefaultBaseUrl(), isInfo: true},
       ],
     },
   ];
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <TouchableOpacity onPress={() => navigation.goBack()}><Text style={styles.back}> Back</Text></TouchableOpacity>
+      <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+        <Icons.ArrowLeft size={20} color={Colors.accent} />
+      </TouchableOpacity>
       <Text style={styles.title}>Settings</Text>
 
       {/* Profile Summary */}
@@ -63,7 +67,7 @@ export default function SettingsScreen({navigation}: any) {
           <Text style={styles.profileEmail}>{user?.email}</Text>
           <Text style={styles.profileKyc}>KYC: {user?.kycStatus || 'Not Submitted'}</Text>
         </View>
-        <Text style={styles.profileArrow}></Text>
+        <Icons.ChevronRight size={20} color={Colors.light.textMuted} />
       </TouchableOpacity>
 
       {sections.map((section, sIdx) => (
@@ -73,18 +77,16 @@ export default function SettingsScreen({navigation}: any) {
             {section.items.map((item, iIdx) => (
               <View key={iIdx} style={[styles.settingRow, iIdx < section.items.length - 1 && styles.settingBorder]}>
                 <Text style={styles.settingLabel}>{item.label}</Text>
-                {'onChange' in item ? (
-                  (item as any).isInfo ? (
-                    <Text style={styles.settingValue}>{(item as any).value as string}</Text>
-                  ) : (
-                    <Switch
-                      value={item.value as boolean}
-                      onValueChange={item.onChange as (v: boolean) => void}
-                      trackColor={{false: '#30363d', true: 'rgba(212,175,55,0.3)'}}
-                      thumbColor={item.value ? Colors.accent : '#8b949e'}
-                    />
-                  )
-                ) : null}
+                {(item as any).isInfo ? (
+                  <Text style={styles.settingValue}>{(item as any).value as string}</Text>
+                ) : (
+                  <Switch
+                    value={(item as any).value as boolean}
+                    onValueChange={(item as any).onChange as (v: boolean) => void}
+                    trackColor={{false: '#30363d', true: 'rgba(212,175,55,0.3)'}}
+                    thumbColor={(item as any).value ? Colors.accent : '#8b949e'}
+                  />
+                )}
               </View>
             ))}
           </View>
@@ -103,7 +105,7 @@ export default function SettingsScreen({navigation}: any) {
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: '#000'},
   content: {padding: Spacing.lg, paddingBottom: 100},
-  back: {color: Colors.accent, fontSize: FontSize.md, fontWeight: '500', marginBottom: Spacing.md},
+  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: '#161b22', borderWidth: 1, borderColor: '#30363d', justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.md},
   title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.light.text, marginBottom: Spacing.xl},
   profileCard: {flexDirection: 'row', alignItems: 'center', backgroundColor: '#161b22',
     borderWidth: 1, borderColor: '#30363d', borderRadius: Radius.xl, padding: Spacing.lg,
@@ -115,7 +117,6 @@ const styles = StyleSheet.create({
   profileName: {fontSize: FontSize.lg, fontWeight: '600', color: Colors.light.text},
   profileEmail: {fontSize: FontSize.sm, color: Colors.light.textSecondary, marginTop: 2},
   profileKyc: {fontSize: 11, color: Colors.light.textMuted, marginTop: 2},
-  profileArrow: {fontSize: 24, color: Colors.light.textMuted},
   section: {marginBottom: Spacing.xl},
   sectionTitle: {fontSize: FontSize.md, fontWeight: '600', color: Colors.light.textSecondary,
     textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: Spacing.sm, paddingLeft: 4},
