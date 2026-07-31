@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import {StatusBar} from 'react-native';
-import {SafeAreaProvider} from 'react-native-safe-area-context';
+import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {AuthProvider} from './src/context/AuthContext';
 import {ToastProvider} from './src/context/ToastContext';
 import {SignalRProvider} from './src/context/SignalRContext';
@@ -15,7 +15,9 @@ function AppContent() {
   return (
     <>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <RootNavigator />
+      <SafeAreaView edges={['top']} style={{flex: 1, backgroundColor: isDark ? '#080c18' : '#f8fafc'}}>
+        <RootNavigator />
+      </SafeAreaView>
     </>
   );
 }

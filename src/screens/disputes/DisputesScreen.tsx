@@ -74,11 +74,6 @@ export default function DisputesScreen({navigation}: any) {
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <Icons.ArrowLeft size={18} color={Colors.accent} />
-          <Text style={styles.back}> Back</Text>
-        </TouchableOpacity>
-
         <View style={styles.header}>
           <Icons.Disputes size={28} color={Colors.dark.text} />
           <Text style={styles.title}>Disputes</Text>
@@ -245,9 +240,7 @@ export default function DisputesScreen({navigation}: any) {
 
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: Colors.dark.bg},
-  content: {padding: Spacing.lg, paddingBottom: 100},
-  backBtn: {flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.md},
-  back: {color: Colors.accent, fontSize: FontSize.md, fontWeight: '500'},
+  content: {padding: Spacing.lg, paddingBottom: 120},
   header: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.xl},
   title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.dark.text},
   hintText: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontStyle: 'italic', marginBottom: Spacing.md, paddingLeft: 4},

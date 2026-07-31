@@ -29,7 +29,6 @@ interface AuthContextType {
   changePassword: (currentPassword: string, newPassword: string) => Promise<string | null>;
   stepUpInitiate: () => Promise<{stepUpToken: string; sentTo: string; channel: string} | string>;
   stepUpVerify: (stepUpToken: string, otp: string) => Promise<string | null>;
-  logoutAll: () => Promise<string | null>;
   logout: () => Promise<void>;
   restoreSession: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -272,18 +271,6 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     }
   };
 
-  const logoutAll = async (): Promise<string | null> => {
-    try {
-      await authApi.logoutAll();
-      await SecureStorage.clearAll();
-      await resetApiClient();
-      setUser(null);
-      return null;
-    } catch (err: any) {
-      return err?.response?.data?.error || err?.message || 'Logout all failed';
-    }
-  };
-
   const logout = async () => {
     try {
       const refreshToken = await SecureStorage.getRefreshToken();
@@ -317,7 +304,6 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         changePassword,
         stepUpInitiate,
         stepUpVerify,
-        logoutAll,
         logout,
         restoreSession,
         refreshProfile,

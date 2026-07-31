@@ -26,7 +26,7 @@ function tierColor(tier?: string): string {
 }
 
 export default function ProfileScreen({navigation}: any) {
-  const {user, changePassword, stepUpInitiate, stepUpVerify, logoutAll, refreshProfile, activeRole} = useAuth();
+  const {user, changePassword, stepUpInitiate, stepUpVerify, refreshProfile, activeRole} = useAuth();
   const toast = useToast();
   const [trustData, setTrustData] = useState<TrustScoreSelfViewResponse | null>(null);
   const [kycStatus, setKycStatus] = useState<any>(null);
@@ -146,16 +146,6 @@ export default function ProfileScreen({navigation}: any) {
     setShowVerifyEmailModal(false);
     setVerifyOtp('');
     await refreshProfile();
-  };
-
-  const handleLogoutAll = () => {
-    Alert.alert('Logout All Devices', 'This will sign you out from all devices. Continue?', [
-      {text: 'Cancel', style: 'cancel'},
-      {text: 'Logout All', style: 'destructive', onPress: async () => {
-        const err = await logoutAll();
-        if (err) toast.error(err);
-      }},
-    ]);
   };
 
   const handleRotateEscrowId = () => {
@@ -386,11 +376,6 @@ export default function ProfileScreen({navigation}: any) {
           <Icons.ChevronRight size={16} color={Colors.dark.textMuted} />
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.actionBtn} onPress={handleLogoutAll}>
-          <Icons.Logout size={18} color={Colors.danger} />
-          <Text style={[styles.actionBtnText, {color: Colors.danger}]}>Logout All Devices</Text>
-          <Icons.ChevronRight size={16} color={Colors.danger} />
-        </TouchableOpacity>
       </View>
 
       {/* Security Info */}

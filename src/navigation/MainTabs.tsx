@@ -1,14 +1,22 @@
-import React from 'react';
+import React, {useRef, useState} from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Pressable,
+  Animated,
+} from 'react-native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
-import {View, Text, StyleSheet, TouchableOpacity} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   MainTabParamList,
   TxnStackParamList,
   DisputeStackParamList,
   MoreStackParamList,
 } from '../types';
-import {Colors, Spacing, FontSize} from '../theme';
+import {Colors, Spacing, FontSize, Radius} from '../theme';
 
 import {Icons} from '../icons';
 
@@ -18,7 +26,6 @@ import TransactionDetailScreen from '../screens/transactions/TransactionDetailSc
 import EscrowCreationScreen from '../screens/transactions/EscrowCreationScreen';
 import DisputesScreen from '../screens/disputes/DisputesScreen';
 import DisputeDetailScreen from '../screens/disputes/DisputeDetailScreen';
-import ContractsScreen from '../screens/contracts/ContractsScreen';
 import PaymentLinksScreen from '../screens/payments/PaymentLinksScreen';
 import CreatePaymentLinkScreen from '../screens/payments/CreatePaymentLinkScreen';
 import KycScreen from '../screens/kyc/KycScreen';
@@ -34,18 +41,6 @@ const Tab = createBottomTabNavigator<MainTabParamList>();
 const TxnStack = createNativeStackNavigator<TxnStackParamList>();
 const DisputeStack = createNativeStackNavigator<DisputeStackParamList>();
 const MoreStack = createNativeStackNavigator<MoreStackParamList>();
-
-function TabIcon({name, focused}: {name: string; focused: boolean}) {
-  const color = focused ? Colors.accent : '#8b949e';
-  const size = 22;
-  switch (name) {
-    case 'Home':         return <Icons.Dashboard size={size} color={color} />;
-    case 'Transactions': return <Icons.Transactions size={size} color={color} />;
-    case 'Disputes':     return <Icons.Disputes size={size} color={color} />;
-    case 'More':         return <Icons.Menu size={size} color={color} />;
-    default:             return <Icons.Dashboard size={size} color={color} />;
-  }
-}
 
 function TransactionStackScreen() {
   return (
@@ -70,7 +65,6 @@ function MoreStackScreen() {
   return (
     <MoreStack.Navigator screenOptions={{headerShown: false}}>
       <MoreStack.Screen name="MoreMenu" component={MoreMenuScreen} />
-      <MoreStack.Screen name="Contracts" component={ContractsScreen} />
       <MoreStack.Screen name="PaymentLinks" component={PaymentLinksScreen} />
       <MoreStack.Screen name="CreatePaymentLink" component={CreatePaymentLinkScreen} />
       <MoreStack.Screen name="Kyc" component={KycScreen} />
@@ -87,7 +81,6 @@ function MoreStackScreen() {
 
 function MoreMenuScreen({navigation}: any) {
   const menuItems = [
-    {title: 'Contracts', route: 'Contracts'},
     {title: 'Payment Links', route: 'PaymentLinks'},
     {title: 'Trust Profile', route: 'TrustScore'},
     {title: 'KYC Verification', route: 'Kyc'},
@@ -119,21 +112,219 @@ const moreStyles = StyleSheet.create({
   arrow: {fontSize: 20, color: '#8b949e'},
 });
 
+// ── Expanded Floating Action Button (FAB) tab navigation ───────────────────
+const FAB_ITEMS = [
+  {name: 'Home', label: 'Home', icon: <Icons.Dashboard size={20} color="#000" />},
+  {name: 'Transactions', label: 'Escrows', icon: <Icons.Transactions size={20} color="#000" />},
+  {name: 'Disputes', label: 'Disputes', icon: <Icons.Disputes size={20} color="#000" />},
+  {name: 'More', label: 'More', icon: <Icons.Menu size={20} color="#000" />},
+] as const;
+
+function FloatingTabBar({state, navigation}: any) {
+  const insets = useSafeAreaInsets();
+  const [open, setOpen] = useState(false);
+  const busyRef = useRef(false);
+  const progress = useRef(new Animated.Value(0)).current;
+
+  const activeIndex = state?.index ?? 0;
+
+  const toggle = () => {
+    if (busyRef.current) return; // ignore taps during the close-then-navigate window
+    const next = !open;
+    setOpen(next);
+    Animated.spring(progress, {
+      toValue: next ? 1 : 0,
+      useNativeDriver: true,
+      friction: 7,
+      tension: 60,
+    }).start();
+  };
+
+  const go = (name: string) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    if (open) {
+      setOpen(false);
+      Animated.spring(progress, {toValue: 0, useNativeDriver: true, friction: 7, tension: 60}).start();
+    }
+    // Small delay so the reveal animation starts before the screen switches
+    setTimeout(() => {
+      navigation?.navigate(name);
+      busyRef.current = false;
+    }, open ? 120 : 0);
+  };
+
+  const fabRotate = progress.interpolate({inputRange: [0, 1], outputRange: ['0deg', '135deg']});
+  const fabScale = progress.interpolate({inputRange: [0, 1], outputRange: [1, 1.08]});
+  const itemOpacity = progress.interpolate({inputRange: [0, 1], outputRange: [0, 1]});
+  const itemTranslate = progress.interpolate({inputRange: [0, 1], outputRange: [24, 0]});
+  const backdropOpacity = progress.interpolate({inputRange: [0, 1], outputRange: [0, 0.55]});
+
+  return (
+    <View style={fabStyles.wrap} pointerEvents="box-none">
+      {/* Full-screen dim backdrop to dismiss */}
+      <Animated.View
+        style={[fabStyles.backdrop, {opacity: backdropOpacity}]}
+        pointerEvents={open ? 'auto' : 'none'}
+        accessibilityElementsHidden={!open}
+        importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}>
+        <Pressable
+          style={fabStyles.backdropPress}
+          onPress={toggle}
+          accessibilityRole="button"
+          accessibilityLabel="Close navigation menu"
+        />
+      </Animated.View>
+
+      {/* FAB cluster anchored bottom-right (above the safe-area inset) */}
+      <View style={[fabStyles.cluster, {paddingBottom: 16 + insets.bottom}]} pointerEvents="box-none">
+        {/* Revealed items */}
+        <Animated.View
+          style={[fabStyles.items, {opacity: itemOpacity, transform: [{translateY: itemTranslate}]}]}
+          pointerEvents={open ? 'auto' : 'none'}
+          accessibilityElementsHidden={!open}
+          importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}>
+          {FAB_ITEMS.map((item, i) => {
+            const isActive = activeIndex === i;
+            return (
+              <TouchableOpacity
+                key={item.name}
+                style={fabStyles.item}
+                onPress={() => go(item.name)}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={`Navigate to ${item.label}`}
+                accessibilityHint={`Opens the ${item.label} screen`}>
+                <View style={[fabStyles.itemChip, isActive && fabStyles.itemChipActive]}>
+                  <Text style={[fabStyles.itemLabel, isActive && fabStyles.itemLabelActive]}>{item.label}</Text>
+                </View>
+                <View style={[fabStyles.itemCircle, isActive && fabStyles.itemCircleActive]}>
+                  {React.cloneElement(item.icon, {
+                    color: isActive ? '#000' : Colors.accent,
+                    size: 20,
+                  })}
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </Animated.View>
+
+        {/* Main FAB */}
+        <TouchableOpacity
+          style={fabStyles.fab}
+          onPress={toggle}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel={open ? 'Close navigation menu' : 'Open navigation menu'}
+          accessibilityHint="Shows or hides the navigation options"
+          accessibilityState={{expanded: open}}>
+          <Animated.View style={{transform: [{rotate: fabRotate}, {scale: fabScale}]}}>
+            <Icons.Menu size={24} color="#000" />
+          </Animated.View>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+const fabStyles = StyleSheet.create({
+  wrap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  backdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: '#000',
+  },
+  backdropPress: {flex: 1},
+  cluster: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    alignItems: 'flex-end',
+    paddingRight: 20,
+  },
+  items: {
+    marginBottom: 12,
+    alignItems: 'flex-end',
+    gap: 12,
+  },
+  item: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  itemChip: {
+    backgroundColor: 'rgba(13,17,23,0.92)',
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+    borderRadius: Radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  itemChipActive: {
+    backgroundColor: Colors.accent,
+    borderColor: Colors.accent,
+  },
+  itemLabel: {
+    color: Colors.dark.text,
+    fontSize: FontSize.sm,
+    fontWeight: '600',
+  },
+  itemLabelActive: {
+    color: '#000',
+  },
+  itemCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: Colors.dark.surface,
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowOffset: {width: 0, height: 4},
+  },
+  itemCircleActive: {
+    backgroundColor: Colors.accent,
+    borderColor: Colors.accent,
+  },
+  fab: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: Colors.accent,
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 8,
+    shadowColor: Colors.accent,
+    shadowOpacity: 0.45,
+    shadowRadius: 14,
+    shadowOffset: {width: 0, height: 6},
+  },
+});
+
 export default function MainTabs() {
   return (
     <Tab.Navigator
-      screenOptions={({route}) => ({
+      screenOptions={{
         headerShown: false,
-        tabBarIcon: ({focused}) => <TabIcon name={route.name} focused={focused} />,
-        tabBarActiveTintColor: Colors.accent,
-        tabBarInactiveTintColor: '#8b949e',
-        tabBarStyle: {backgroundColor: '#0d1117', borderTopColor: '#30363d', paddingBottom: 4, height: 60},
-        tabBarLabelStyle: {fontSize: 11, fontWeight: '600'},
-      })}>
-      <Tab.Screen name="Home" component={DashboardScreen} options={{tabBarLabel: 'Home'}} />
-      <Tab.Screen name="Transactions" component={TransactionStackScreen} options={{tabBarLabel: 'Transactions'}} />
-      <Tab.Screen name="Disputes" component={DisputeStackScreen} options={{tabBarLabel: 'Disputes'}} />
-      <Tab.Screen name="More" component={MoreStackScreen} options={{tabBarLabel: 'More'}} />
+      }}
+      tabBar={props => <FloatingTabBar {...props} />}>
+      <Tab.Screen name="Home" component={DashboardScreen} />
+      <Tab.Screen name="Transactions" component={TransactionStackScreen} />
+      <Tab.Screen name="Disputes" component={DisputeStackScreen} />
+      <Tab.Screen name="More" component={MoreStackScreen} />
     </Tab.Navigator>
   );
 }

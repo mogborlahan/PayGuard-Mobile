@@ -465,7 +465,7 @@ export default function DashboardScreen({navigation}: any) {
 
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: Colors.dark.bg},
-  content: {padding: Spacing.lg, paddingBottom: 100},
+  content: {padding: Spacing.lg, paddingBottom: 120},
 
   // Header
   headerRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.lg},

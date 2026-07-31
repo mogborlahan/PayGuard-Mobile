@@ -126,7 +126,7 @@ export default function PaymentLinksScreen({navigation}: any) {
             <Text style={styles.buyerCardDesc}>
               Paste the seller's payment link or token below to view the item details and accept the transaction.
             </Text>
-            <TouchableOpacity style={styles.primaryBtn} onPress={() => setShowVerifyInput(true)}>
+            <TouchableOpacity style={[styles.primaryBtn, styles.verifyBtn]} onPress={() => setShowVerifyInput(true)}>
               <Icons.Eye size={16} color="#000" />
               <Text style={styles.primaryBtnText}>Verify Payment Link</Text>
             </TouchableOpacity>
@@ -334,7 +334,7 @@ export default function PaymentLinksScreen({navigation}: any) {
 }
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: Colors.dark.bg},
-  content: {padding: Spacing.lg, paddingBottom: 100},
+  content: {padding: Spacing.lg, paddingBottom: 120},
   center: {flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: Colors.dark.bg},
   loadingText: {color: Colors.dark.textMuted, fontSize: FontSize.md, marginTop: Spacing.md},
 
@@ -415,6 +415,7 @@ const styles = StyleSheet.create({
   // Shared
   primaryBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.xl, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start'},
+  verifyBtn: {alignSelf: 'stretch', justifyContent: 'center'},
   primaryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
   outlineBtn: {borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl,
     borderWidth: 1, borderColor: Colors.dark.border},

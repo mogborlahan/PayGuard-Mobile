@@ -120,6 +120,9 @@ export default function MockFlowScreen({navigation}: any) {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
+          <Text style={styles.backText}>←  Back</Text>
+        </TouchableOpacity>
         <Text style={styles.headerTitle}>Mock Flow</Text>
         <Text style={styles.headerSub}>E2E Testing Wizard</Text>
       </View>
@@ -164,6 +167,8 @@ export default function MockFlowScreen({navigation}: any) {
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: '#000'},
   header: {padding: Spacing.xl, paddingBottom: Spacing.md, borderBottomWidth: 1, borderBottomColor: '#1e2a45'},
+  backBtn: {alignSelf: 'flex-start', marginBottom: Spacing.md},
+  backText: {color: Colors.accent, fontSize: FontSize.md, fontWeight: '600'},
   headerTitle: {fontSize: FontSize['3xl'], fontWeight: '700', color: Colors.accent},
   headerSub: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, marginTop: 2},
   content: {padding: Spacing.lg},

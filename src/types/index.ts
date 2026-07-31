@@ -104,11 +104,6 @@ export interface ChangePasswordRequest {
   newPassword: string;
 }
 
-export interface LogoutAllResponse {
-  message: string;
-  revokedCount: number;
-}
-
 //  Escrow / Transactions 
 export interface TransactionResult {
   id: string;
@@ -470,7 +465,6 @@ export type DisputeStackParamList = {
 
 export type MoreStackParamList = {
   MoreMenu: undefined;
-  Contracts: undefined;
   PaymentLinks: undefined;
   CreatePaymentLink: undefined;
   Kyc: undefined;

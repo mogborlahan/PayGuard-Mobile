@@ -9,11 +9,13 @@ import {
   RefreshControl,
 } from 'react-native';
 import {trustScoreApi} from '../api/trustScore';
+import {parseApiError} from '../api/client';
 import {
   TrustScoreSelfViewResponse,
   TrustScoreFactor,
   TrustScoreChange,
 } from '../types';
+import {useAuth} from '../context/AuthContext';
 import {Colors, Spacing, FontSize, Radius} from '../theme';
 
 // ── Color maps for Standing tiers ──────────────────────────────────────────
@@ -78,22 +80,33 @@ function formatDate(dateStr: string): string {
 }
 
 export default function TrustScoreScreen({navigation}: any) {
+  const {logout} = useAuth();
   const [data, setData] = useState<TrustScoreSelfViewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const mountedRef = useRef(true);
 
   const loadScore = useCallback(async () => {
     try {
       setError(null);
+      setSessionExpired(false);
       const result = await trustScoreApi.getMyTrustScore();
       if (mountedRef.current) {
         setData(result);
       }
     } catch (e: any) {
       if (mountedRef.current) {
-        setError(e?.message || 'Failed to load trust score');
+        const parsed = parseApiError(e);
+        if (parsed.status === 401) {
+          setSessionExpired(true);
+          setError('Your session has expired. Please sign in again.');
+        } else {
+          setSessionExpired(false);
+          setError(parsed.message || 'Failed to load trust score');
+        }
       }
     }
   }, []);
@@ -132,12 +145,26 @@ export default function TrustScoreScreen({navigation}: any) {
   if (error || !data) {
     return (
       <View style={styles.centerContainer}>
-        <Text style={styles.errorIcon}>!</Text>
-        <Text style={styles.errorTitle}>Unable to Load</Text>
+        <Text style={styles.errorIcon}>{sessionExpired ? '🔒' : '!'}</Text>
+        <Text style={styles.errorTitle}>{sessionExpired ? 'Session Expired' : 'Unable to Load'}</Text>
         <Text style={styles.errorText}>{error || 'No data available'}</Text>
-        <TouchableOpacity style={styles.retryBtn} onPress={loadScore}>
-          <Text style={styles.retryBtnText}>Try Again</Text>
-        </TouchableOpacity>
+        {sessionExpired ? (
+          <TouchableOpacity style={styles.retryBtn} onPress={async () => {
+            setLoggingOut(true);
+            await logout();
+            if (mountedRef.current) setLoggingOut(false);
+          }} disabled={loggingOut}>
+            {loggingOut ? (
+              <ActivityIndicator color="#000" size="small" />
+            ) : (
+              <Text style={styles.retryBtnText}>Sign In Again</Text>
+            )}
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity style={styles.retryBtn} onPress={loadScore}>
+            <Text style={styles.retryBtnText}>Try Again</Text>
+          </TouchableOpacity>
+        )}
       </View>
     );
   }

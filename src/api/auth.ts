@@ -120,9 +120,4 @@ export const authApi = {
     return data;
   },
 
-  async logoutAll(): Promise<{message: string; revokedCount: number}> {
-    const client = await getApiClient();
-    const {data} = await client.post('/api/v1/auth/logout-all');
-    return data;
-  },
 };

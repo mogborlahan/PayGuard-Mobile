@@ -95,10 +95,6 @@ export default function TransactionsScreen({navigation}: any) {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh}
         tintColor={Colors.accent} />}>
-      <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-        <Icons.ArrowLeft size={18} color={Colors.accent} />
-        <Text style={styles.back}> Back</Text>
-      </TouchableOpacity>
       <View style={styles.header}>
         <View style={styles.headerTitleRow}>
           <Icons.Transactions size={24} color={Colors.dark.text} />
@@ -206,9 +202,7 @@ export default function TransactionsScreen({navigation}: any) {
 
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: Colors.dark.bg},
-  content: {padding: Spacing.lg, paddingBottom: 100},
-  backBtn: {flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.md},
-  back: {color: Colors.accent, fontSize: FontSize.md, fontWeight: '500'},
+  content: {padding: Spacing.lg, paddingBottom: 120},
   header: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.xl},
   headerTitleRow: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm},
   title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.dark.text},

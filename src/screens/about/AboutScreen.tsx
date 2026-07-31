@@ -1,6 +1,7 @@
 import React from 'react';
 import {View, Text, StyleSheet, ScrollView, TouchableOpacity, Linking} from 'react-native';
 import {Colors, Spacing, FontSize, Radius, FontFamily, Shadow} from '../../theme';
+import {SUPPORT_EMAIL, SUPPORT_URL} from '../../config';
 
 export default function AboutScreen({navigation}: any) {
   return (
@@ -25,6 +26,20 @@ export default function AboutScreen({navigation}: any) {
           Buyers pay into an escrow account; funds are released to the seller only after
           delivery confirmation. This eliminates the trust gap in peer-to-peer online transactions.
         </Text>
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>Contact / Support</Text>
+        <TouchableOpacity style={[styles.linkRow, styles.linkBorder]}
+          onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)} activeOpacity={0.6}>
+          <Text style={styles.linkLabel}>{SUPPORT_EMAIL}</Text>
+          <Text style={styles.linkArrow}>→</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.linkRow}
+          onPress={() => Linking.openURL(SUPPORT_URL)} activeOpacity={0.6}>
+          <Text style={styles.linkLabel}>Support Center</Text>
+          <Text style={styles.linkArrow}>→</Text>
+        </TouchableOpacity>
       </View>
 
       <View style={styles.card}>
