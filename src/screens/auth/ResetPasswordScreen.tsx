@@ -61,9 +61,9 @@ const styles = StyleSheet.create({
   backText: {color: Colors.accent, fontSize: FontSize.md, fontWeight: '500'},
   brand: {alignItems: 'center', marginBottom: Spacing['3xl']},
   title: {fontSize: 28, fontWeight: '700', color: Colors.accent, letterSpacing: -0.5},
-  subtitle: {fontSize: FontSize.md, color: Colors.light.textSecondary, marginTop: 8, textAlign: 'center'},
+  subtitle: {fontSize: FontSize.md, color: Colors.dark.textSecondary, marginTop: 8, textAlign: 'center'},
   form: {gap: Spacing.lg},
-  label: {fontSize: FontSize.md, fontWeight: '500', color: Colors.light.text},
+  label: {fontSize: FontSize.md, fontWeight: '500', color: Colors.dark.text},
   input: {
     backgroundColor: '#0d1117', borderWidth: 1.5, borderColor: '#30363d',
     borderRadius: Radius.lg, padding: Spacing.md, color: '#e6edf3',

@@ -418,14 +418,14 @@ const styles = StyleSheet.create({
   pageTitle: {
     fontSize: FontSize['5xl'],
     fontWeight: '700',
-    color: Colors.light.text,
+    color: Colors.dark.text,
     marginBottom: Spacing.xl,
     letterSpacing: -0.5,
   },
 
   // Loading
   loadingText: {
-    color: Colors.light.textSecondary,
+    color: Colors.dark.textSecondary,
     fontSize: FontSize.md,
     marginTop: Spacing.md,
   },
@@ -440,12 +440,12 @@ const styles = StyleSheet.create({
   errorTitle: {
     fontSize: FontSize['2xl'],
     fontWeight: '700',
-    color: Colors.light.text,
+    color: Colors.dark.text,
     marginBottom: Spacing.sm,
   },
   errorText: {
     fontSize: FontSize.md,
-    color: Colors.light.textSecondary,
+    color: Colors.dark.textSecondary,
     textAlign: 'center',
     marginBottom: Spacing.xl,
   },
@@ -481,7 +481,7 @@ const styles = StyleSheet.create({
   axisLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: Colors.light.textMuted,
+    color: Colors.dark.textMuted,
     letterSpacing: 1.5,
     marginBottom: Spacing.sm,
   },
@@ -499,12 +499,12 @@ const styles = StyleSheet.create({
   axisValueText: {
     fontSize: FontSize['3xl'],
     fontWeight: '700',
-    color: Colors.light.text,
+    color: Colors.dark.text,
     letterSpacing: -0.5,
   },
   axisSubtext: {
     fontSize: FontSize.sm,
-    color: Colors.light.textSecondary,
+    color: Colors.dark.textSecondary,
     fontWeight: '500',
     marginBottom: Spacing.sm,
   },
@@ -515,7 +515,7 @@ const styles = StyleSheet.create({
   },
   axisMetaText: {
     fontSize: 11,
-    color: Colors.light.textMuted,
+    color: Colors.dark.textMuted,
     fontWeight: '500',
   },
   axisInfoPill: {
@@ -549,7 +549,7 @@ const styles = StyleSheet.create({
   },
   tierLabelText: {
     fontSize: 8,
-    color: Colors.light.textMuted,
+    color: Colors.dark.textMuted,
   },
 
   // Trend badge
@@ -570,7 +570,7 @@ const styles = StyleSheet.create({
   trendLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: Colors.light.textMuted,
+    color: Colors.dark.textMuted,
     letterSpacing: 1.5,
     textTransform: 'uppercase',
     marginBottom: Spacing.xs,
@@ -586,7 +586,7 @@ const styles = StyleSheet.create({
   },
   trendDesc: {
     fontSize: FontSize.sm,
-    color: Colors.light.textSecondary,
+    color: Colors.dark.textSecondary,
     lineHeight: 20,
   },
 
@@ -594,7 +594,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: FontSize.lg,
     fontWeight: '600',
-    color: Colors.light.text,
+    color: Colors.dark.text,
     marginBottom: Spacing.md,
     marginTop: Spacing.md,
   },
@@ -641,14 +641,14 @@ const styles = StyleSheet.create({
   factorType: {
     fontSize: 11,
     fontWeight: '700',
-    color: Colors.light.textMuted,
+    color: Colors.dark.textMuted,
     letterSpacing: 1,
     textTransform: 'uppercase',
     marginBottom: 1,
   },
   factorLabel: {
     fontSize: FontSize.sm,
-    color: Colors.light.text,
+    color: Colors.dark.text,
     fontWeight: '500',
   },
   factorDirectionBadge: {
@@ -716,7 +716,7 @@ const styles = StyleSheet.create({
   },
   changeDate: {
     fontSize: 10,
-    color: Colors.light.textMuted,
+    color: Colors.dark.textMuted,
     fontWeight: '500',
   },
   changeDirection: {
@@ -725,7 +725,7 @@ const styles = StyleSheet.create({
   },
   changeLabel: {
     fontSize: FontSize.sm,
-    color: Colors.light.text,
+    color: Colors.dark.text,
     lineHeight: 18,
   },
   appealBtn: {
@@ -753,7 +753,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: FontSize.sm,
-    color: Colors.light.textSecondary,
+    color: Colors.dark.textSecondary,
     textAlign: 'center',
   },
 
@@ -770,16 +770,16 @@ const styles = StyleSheet.create({
   footerTitle: {
     fontSize: FontSize.md,
     fontWeight: '600',
-    color: Colors.light.text,
+    color: Colors.dark.text,
     marginBottom: Spacing.sm,
   },
   footerText: {
     fontSize: FontSize.sm,
-    color: Colors.light.textSecondary,
+    color: Colors.dark.textSecondary,
     lineHeight: 20,
   },
   footerBold: {
     fontWeight: '700',
-    color: Colors.light.text,
+    color: Colors.dark.text,
   },
 });

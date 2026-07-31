@@ -59,13 +59,13 @@ const styles = StyleSheet.create({
   title: {
     fontSize: FontSize['3xl'],
     fontWeight: '700',
-    color: Colors.light.text,
+    color: Colors.dark.text,
     textAlign: 'center',
     marginBottom: Spacing.sm,
   },
   subtitle: {
     fontSize: FontSize.md,
-    color: Colors.light.textSecondary,
+    color: Colors.dark.textSecondary,
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: Spacing['3xl'],

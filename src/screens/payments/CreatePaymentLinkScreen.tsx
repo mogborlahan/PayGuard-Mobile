@@ -49,7 +49,7 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
   const [createdUrl, setCreatedUrl] = useState<string | null>(null);
   const [showCopyModal, setShowCopyModal] = useState(false);
 
-  const isKycOk = !!user?.escrowId;
+  const isKycOk = !!user?.kycEscrowId;
 
   // Fee preview
   const priceNum = parseFloat(unitPrice) || 0;

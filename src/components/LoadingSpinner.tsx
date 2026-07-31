@@ -24,7 +24,7 @@ const styles = StyleSheet.create({
     padding: Spacing['3xl'],
   },
   message: {
-    color: Colors.light.textSecondary,
+    color: Colors.dark.textSecondary,
     fontSize: FontSize.md,
     marginTop: Spacing.lg,
   },

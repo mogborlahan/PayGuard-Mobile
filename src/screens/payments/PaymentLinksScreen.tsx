@@ -52,7 +52,7 @@ export default function PaymentLinksScreen({navigation}: any) {
   const [showVerifyInput, setShowVerifyInput] = useState(false);
   const [verifyInput, setVerifyInput] = useState('');
 
-  const isKycOk = !!user?.escrowId;
+  const isKycOk = !!user?.kycEscrowId;
   const isSeller = activeRole === 'Seller';
 
   const load = useCallback(async () => {

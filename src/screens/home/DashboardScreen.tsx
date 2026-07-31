@@ -14,6 +14,13 @@ import StatusBadge from '../../components/StatusBadge';
 import SkeletonLoader from '../../components/SkeletonLoader';
 import EmptyState from '../../components/EmptyState';
 
+function tierMeta(score: number): {label: string; color: string; light: string} {
+  if (score >= 75) return {label: 'Strong', color: '#22c55e', light: 'rgba(34,197,94,0.10)'};
+  if (score >= 55) return {label: 'Good', color: '#14b8a6', light: 'rgba(20,184,166,0.10)'};
+  if (score >= 30) return {label: 'Fair', color: '#f59e0b', light: 'rgba(245,158,11,0.10)'};
+  return {label: 'Developing', color: '#f87171', light: 'rgba(248,113,113,0.10)'};
+}
+
 export default function DashboardScreen({navigation}: any) {
   const {user, activeRole, switchRole} = useAuth();
   const toast = useToast();
@@ -118,10 +125,10 @@ export default function DashboardScreen({navigation}: any) {
     .reduce((s, t) => s + (t.amount || 0), 0);
   const isBuyer = activeRole === 'Buyer';
   const trustScore = user?.trustScore || 0;
-  const tierLabel = trustScore >= 75 ? 'Strong' : trustScore >= 55 ? 'Good' : trustScore >= 30 ? 'Fair' : 'Developing';
-  const tierColor: Record<string, string> = {Strong: 'green', Good: 'teal', Fair: 'yellow', Developing: 'red'};
+  const tier = tierMeta(trustScore);
   const kycStatus = user?.kycStatus || 'Incomplete';
   const trendIcon = trustScore >= 50 ? Icons.TrendingUp : Icons.TrendingDown;
+  const initials = ((user?.firstName?.[0] || '') + (user?.lastName?.[0] || '')).toUpperCase() || 'U';
 
   function parseDescription(desc: string | null | undefined): {category: string | null; text: string} {
     if (!desc) return {category: null, text: '-'};
@@ -129,12 +136,33 @@ export default function DashboardScreen({navigation}: any) {
     return match ? {category: match[1], text: match[2]} : {category: null, text: desc};
   }
   function shortId(id: string) { return id ? `${id.substring(0, 8)}...` : '-'; }
-  function formatDate(d: string) { return d ? new Date(d).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'}) : '-'; }
+  function formatDate(d: string) { return d ? new Date(d).toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) : '-'; }
   function formatMoney(amount: number, currency = 'NGN') { return `${currency} ${(amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`; }
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}>
+
+      {/* Header */}
+      <View style={styles.headerRow}>
+        <View style={styles.headerLeft}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{initials}</Text>
+          </View>
+          <View>
+            <Text style={styles.greeting}>Welcome back</Text>
+            <Text style={styles.userName}>{user?.firstName || 'User'} {user?.lastName || ''}</Text>
+          </View>
+        </View>
+        <TouchableOpacity
+          style={[styles.rolePill, isBuyer ? styles.rolePillBuyer : styles.rolePillSeller]}
+          onPress={handleSwitchRole}
+          activeOpacity={0.8}>
+          <Icons.Users size={12} color={isBuyer ? Colors.info : Colors.success} />
+          <Text style={[styles.rolePillText, {color: isBuyer ? Colors.info : Colors.success}]}>{activeRole}</Text>
+        </TouchableOpacity>
+      </View>
+
       {/* KYC Banner */}
       {['NotSubmitted', 'Not Submitted', 'Incomplete', undefined].includes(user?.kycStatus) && (
         <TouchableOpacity style={styles.kycBanner} onPress={() => navigation.navigate('More', {screen: 'Kyc'})} activeOpacity={0.8}>
@@ -147,155 +175,146 @@ export default function DashboardScreen({navigation}: any) {
         </TouchableOpacity>
       )}
 
-      {/* Role Banner */}
-      <View style={styles.roleBanner}>
-        <Text style={styles.roleLabel}>Active Role: <Text style={styles.roleLabelStrong}>{activeRole}</Text></Text>
-        <Text style={styles.roleHint}>Switch to test the opposite side</Text>
-        <TouchableOpacity style={[styles.roleToggle, isBuyer ? styles.roleToggleBuyer : styles.roleToggleSeller]} onPress={handleSwitchRole} activeOpacity={0.8}>
-          <Text style={[styles.roleToggleText, isBuyer ? {color: Colors.info} : {color: Colors.success}]}>
-            Switch to {isBuyer ? 'Seller' : 'Buyer'}
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Stats Grid */}
-      <View style={styles.statsGrid}>
-        <TouchableOpacity style={styles.statCard} onPress={() => setShowTrustModal(true)} activeOpacity={0.7}>
-          <View style={styles.statCardHeader}>
-            <View style={[styles.statIconWrap, {backgroundColor: tierColor[tierLabel] === 'green' ? Colors.successLight : tierColor[tierLabel] === 'teal' ? Colors.infoLight : tierColor[tierLabel] === 'yellow' ? Colors.warningLight : Colors.dangerLight}]}>
-              <Icons.KYC size={16} color={tierColor[tierLabel] === 'green' ? Colors.success : tierColor[tierLabel] === 'teal' ? Colors.info : tierColor[tierLabel] === 'yellow' ? Colors.warning : Colors.danger} />
-            </View>
-            <Text style={styles.statLabel}>Trust Score</Text>
+      {/* Hero Escrow Card */}
+      <View style={styles.heroCard}>
+        <View style={styles.heroGlow} />
+        <View style={styles.heroTop}>
+          <Text style={styles.heroLabel}>Funds in Escrow</Text>
+          <View style={styles.heroBadge}>
+            <Icons.Shield size={11} color={Colors.accent} />
+            <Text style={styles.heroBadgeText}>{activeTxns.length} active</Text>
           </View>
-          <Text style={[styles.statValue, {color: tierColor[tierLabel] === 'green' ? Colors.success : tierColor[tierLabel] === 'teal' ? Colors.info : tierColor[tierLabel] === 'yellow' ? Colors.warning : Colors.danger}]}>
-            {tierLabel}
-          </Text>
-          <View style={{flexDirection: 'row', alignItems: 'center', gap: 4}}>
-            {trendIcon({size: 14, color: trustScore >= 50 ? Colors.success : Colors.danger})}
-          </View>
-        </TouchableOpacity>
-
-        <View style={styles.statCard}>
-          <View style={styles.statCardHeader}>
-            <View style={[styles.statIconWrap, {backgroundColor: Colors.escrowLight}]}>
-              <Icons.Lock size={16} color={Colors.escrow} />
-            </View>
-            <Text style={styles.statLabel}>Funds in Escrow</Text>
-          </View>
-          <Text style={[styles.statValue, {color: Colors.escrow}]}>{formatMoney(fundsInEscrow)}</Text>
-          <Text style={styles.statSub}>{activeTxns.length} active escrow(s)</Text>
         </View>
-
-        <TouchableOpacity style={styles.statCard} onPress={() => navigation.navigate('Transactions')} activeOpacity={0.7}>
-          <View style={styles.statCardHeader}>
-            <View style={[styles.statIconWrap, {backgroundColor: Colors.infoLight}]}>
-              <Icons.Transactions size={16} color={Colors.info} />
+        <Text style={styles.heroAmount}>{formatMoney(fundsInEscrow)}</Text>
+        <View style={styles.heroDivider} />
+        <View style={styles.heroBottom}>
+          <TouchableOpacity style={styles.heroStat} onPress={() => setShowTrustModal(true)} activeOpacity={0.7}>
+            <Text style={styles.heroStatLabel}>Trust Standing</Text>
+            <View style={styles.heroStatRow}>
+              <Text style={[styles.heroStatValue, {color: tier.color}]}>{trustDetail?.standingTier || tier.label}</Text>
+              {trendIcon({size: 13, color: trustScore >= 50 ? Colors.success : Colors.danger})}
             </View>
-            <Text style={styles.statLabel}>Total Transactions</Text>
-          </View>
-          <Text style={[styles.statValue, {color: Colors.info}]}>{txns.length}</Text>
-          <Text style={styles.statSub}>{activeTxns.length} active · Click to view</Text>
-        </TouchableOpacity>
-
-        {kycStatus !== 'Verified' && (
-          <TouchableOpacity style={styles.statCard} onPress={() => navigation.navigate('More', {screen: 'Kyc'})} activeOpacity={0.7}>
-            <View style={styles.statCardHeader}>
-              <View style={[styles.statIconWrap, {backgroundColor: kycStatus === 'Rejected' ? Colors.dangerLight : Colors.warningLight}]}>
-                <Icons.Shield size={16} color={kycStatus === 'Rejected' ? Colors.danger : Colors.warning} />
-              </View>
-              <Text style={styles.statLabel}>KYC Status</Text>
-            </View>
-            <Text style={[styles.statValue, {color: kycStatus === 'Rejected' ? Colors.danger : Colors.warning}]}>
-              {kycStatus === 'Pending' ? 'Pending' : kycStatus === 'Rejected' ? 'Rejected' : 'Incomplete'}
-            </Text>
-            <Text style={styles.statSub}>{kycStatus === 'Pending' ? 'Under review' : 'Complete verification'}</Text>
           </TouchableOpacity>
-        )}
+          <TouchableOpacity style={styles.heroStat} onPress={() => navigation.navigate('Transactions')} activeOpacity={0.7}>
+            <Text style={styles.heroStatLabel}>Transactions</Text>
+            <Text style={styles.heroStatValue}>{txns.length}</Text>
+          </TouchableOpacity>
+          <View style={styles.heroStat}>
+            <Text style={styles.heroStatLabel}>KYC</Text>
+            <Text style={[styles.heroStatValue, {
+              color: kycStatus === 'Verified' ? Colors.success
+                : kycStatus === 'Rejected' ? Colors.danger
+                : kycStatus === 'Pending' ? Colors.warning
+                : Colors.dark.textMuted,
+            }]}>
+              {kycStatus === 'Verified' ? 'Verified'
+                : kycStatus === 'Rejected' ? 'Rejected'
+                : kycStatus === 'Pending' ? 'Pending'
+                : 'Incomplete'}
+            </Text>
+          </View>
+        </View>
       </View>
 
       {/* Quick Actions */}
-      <View style={styles.quickActions}>
+      <Text style={styles.sectionTitle}>Quick Actions</Text>
+      <View style={styles.quickGrid}>
         {isBuyer ? (
           <>
-            <TouchableOpacity style={styles.quickAction} onPress={() => setShowVerifyModal(true)} activeOpacity={0.7}>
-              <View style={[styles.qaIconWrap, {backgroundColor: Colors.infoLight}]}><Icons.PaymentLinks size={18} color={Colors.info} /></View>
-              <View style={{flex: 1}}>
-                <Text style={styles.qaLabel}>Verify Payment Link</Text>
-                <Text style={styles.qaDesc}>Paste a seller link to accept</Text>
-              </View>
+            <TouchableOpacity style={styles.quickTile} onPress={() => setShowVerifyModal(true)} activeOpacity={0.7}>
+              <View style={[styles.qaIconWrap, {backgroundColor: Colors.infoLight}]}><Icons.PaymentLinks size={20} color={Colors.info} /></View>
+              <Text style={styles.qaLabel}>Verify Link</Text>
+              <Text style={styles.qaDesc}>Accept a seller link</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.quickAction} onPress={() => navigation.navigate('Transactions')} activeOpacity={0.7}>
-              <View style={[styles.qaIconWrap, {backgroundColor: Colors.successLight}]}><Icons.Eye size={18} color={Colors.success} /></View>
-              <View style={{flex: 1}}>
-                <Text style={styles.qaLabel}>My Transactions</Text>
-                <Text style={styles.qaDesc}>View your escrows</Text>
-              </View>
+            <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('Transactions')} activeOpacity={0.7}>
+              <View style={[styles.qaIconWrap, {backgroundColor: Colors.successLight}]}><Icons.Transactions size={20} color={Colors.success} /></View>
+              <Text style={styles.qaLabel}>Transactions</Text>
+              <Text style={styles.qaDesc}>View your escrows</Text>
             </TouchableOpacity>
-            {!user?.escrowId && (
-              <TouchableOpacity style={styles.quickAction} onPress={() => navigation.navigate('More', {screen: 'Kyc'})} activeOpacity={0.7}>
-                <View style={[styles.qaIconWrap, {backgroundColor: Colors.warningLight}]}><Icons.Shield size={18} color={Colors.warning} /></View>
-                <View style={{flex: 1}}>
-                  <Text style={styles.qaLabel}>Complete KYC</Text>
-                  <Text style={styles.qaDesc}>Verify your identity</Text>
-                </View>
+            <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('More', {screen: 'PaymentLinks'})} activeOpacity={0.7}>
+              <View style={[styles.qaIconWrap, {backgroundColor: Colors.escrowLight}]}><Icons.PaymentLinks size={20} color={Colors.escrow} /></View>
+              <Text style={styles.qaLabel}>Payment Links</Text>
+              <Text style={styles.qaDesc}>Browse items</Text>
+            </TouchableOpacity>
+            {!user?.kycEscrowId ? (
+              <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('More', {screen: 'Kyc'})} activeOpacity={0.7}>
+                <View style={[styles.qaIconWrap, {backgroundColor: Colors.warningLight}]}><Icons.Shield size={20} color={Colors.warning} /></View>
+                <Text style={styles.qaLabel}>Complete KYC</Text>
+                <Text style={styles.qaDesc}>Verify your identity</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity style={styles.quickTile} onPress={() => setShowTrustModal(true)} activeOpacity={0.7}>
+                <View style={[styles.qaIconWrap, {backgroundColor: tier.light}]}><Icons.KYC size={20} color={tier.color} /></View>
+                <Text style={styles.qaLabel}>Trust Profile</Text>
+                <Text style={styles.qaDesc}>{trustDetail?.experienceLabel || 'View standing'}</Text>
               </TouchableOpacity>
             )}
           </>
         ) : (
           <>
-            <TouchableOpacity style={styles.quickAction} onPress={() => navigation.navigate('More', {screen: 'PaymentLinks'})} activeOpacity={0.7}>
-              <View style={[styles.qaIconWrap, {backgroundColor: Colors.escrowLight}]}><Icons.PaymentLinks size={18} color={Colors.escrow} /></View>
-              <View style={{flex: 1}}>
-                <Text style={styles.qaLabel}>New Escrow</Text>
-                <Text style={styles.qaDesc}>Create a payment link</Text>
-              </View>
+            <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('More', {screen: 'PaymentLinks'})} activeOpacity={0.7}>
+              <View style={[styles.qaIconWrap, {backgroundColor: Colors.escrowLight}]}><Icons.PaymentLinks size={20} color={Colors.escrow} /></View>
+              <Text style={styles.qaLabel}>New Escrow</Text>
+              <Text style={styles.qaDesc}>Create a payment link</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.quickAction} onPress={() => navigation.navigate('Transactions')} activeOpacity={0.7}>
-              <View style={[styles.qaIconWrap, {backgroundColor: Colors.successLight}]}><Icons.Transactions size={18} color={Colors.success} /></View>
-              <View style={{flex: 1}}>
-                <Text style={styles.qaLabel}>Transactions</Text>
-                <Text style={styles.qaDesc}>View your escrows</Text>
-              </View>
+            <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('Transactions')} activeOpacity={0.7}>
+              <View style={[styles.qaIconWrap, {backgroundColor: Colors.successLight}]}><Icons.Transactions size={20} color={Colors.success} /></View>
+              <Text style={styles.qaLabel}>Transactions</Text>
+              <Text style={styles.qaDesc}>View your escrows</Text>
             </TouchableOpacity>
-            {!user?.escrowId && (
-              <TouchableOpacity style={styles.quickAction} onPress={() => navigation.navigate('More', {screen: 'Kyc'})} activeOpacity={0.7}>
-                <View style={[styles.qaIconWrap, {backgroundColor: Colors.warningLight}]}><Icons.Shield size={18} color={Colors.warning} /></View>
-                <View style={{flex: 1}}>
-                  <Text style={styles.qaLabel}>Complete KYC</Text>
-                  <Text style={styles.qaDesc}>Verify your identity</Text>
-                </View>
+            <TouchableOpacity style={styles.quickTile} onPress={() => setShowTrustModal(true)} activeOpacity={0.7}>
+              <View style={[styles.qaIconWrap, {backgroundColor: tier.light}]}><Icons.KYC size={20} color={tier.color} /></View>
+              <Text style={styles.qaLabel}>Trust Profile</Text>
+              <Text style={styles.qaDesc}>{trustDetail?.experienceLabel || 'View standing'}</Text>
+            </TouchableOpacity>
+            {!user?.kycEscrowId ? (
+              <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('More', {screen: 'Kyc'})} activeOpacity={0.7}>
+                <View style={[styles.qaIconWrap, {backgroundColor: Colors.warningLight}]}><Icons.Shield size={20} color={Colors.warning} /></View>
+                <Text style={styles.qaLabel}>Complete KYC</Text>
+                <Text style={styles.qaDesc}>Verify your identity</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity style={styles.quickTile} onPress={() => setShowVerifyModal(true)} activeOpacity={0.7}>
+                <View style={[styles.qaIconWrap, {backgroundColor: Colors.infoLight}]}><Icons.PaymentLinks size={20} color={Colors.info} /></View>
+                <Text style={styles.qaLabel}>Verify Link</Text>
+                <Text style={styles.qaDesc}>Accept a buyer link</Text>
               </TouchableOpacity>
             )}
           </>
         )}
       </View>
 
-      {/* Active Transactions */}
+      {/* Recent Transactions */}
       {activeTxns.length > 0 && (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Active Transactions</Text>
+          <View style={styles.cardHeaderRow}>
+            <Text style={styles.cardTitle}>Recent Transactions</Text>
+            <TouchableOpacity onPress={() => navigation.navigate('Transactions')} activeOpacity={0.7}>
+              <Text style={styles.viewAllText}>View all</Text>
+            </TouchableOpacity>
+          </View>
           {activeTxns.slice(0, 5).map(t => {
             const dp = parseDescription(t.description);
             const itemText = dp.text || shortId(t.id);
-            const sellerName = (t as any).sellerName || (t as any).sellerUsername || shortId(t.sellerId);
+            const otherParty = isBuyer ? (t as any).sellerName : (t as any).buyerName;
+            const partyName = otherParty || shortId(isBuyer ? (t as any).sellerId : (t as any).buyerId);
             return (
               <TouchableOpacity key={t.id} style={styles.txnRow}
                 onPress={() => navigation.navigate('Transactions', {screen: 'TransactionDetail', params: {id: t.id}})}>
-                <View style={{flex: 1}}>
-                  <Text style={styles.txnItemName}>{itemText}</Text>
+                <View style={styles.txnIconWrap}>
+                  <Icons.Transactions size={16} color={Colors.info} />
                 </View>
-                <Text style={styles.txnSeller}>{sellerName}</Text>
-                <Text style={styles.txnDateCell}>{formatDate(t.createdAt)}</Text>
-                <StatusBadge status={t.status} size="sm" />
-                <Text style={styles.txnAmountCell}>{formatMoney(t.amount)}</Text>
+                <View style={{flex: 1}}>
+                  <Text style={styles.txnItemName} numberOfLines={1}>{itemText}</Text>
+                  <Text style={styles.txnParty}>{partyName} · {formatDate(t.createdAt)}</Text>
+                </View>
+                <View style={{alignItems: 'flex-end', gap: 4}}>
+                  <Text style={styles.txnAmountCell}>{formatMoney(t.amount)}</Text>
+                  <StatusBadge status={t.status} size="sm" />
+                </View>
               </TouchableOpacity>
             );
           })}
-          {activeTxns.length > 5 && (
-            <TouchableOpacity style={styles.viewAllRow} onPress={() => navigation.navigate('Transactions')}>
-              <Text style={styles.viewAllText}>View all {activeTxns.length} active transactions</Text>
-            </TouchableOpacity>
-          )}
         </View>
       )}
 
@@ -320,7 +339,7 @@ export default function DashboardScreen({navigation}: any) {
               <>
                 <View style={styles.trustGrid}>
                   <View style={styles.trustCard}>
-                    <View style={styles.trustCardHeader}><Icons.Users size={14} color={Colors.light.textMuted} /><Text style={styles.trustCardLabel}>Experience</Text></View>
+                    <View style={styles.trustCardHeader}><Icons.Users size={14} color={Colors.dark.textMuted} /><Text style={styles.trustCardLabel}>Experience</Text></View>
                     <View style={{marginTop: 4}}>
                       <Text style={styles.trustCardBadge}>{trustDetail.experienceLevel}</Text>
                     </View>
@@ -328,14 +347,14 @@ export default function DashboardScreen({navigation}: any) {
                     <Text style={styles.trustCardStat}>{trustDetail.totalCompletedTransactions} completed transactions</Text>
                   </View>
                   <View style={styles.trustCard}>
-                    <View style={styles.trustCardHeader}><Icons.Shield size={14} color={Colors.light.textMuted} /><Text style={styles.trustCardLabel}>Standing</Text></View>
+                    <View style={styles.trustCardHeader}><Icons.Shield size={14} color={Colors.dark.textMuted} /><Text style={styles.trustCardLabel}>Standing</Text></View>
                     <View style={{marginTop: 4}}>
                       <Text style={styles.trustCardBadge}>{trustDetail.standingTier}</Text>
                     </View>
                     <Text style={styles.trustCardSub}>{trustDetail.standingLabel}</Text>
                     <View style={{flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4}}>
                       {trustDetail.trend === 'Improving' ? <Icons.TrendingUp size={12} color={Colors.success} /> : trustDetail.trend === 'Declining' ? <Icons.TrendingDown size={12} color={Colors.danger} /> : null}
-                      <Text style={[styles.trustCardStat, {color: trustDetail.trend === 'Improving' ? Colors.success : trustDetail.trend === 'Declining' ? Colors.danger : Colors.light.textSecondary}]}>
+                      <Text style={[styles.trustCardStat, {color: trustDetail.trend === 'Improving' ? Colors.success : trustDetail.trend === 'Declining' ? Colors.danger : Colors.dark.textSecondary}]}>
                         Trend: {trustDetail.trend}
                       </Text>
                     </View>
@@ -345,11 +364,11 @@ export default function DashboardScreen({navigation}: any) {
                   <Text style={styles.modalSectionTitle}>Factors</Text>
                   {trustDetail.factors.length > 0 ? trustDetail.factors.map((f, i) => (
                     <View key={i} style={styles.factorRow}>
-                      <Text style={[styles.factorIcon, {color: f.direction === 'POSITIVE' ? Colors.success : f.direction === 'NEGATIVE' ? Colors.danger : Colors.light.textMuted}]}>
+                      <Text style={[styles.factorIcon, {color: f.direction === 'POSITIVE' ? Colors.success : f.direction === 'NEGATIVE' ? Colors.danger : Colors.dark.textMuted}]}>
                         {f.direction === 'POSITIVE' ? '+' : f.direction === 'NEGATIVE' ? '−' : '—'}
                       </Text>
                       <Text style={styles.factorLabel}>{f.label}</Text>
-                      <Text style={[styles.factorType, {color: f.direction === 'POSITIVE' ? Colors.success : f.direction === 'NEGATIVE' ? Colors.danger : Colors.light.textMuted}]}>{f.type}</Text>
+                      <Text style={[styles.factorType, {color: f.direction === 'POSITIVE' ? Colors.success : f.direction === 'NEGATIVE' ? Colors.danger : Colors.dark.textMuted}]}>{f.type}</Text>
                     </View>
                   )) : <Text style={styles.emptyHint}>Not enough history yet</Text>}
                 </View>
@@ -442,71 +461,92 @@ export default function DashboardScreen({navigation}: any) {
 }
 
 const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: '#000'},
+  container: {flex: 1, backgroundColor: Colors.dark.bg},
   content: {padding: Spacing.lg, paddingBottom: 100},
+
+  // Header
+  headerRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.lg},
+  headerLeft: {flexDirection: 'row', alignItems: 'center', gap: Spacing.md},
+  avatar: {width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.accent, justifyContent: 'center', alignItems: 'center'},
+  avatarText: {color: '#000', fontWeight: '800', fontSize: 18},
+  greeting: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
+  userName: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.dark.text},
+  rolePill: {flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: Spacing.md, paddingVertical: 6, borderRadius: Radius.pill, borderWidth: 1.5},
+  rolePillBuyer: {borderColor: 'rgba(96,165,250,0.4)', backgroundColor: 'rgba(96,165,250,0.10)'},
+  rolePillSeller: {borderColor: 'rgba(34,197,94,0.4)', backgroundColor: 'rgba(34,197,94,0.10)'},
+  rolePillText: {fontSize: FontSize.sm, fontWeight: '700'},
+
+  // KYC banner
   kycBanner: {flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.warningLight, borderWidth: 1, borderColor: 'rgba(245,158,11,0.2)', borderRadius: Radius.lg, padding: Spacing.md, marginBottom: Spacing.lg, gap: Spacing.sm},
   kycBannerIconWrap: {width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(245,158,11,0.15)', justifyContent: 'center', alignItems: 'center'},
   kycBannerTitle: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.warning},
-  kycBannerText: {fontSize: 11, color: Colors.light.textSecondary, marginTop: 1},
-  roleBanner: {flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.xl, paddingVertical: Spacing.sm},
-  roleLabel: {fontSize: FontSize.sm, color: Colors.light.textSecondary},
-  roleLabelStrong: {fontWeight: '700', color: Colors.light.text},
-  roleHint: {fontSize: 11, color: Colors.light.textMuted, flex: 1},
-  roleToggle: {paddingHorizontal: Spacing.lg, paddingVertical: 6, borderRadius: Radius.pill, borderWidth: 1.5, borderColor: 'transparent'},
-  roleToggleBuyer: {borderColor: 'rgba(96,165,250,0.4)', backgroundColor: 'rgba(96,165,250,0.1)'},
-  roleToggleSeller: {borderColor: 'rgba(34,197,94,0.4)', backgroundColor: 'rgba(34,197,94,0.1)'},
-  roleToggleText: {fontSize: FontSize.sm, fontWeight: '600'},
-  statsGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md, marginBottom: Spacing.xl},
-  statCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.xl, padding: Spacing.lg, width: '47%'},
-  statCardHeader: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.sm},
-  statIconWrap: {width: 32, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center'},
-  statLabel: {fontSize: FontSize.xs, color: Colors.light.textMuted, fontWeight: '500'},
-  statValue: {fontSize: FontSize['2xl'], fontWeight: '700', marginTop: 2},
-  statSub: {fontSize: FontSize.xs, color: Colors.light.textMuted, marginTop: 4},
-  quickActions: {gap: Spacing.sm, marginBottom: Spacing.xl},
-  quickAction: {flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.xl, padding: Spacing.lg, gap: Spacing.md},
-  qaIconWrap: {width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center'},
-  qaLabel: {fontSize: FontSize.md, fontWeight: '600', color: Colors.light.text},
-  qaDesc: {fontSize: FontSize.xs, color: Colors.light.textSecondary, marginTop: 1},
+  kycBannerText: {fontSize: 11, color: Colors.dark.textSecondary, marginTop: 1},
+
+  // Hero escrow card
+  heroCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.xl, overflow: 'hidden'},
+  heroGlow: {position: 'absolute', top: -60, right: -60, width: 180, height: 180, borderRadius: 90, backgroundColor: 'rgba(212,175,55,0.08)'},
+  heroTop: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.sm},
+  heroLabel: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5},
+  heroBadge: {flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: Colors.accentLight, borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4},
+  heroBadgeText: {fontSize: FontSize.xs, color: Colors.accent, fontWeight: '700'},
+  heroAmount: {fontSize: 32, fontWeight: '800', color: Colors.dark.text, letterSpacing: -0.5, marginBottom: Spacing.lg},
+  heroDivider: {height: 1, backgroundColor: Colors.dark.border, marginBottom: Spacing.lg},
+  heroBottom: {flexDirection: 'row', justifyContent: 'space-between'},
+  heroStat: {flex: 1},
+  heroStatLabel: {fontSize: 10, color: Colors.dark.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4},
+  heroStatRow: {flexDirection: 'row', alignItems: 'center', gap: 5},
+  heroStatValue: {fontSize: FontSize.lg, fontWeight: '700', color: Colors.dark.text},
+
+  // Quick actions
+  sectionTitle: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: Spacing.md},
+  quickGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md, marginBottom: Spacing.xl},
+  quickTile: {width: '47%', backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.xl, padding: Spacing.lg, gap: 4},
+  qaIconWrap: {width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.sm},
+  qaLabel: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.text},
+  qaDesc: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 1},
+
+  // Recent transactions
   card: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.xl, overflow: 'hidden', marginBottom: Spacing.xl},
-  cardTitle: {fontSize: FontSize.lg, fontWeight: '600', color: Colors.light.text, padding: Spacing.lg, borderBottomWidth: 1, borderBottomColor: Colors.dark.border},
-  txnRow: {flexDirection: 'row', alignItems: 'center', padding: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.dark.border, gap: Spacing.sm},
-  txnItemName: {fontSize: FontSize.sm, color: Colors.light.text, fontWeight: '500'},
-  txnSeller: {fontSize: FontSize.xs, color: Colors.light.text},
-  txnDateCell: {fontSize: 11, color: Colors.light.textMuted, minWidth: 80},
-  txnAmountCell: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.light.text, minWidth: 80, textAlign: 'right'},
-  viewAllRow: {padding: Spacing.md, alignItems: 'center'},
-  viewAllText: {fontSize: FontSize.sm, color: Colors.accent, fontWeight: '500'},
+  cardHeaderRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.lg, borderBottomWidth: 1, borderBottomColor: Colors.dark.border},
+  cardTitle: {fontSize: FontSize.lg, fontWeight: '600', color: Colors.dark.text},
+  viewAllText: {fontSize: FontSize.sm, color: Colors.accent, fontWeight: '600'},
+  txnRow: {flexDirection: 'row', alignItems: 'center', padding: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.dark.border, gap: Spacing.md},
+  txnIconWrap: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.infoLight, justifyContent: 'center', alignItems: 'center'},
+  txnItemName: {fontSize: FontSize.sm, color: Colors.dark.text, fontWeight: '600'},
+  txnParty: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 1},
+  txnAmountCell: {fontSize: FontSize.sm, fontWeight: '700', color: Colors.dark.text},
+
+  // Modal styles
   modalOverlay: {flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center', padding: Spacing.xl},
   modalContent: {backgroundColor: Colors.dark.surface, borderRadius: Radius.xl, borderWidth: 1, borderColor: Colors.dark.border, padding: Spacing.xl, width: '100%', maxWidth: 400},
-  modalTitle: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.light.text, marginBottom: Spacing.md},
-  modalDesc: {fontSize: FontSize.sm, color: Colors.light.textSecondary, marginBottom: Spacing.lg, lineHeight: 20},
+  modalTitle: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.dark.text, marginBottom: Spacing.md},
+  modalDesc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, marginBottom: Spacing.lg, lineHeight: 20},
   modalSection: {marginTop: Spacing.lg},
-  modalSectionTitle: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.light.textSecondary, marginBottom: Spacing.sm},
+  modalSectionTitle: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.dark.textSecondary, marginBottom: Spacing.sm},
   modalActions: {flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.lg},
   modalCancelBtn: {flex: 1, backgroundColor: Colors.dark.bgSecondary, borderRadius: Radius.lg, padding: Spacing.md, alignItems: 'center'},
-  modalCancelText: {color: Colors.light.textSecondary, fontWeight: '600'},
+  modalCancelText: {color: Colors.dark.textSecondary, fontWeight: '600'},
   modalDoneBtn: {flex: 1, backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.md, alignItems: 'center', justifyContent: 'center'},
   modalDoneText: {color: '#000', fontWeight: '700'},
-  input: {backgroundColor: '#000', borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.lg, padding: Spacing.md, color: '#e6edf3', fontSize: FontSize.md, minHeight: 100, textAlignVertical: 'top'},
+  input: {backgroundColor: Colors.dark.bg, borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.lg, padding: Spacing.md, color: Colors.dark.text, fontSize: FontSize.md, minHeight: 100, textAlignVertical: 'top'},
   trustGrid: {flexDirection: 'row', gap: Spacing.md, marginBottom: Spacing.md},
-  trustCard: {flex: 1, backgroundColor: '#000', borderRadius: Radius.lg, padding: Spacing.md, borderWidth: 1, borderColor: Colors.dark.border},
+  trustCard: {flex: 1, backgroundColor: Colors.dark.bg, borderRadius: Radius.lg, padding: Spacing.md, borderWidth: 1, borderColor: Colors.dark.border},
   trustCardHeader: {flexDirection: 'row', alignItems: 'center', gap: 6},
-  trustCardLabel: {fontSize: FontSize.xs, color: Colors.light.textMuted},
-  trustCardBadge: {fontSize: FontSize.md, fontWeight: '700', color: Colors.light.text},
-  trustCardSub: {fontSize: FontSize.xs, color: Colors.light.textSecondary, marginTop: 2},
-  trustCardStat: {fontSize: 11, color: Colors.light.textSecondary, marginTop: 4},
+  trustCardLabel: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
+  trustCardBadge: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text},
+  trustCardSub: {fontSize: FontSize.xs, color: Colors.dark.textSecondary, marginTop: 2},
+  trustCardStat: {fontSize: 11, color: Colors.dark.textSecondary, marginTop: 4},
   factorRow: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: Colors.dark.border},
   factorIcon: {fontSize: FontSize.md, fontWeight: '700', width: 16, textAlign: 'center'},
-  factorLabel: {flex: 1, fontSize: FontSize.sm, color: Colors.light.text},
+  factorLabel: {flex: 1, fontSize: FontSize.sm, color: Colors.dark.text},
   factorType: {fontSize: FontSize.xs, fontWeight: '500'},
-  emptyHint: {fontSize: FontSize.sm, color: Colors.light.textMuted, textAlign: 'center', paddingVertical: Spacing.md},
+  emptyHint: {fontSize: FontSize.sm, color: Colors.dark.textMuted, textAlign: 'center', paddingVertical: Spacing.md},
   changeRow: {flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: Colors.dark.border},
-  changeDate: {fontSize: 11, color: Colors.light.textMuted, minWidth: 45},
-  changeLabel: {flex: 1, fontSize: FontSize.sm, color: Colors.light.text},
+  changeDate: {fontSize: 11, color: Colors.dark.textMuted, minWidth: 45},
+  changeLabel: {flex: 1, fontSize: FontSize.sm, color: Colors.dark.text},
   appealBtn: {backgroundColor: Colors.warningLight, borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 3},
   appealBtnText: {fontSize: FontSize.xs, color: Colors.warning, fontWeight: '600'},
   verifyAmount: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.accent},
-  verifySeller: {fontSize: FontSize.lg, fontWeight: '600', color: Colors.light.text, marginTop: 4},
-  verifyDesc: {fontSize: FontSize.sm, color: Colors.light.textSecondary},
+  verifySeller: {fontSize: FontSize.lg, fontWeight: '600', color: Colors.dark.text, marginTop: 4},
+  verifyDesc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary},
 });

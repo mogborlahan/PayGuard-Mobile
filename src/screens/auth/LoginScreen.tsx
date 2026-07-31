@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
   },
   logoText: {color: '#000', fontWeight: '700', fontSize: FontSize['3xl']},
   brandName: {fontSize: 28, fontWeight: '700', color: Colors.accent, letterSpacing: -0.5},
-  tagline: {fontSize: FontSize.md, color: Colors.light.textSecondary, marginTop: 4},
+  tagline: {fontSize: FontSize.md, color: Colors.dark.textSecondary, marginTop: 4},
   alert: {
     backgroundColor: Colors.dangerLight, borderRadius: Radius.md,
     padding: Spacing.md, marginBottom: Spacing.lg,
@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
   },
   alertText: {color: Colors.danger, fontSize: FontSize.md, fontWeight: '500'},
   form: {gap: Spacing.lg},
-  label: {fontSize: FontSize.md, fontWeight: '500', color: Colors.light.text},
+  label: {fontSize: FontSize.md, fontWeight: '500', color: Colors.dark.text},
   input: {
     backgroundColor: '#0d1117', borderWidth: 1.5, borderColor: '#30363d',
     borderRadius: Radius.lg, padding: Spacing.md, color: '#e6edf3',
@@ -134,7 +134,7 @@ const styles = StyleSheet.create({
   buttonDisabled: {opacity: 0.5},
   buttonText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl},
   link: {color: Colors.accent, textAlign: 'center', marginTop: Spacing.xl, fontWeight: '500'},
-  linkSmall: {color: Colors.light.textSecondary, textAlign: 'center', marginTop: Spacing.md, fontWeight: '400', fontSize: FontSize.sm},
+  linkSmall: {color: Colors.dark.textSecondary, textAlign: 'center', marginTop: Spacing.md, fontWeight: '400', fontSize: FontSize.sm},
   trust: {flexDirection: 'row', justifyContent: 'center', gap: Spacing.sm, marginTop: Spacing['3xl']},
   trustBadge: {
     fontSize: FontSize.xs, color: Colors.accent, paddingHorizontal: 8, paddingVertical: 4,

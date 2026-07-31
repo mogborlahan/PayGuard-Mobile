@@ -98,13 +98,13 @@ const styles = StyleSheet.create({
   title: {
     fontSize: FontSize['4xl'],
     fontWeight: '700',
-    color: Colors.light.text,
+    color: Colors.dark.text,
     textAlign: 'center',
     marginBottom: Spacing.sm,
   },
   subtitle: {
     fontSize: FontSize.md,
-    color: Colors.light.textSecondary,
+    color: Colors.dark.textSecondary,
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: Spacing['3xl'],
@@ -141,11 +141,11 @@ const styles = StyleSheet.create({
   infoName: {
     fontSize: FontSize.lg,
     fontWeight: '600',
-    color: Colors.light.text,
+    color: Colors.dark.text,
   },
   infoEmail: {
     fontSize: FontSize.sm,
-    color: Colors.light.textSecondary,
+    color: Colors.dark.textSecondary,
     marginTop: 2,
   },
   infoRole: {
@@ -179,12 +179,12 @@ const styles = StyleSheet.create({
   },
   portalBtnUrl: {
     fontSize: FontSize.xs,
-    color: Colors.light.textMuted,
+    color: Colors.dark.textMuted,
     marginTop: 2,
   },
   orText: {
     fontSize: FontSize.sm,
-    color: Colors.light.textMuted,
+    color: Colors.dark.textMuted,
     marginVertical: Spacing.xl,
   },
   logoutBtn: {

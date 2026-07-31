@@ -1,9 +1,17 @@
 import {getApiClient} from './client';
 
 export const kycApi = {
+  /**
+   * Returns the detailed KYC component verification status.
+   * Uses /verification-status (not /status) because it includes
+   * bvnVerified, ninVerified, bankName, bankAccountNumber, escrowId,
+   * trustScore, kycStatus, etc. — the /status endpoint only returns
+   * { status, documents } which lacks the component flags the UI needs
+   * (caused the 'stuck at BVN' bug after verifying a BVN).
+   */
   async getStatus(): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.get('/api/v1/kyc/status');
+    const {data} = await client.get('/api/v1/kyc/verification-status');
     return data;
   },
 

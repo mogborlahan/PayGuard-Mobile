@@ -128,7 +128,10 @@ export default function KycScreen({navigation}: any) {
       } else {
         await kycApi.verifyBvn(bvnNumber.trim());
       }
-      Alert.alert('Success', 'BVN verified! Trust score updated.');
+      Alert.alert('Success', 'BVN verified! Now add your bank account to complete KYC.', [
+        {text: 'Add Bank Account', onPress: () => setShowBankModal(true)},
+        {text: 'Later', style: 'cancel'},
+      ]);
       setShowBvnModal(false);
       setBvnNumber('');
       setBvnSelfie('');
@@ -335,7 +338,9 @@ export default function KycScreen({navigation}: any) {
 
       {/* Info Card */}
       <View style={styles.infoCard}>
-        <Icons.Info size={16} color={Colors.dark.textMuted} style={styles.infoIcon} />
+        <View style={styles.infoIcon}>
+          <Icons.Info size={16} color={Colors.dark.textMuted} />
+        </View>
         <View>
           <Text style={styles.infoTitle}>Escrow IDs are shown on Profile</Text>
           <Text style={styles.infoText}>

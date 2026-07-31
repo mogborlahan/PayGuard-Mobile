@@ -36,13 +36,13 @@ const styles = StyleSheet.create({
   title: {
     fontSize: FontSize['3xl'],
     fontWeight: '600',
-    color: Colors.light.textSecondary,
+    color: Colors.dark.textSecondary,
     marginBottom: Spacing.sm,
     textAlign: 'center',
   },
   message: {
     fontSize: FontSize.md,
-    color: Colors.light.textMuted,
+    color: Colors.dark.textMuted,
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: Spacing.xl,

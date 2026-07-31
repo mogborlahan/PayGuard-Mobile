@@ -85,9 +85,9 @@ const styles = StyleSheet.create({
   backText: {color: Colors.accent, fontSize: FontSize.md, fontWeight: '500'},
   brand: {alignItems: 'center', marginBottom: Spacing['3xl']},
   title: {fontSize: 28, fontWeight: '700', color: Colors.accent, letterSpacing: -0.5},
-  subtitle: {fontSize: FontSize.md, color: Colors.light.textSecondary, marginTop: 8, textAlign: 'center'},
+  subtitle: {fontSize: FontSize.md, color: Colors.dark.textSecondary, marginTop: 8, textAlign: 'center'},
   form: {gap: Spacing.lg},
-  label: {fontSize: FontSize.md, fontWeight: '500', color: Colors.light.text},
+  label: {fontSize: FontSize.md, fontWeight: '500', color: Colors.dark.text},
   input: {
     backgroundColor: '#0d1117', borderWidth: 1.5, borderColor: '#30363d',
     borderRadius: Radius.lg, padding: Spacing.md, color: '#e6edf3',
@@ -103,6 +103,6 @@ const styles = StyleSheet.create({
   link: {color: Colors.accent, textAlign: 'center', marginTop: Spacing.xl, fontWeight: '500'},
   sentContainer: {flex: 1, justifyContent: 'center', alignItems: 'center', padding: Spacing.xl, backgroundColor: '#000'},
   sentIcon: {fontSize: 48, color: Colors.success, marginBottom: Spacing.lg},
-  sentTitle: {fontSize: 24, fontWeight: '700', color: Colors.light.text, marginBottom: Spacing.md},
-  sentMessage: {fontSize: FontSize.md, color: Colors.light.textSecondary, textAlign: 'center', lineHeight: 22, marginBottom: Spacing.xl},
+  sentTitle: {fontSize: 24, fontWeight: '700', color: Colors.dark.text, marginBottom: Spacing.md},
+  sentMessage: {fontSize: FontSize.md, color: Colors.dark.textSecondary, textAlign: 'center', lineHeight: 22, marginBottom: Spacing.xl},
 });

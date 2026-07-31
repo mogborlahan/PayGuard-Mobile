@@ -91,7 +91,7 @@ export default function DeadlineTimer({
   const urgencyColor =
     urgency === 'critical' ? Colors.danger :
     urgency === 'warning' ? Colors.warning :
-    Colors.light.textSecondary;
+    Colors.dark.textSecondary;
 
   const urgencyBg =
     urgency === 'critical' ? 'rgba(248,113,113,0.1)' :
@@ -151,7 +151,7 @@ function TimeBlock({value, unit, urgency}: {
   const color =
     urgency === 'critical' ? Colors.danger :
     urgency === 'warning' ? Colors.warning :
-    Colors.light.text;
+    Colors.dark.text;
 
   return (
     <View style={[styles.timeBlock, {borderColor: `${color}22`}]}>
@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 10,
     fontWeight: '700',
-    color: Colors.light.textMuted,
+    color: Colors.dark.textMuted,
     letterSpacing: 1.5,
     textTransform: 'uppercase',
   },
@@ -224,7 +224,7 @@ const styles = StyleSheet.create({
   },
   timeUnit: {
     fontSize: 9,
-    color: Colors.light.textMuted,
+    color: Colors.dark.textMuted,
     fontWeight: '600',
     textTransform: 'uppercase',
     marginTop: 1,
@@ -236,7 +236,7 @@ const styles = StyleSheet.create({
   },
   hint: {
     fontSize: 11,
-    color: Colors.light.textMuted,
+    color: Colors.dark.textMuted,
     textAlign: 'center',
     lineHeight: 16,
   },

@@ -67,7 +67,7 @@ export default function SettingsScreen({navigation}: any) {
           <Text style={styles.profileEmail}>{user?.email}</Text>
           <Text style={styles.profileKyc}>KYC: {user?.kycStatus || 'Not Submitted'}</Text>
         </View>
-        <Icons.ChevronRight size={20} color={Colors.light.textMuted} />
+        <Icons.ChevronRight size={20} color={Colors.dark.textMuted} />
       </TouchableOpacity>
 
       {sections.map((section, sIdx) => (
@@ -106,7 +106,7 @@ const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: '#000'},
   content: {padding: Spacing.lg, paddingBottom: 100},
   backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: '#161b22', borderWidth: 1, borderColor: '#30363d', justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.md},
-  title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.light.text, marginBottom: Spacing.xl},
+  title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.dark.text, marginBottom: Spacing.xl},
   profileCard: {flexDirection: 'row', alignItems: 'center', backgroundColor: '#161b22',
     borderWidth: 1, borderColor: '#30363d', borderRadius: Radius.xl, padding: Spacing.lg,
     marginBottom: Spacing.xl},
@@ -114,21 +114,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center', alignItems: 'center', marginRight: Spacing.md},
   avatarText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl},
   profileInfo: {flex: 1},
-  profileName: {fontSize: FontSize.lg, fontWeight: '600', color: Colors.light.text},
-  profileEmail: {fontSize: FontSize.sm, color: Colors.light.textSecondary, marginTop: 2},
-  profileKyc: {fontSize: 11, color: Colors.light.textMuted, marginTop: 2},
+  profileName: {fontSize: FontSize.lg, fontWeight: '600', color: Colors.dark.text},
+  profileEmail: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, marginTop: 2},
+  profileKyc: {fontSize: 11, color: Colors.dark.textMuted, marginTop: 2},
   section: {marginBottom: Spacing.xl},
-  sectionTitle: {fontSize: FontSize.md, fontWeight: '600', color: Colors.light.textSecondary,
+  sectionTitle: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.textSecondary,
     textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: Spacing.sm, paddingLeft: 4},
   sectionCard: {backgroundColor: '#161b22', borderWidth: 1, borderColor: '#30363d',
     borderRadius: Radius.xl, overflow: 'hidden'},
   settingRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md},
   settingBorder: {borderBottomWidth: 1, borderBottomColor: Colors.dark.border},
-  settingLabel: {fontSize: FontSize.md, color: Colors.light.text},
-  settingValue: {fontSize: FontSize.sm, color: Colors.light.textMuted},
+  settingLabel: {fontSize: FontSize.md, color: Colors.dark.text},
+  settingValue: {fontSize: FontSize.sm, color: Colors.dark.textMuted},
   logoutBtn: {borderWidth: 1.5, borderColor: Colors.danger, borderRadius: Radius.lg,
     padding: Spacing.lg, alignItems: 'center', marginBottom: Spacing.xl, marginTop: Spacing.lg},
   logoutText: {color: Colors.danger, fontWeight: '700', fontSize: FontSize.xl},
-  version: {textAlign: 'center', fontSize: FontSize.xs, color: Colors.light.textMuted, marginBottom: Spacing['2xl']},
+  version: {textAlign: 'center', fontSize: FontSize.xs, color: Colors.dark.textMuted, marginBottom: Spacing['2xl']},
 });
