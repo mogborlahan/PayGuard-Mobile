@@ -22,7 +22,7 @@ function tierMeta(score: number): {label: string; color: string; light: string} 
 }
 
 export default function DashboardScreen({navigation}: any) {
-  const {user, activeRole, switchRole} = useAuth();
+  const {user, activeRole, switchRole, refreshProfile} = useAuth();
   const toast = useToast();
   const [recentTxns, setRecentTxns] = useState<TransactionResult[]>([]);
   const [trustDetail, setTrustDetail] = useState<TrustScoreSelfViewResponse | null>(null);
@@ -59,13 +59,16 @@ export default function DashboardScreen({navigation}: any) {
     mountedRef.current = true;
     (async () => {
       try { await loadData(); } finally { if (mountedRef.current) setLoading(false); }
+      // Pull the freshest profile so KYC status / escrow IDs show correctly
+      await refreshProfile();
     })();
     return () => { mountedRef.current = false; };
-  }, [loadData]);
+  }, [loadData, refreshProfile]);
 
   const onRefresh = async () => {
     setRefreshing(true);
     await loadData();
+    await refreshProfile();
     setRefreshing(false);
   };
 

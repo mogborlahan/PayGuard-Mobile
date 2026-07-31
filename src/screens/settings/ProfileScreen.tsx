@@ -71,11 +71,26 @@ export default function ProfileScreen({navigation}: any) {
 
   const trustBand = trustData?.standingTier || 'N/A';
   const bandColorValue = tierColor(trustBand);
-  const kycStatusText = kycStatus?.kycStatus || user?.kycStatus || 'Incomplete';
-  const isVerified = kycStatusText === 'Verified';
+  // rawKycStatus stays empty when the status genuinely hasn't loaded yet, so the
+  // backend-escrow-ID fallback below only applies then — parity with the web app.
+  // kycStatusText keeps the 'Incomplete' display fallback for the status card.
+  const rawKycStatus = kycStatus?.kycStatus || user?.kycStatus || '';
+  const kycStatusText = rawKycStatus || 'Incomplete';
+  const isVerified = rawKycStatus === 'Verified';
 
-  const sellerEscrowId = formatEscrowId(kycStatus?.escrowId || user?.kycEscrowId);
-  const buyerEscrowId = formatEscrowId(kycStatus?.buyerEscrowId || user?.buyerEscrowId);
+  // §EscrowId disclosure: Escrow IDs are only shown once verification is complete
+  // (BVN verified + payout bank account). Backend withholds them until then;
+  // this check also blocks any stale cached IDs on the client.
+  // A backend-returned escrow ID is authoritative (backend only returns it when
+  // verified), so its presence counts as verified even if kycStatus hasn't loaded.
+  const hasBackendEscrow = !!(kycStatus?.escrowId || user?.kycEscrowId) || !!(kycStatus?.buyerEscrowId || user?.buyerEscrowId);
+  // Backend-returned escrow ID is authoritative only when status hasn't loaded yet
+  // (empty); any known non-verified status blocks stale cached IDs — parity with web.
+  const escrowIdsVisible = isVerified || (!rawKycStatus && hasBackendEscrow);
+  const verifiedEscrowIds = escrowIdsVisible ? (kycStatus?.escrowId || user?.kycEscrowId) : null;
+  const verifiedBuyerEscrowIds = escrowIdsVisible ? (kycStatus?.buyerEscrowId || user?.buyerEscrowId) : null;
+  const sellerEscrowId = formatEscrowId(verifiedEscrowIds);
+  const buyerEscrowId = formatEscrowId(verifiedBuyerEscrowIds);
   const isBuyerView = activeRole === 'Buyer';
   const displayId = isBuyerView ? buyerEscrowId : sellerEscrowId;
   const displayLabel = isBuyerView ? 'Buyer EscrowID' : 'Seller EscrowID';

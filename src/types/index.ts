@@ -36,6 +36,7 @@ export interface LoginResponse {
 export interface RegisterStep1Request {
   nin: string;
   deviceId?: string;
+  consentToNinVerification?: boolean;
 }
 
 export interface RegisterStep2SetEmail {
@@ -66,6 +67,9 @@ export interface RegisterStep6SetupCredentials {
 
 export interface RegisterResponse {
   registrationToken: string;
+  firstName?: string;
+  lastName?: string;
+  photoUrl?: string;
 }
 
 export interface SwitchRoleResponse {

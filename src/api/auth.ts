@@ -80,7 +80,14 @@ export const authApi = {
   async getProfile(): Promise<UserInfo> {
     const client = await getApiClient();
     const {data} = await client.get('/api/v1/auth/profile');
-    return data;
+    // Normalize field names: the backend exposes the seller ID as `escrowId`
+    // but the mobile UserInfo type/dashboard use `kycEscrowId`. Map it once here
+    // so refreshProfile/restoreSession never leave the dashboard's KYC tile stale.
+    return {
+      ...data,
+      kycEscrowId: data?.kycEscrowId || data?.escrowId || undefined,
+      buyerEscrowId: data?.buyerEscrowId || undefined,
+    };
   },
 
   async switchRole(role: UserRole): Promise<SwitchRoleResponse> {

@@ -1,12 +1,12 @@
 import React, {useState} from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator,
+  KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, Image,
 } from 'react-native';
 import {useAuth} from '../../context/AuthContext';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
 
-type Step = 'nin' | 'email' | 'otp' | 'phone' | 'phoneOtp' | 'credentials' | 'done';
+type Step = 'nin' | 'ninConfirm' | 'email' | 'otp' | 'phone' | 'phoneOtp' | 'credentials' | 'done';
 
 export default function RegisterScreen({navigation}: any) {
   const {registerNin, setEmail, verifyEmail, setPhone, verifyPhone, setupCredentials} = useAuth();
@@ -17,6 +17,8 @@ export default function RegisterScreen({navigation}: any) {
 
   // Form fields
   const [nin, setNin] = useState('');
+  const [consent, setConsent] = useState(false);
+  const [ninIdentity, setNinIdentity] = useState<{firstName?: string; lastName?: string; photoUrl?: string} | null>(null);
   const [email, setEmailField] = useState('');
   const [otp, setOtp] = useState('');
   const [phone, setPhoneField] = useState('');
@@ -32,15 +34,29 @@ export default function RegisterScreen({navigation}: any) {
       setError('NIN must be exactly 11 digits');
       return;
     }
+    if (!consent) {
+      setError('You must consent to NIN verification to create an account');
+      return;
+    }
     setLoading(true);
     setError(null);
-    const result = await registerNin(nin.trim());
+    const result = await registerNin(nin.trim(), true);
     setLoading(false);
     if (typeof result === 'string') {
       setError(result);
     } else {
       setRegistrationToken(result.registrationToken);
-      setStep('email');
+      if (result.firstName || result.lastName || result.photoUrl) {
+        // Show masked identity confirmation before proceeding
+        setNinIdentity({
+          firstName: result.firstName,
+          lastName: result.lastName,
+          photoUrl: result.photoUrl,
+        });
+        setStep('ninConfirm');
+      } else {
+        setStep('email');
+      }
     }
   };
 
@@ -128,6 +144,12 @@ export default function RegisterScreen({navigation}: any) {
     }
   };
 
+  const maskName = (name?: string): string => {
+    if (!name) return '';
+    if (name.length <= 3) return name + '•••';
+    return name.substring(0, 3) + '•••';
+  };
+
   const renderStep = () => {
     switch (step) {
       case 'nin':
@@ -141,11 +163,54 @@ export default function RegisterScreen({navigation}: any) {
                 placeholder="11-digit NIN" placeholderTextColor={Colors.dark.textMuted}
                 keyboardType="number-pad" maxLength={11} />
             </View>
+            <TouchableOpacity style={styles.consentBox} onPress={() => setConsent(!consent)} activeOpacity={0.7}>
+              <View style={[styles.checkbox, consent && styles.checkboxChecked]}>
+                {consent && <Text style={styles.checkboxMark}>✓</Text>}
+              </View>
+              <Text style={styles.consentText}>
+                I authorize PayGuard to verify my NIN with NIMC to retrieve my name and photograph for identity verification.
+              </Text>
+            </TouchableOpacity>
             <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]}
               onPress={handleRegisterNin} disabled={loading} activeOpacity={0.8}>
               {loading ? <ActivityIndicator color="#000" size="small" /> :
                 <Text style={styles.buttonText}>Continue</Text>}
             </TouchableOpacity>
+          </>
+        );
+
+      case 'ninConfirm':
+        return (
+          <>
+            <Text style={styles.title}>Confirm Your Identity</Text>
+            <Text style={styles.subtitle}>
+              We found a NIN record. Confirm it is yours to continue. For your privacy, the name is partially masked and the photo is blurred.
+            </Text>
+            <View style={styles.confirmCard}>
+              {ninIdentity?.photoUrl ? (
+                <Image source={{uri: ninIdentity.photoUrl}} style={styles.confirmPhoto} blurRadius={12} />
+              ) : (
+                <View style={[styles.confirmPhoto, styles.confirmPhotoPlaceholder]}>
+                  <Text style={styles.confirmPhotoPlaceholderText}>No photo</Text>
+                </View>
+              )}
+              <View style={styles.confirmInfo}>
+                <Text style={styles.confirmName}>
+                  {maskName(ninIdentity?.firstName)} {maskName(ninIdentity?.lastName)}
+                </Text>
+                <Text style={styles.confirmSub}>NIN ending {nin.slice(-4) || '••••'}</Text>
+              </View>
+            </View>
+            <View style={styles.confirmActions}>
+              <TouchableOpacity style={[styles.button, styles.buttonSecondary, styles.confirmBtn]}
+                onPress={() => {setStep('nin'); setNinIdentity(null);}} activeOpacity={0.8}>
+                <Text style={styles.buttonSecondaryText}>Not Me</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.button, styles.confirmBtn]}
+                onPress={() => setStep('email')} activeOpacity={0.8}>
+                <Text style={styles.buttonText}>Yes, Continue</Text>
+              </TouchableOpacity>
+            </View>
           </>
         );
 
@@ -308,6 +373,27 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg, padding: Spacing.md, color: '#e6edf3',
     fontSize: FontSize.lg, minHeight: 48},
   hint: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 4},
+  consentBox: {flexDirection: 'row', alignItems: 'flex-start', gap: 10,
+    backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+    borderRadius: Radius.md, padding: Spacing.md},
+  checkbox: {width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, borderColor: Colors.dark.border,
+    alignItems: 'center', justifyContent: 'center', marginTop: 1},
+  checkboxChecked: {backgroundColor: Colors.accent, borderColor: Colors.accent},
+  checkboxMark: {color: '#000', fontSize: 13, fontWeight: '800'},
+  consentText: {flex: 1, fontSize: FontSize.xs, color: Colors.dark.textSecondary, lineHeight: 17},
+  confirmCard: {flexDirection: 'row', alignItems: 'center', gap: Spacing.lg,
+    backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+    borderRadius: Radius.xl, padding: Spacing.lg},
+  confirmPhoto: {width: 72, height: 72, borderRadius: Radius.lg, overflow: 'hidden', backgroundColor: Colors.dark.surfaceHover},
+  confirmPhotoPlaceholder: {alignItems: 'center', justifyContent: 'center'},
+  confirmPhotoPlaceholderText: {color: Colors.dark.textMuted, fontSize: FontSize.xs},
+  confirmInfo: {flex: 1},
+  confirmName: {fontSize: FontSize.lg, fontWeight: '700', color: Colors.dark.text, letterSpacing: 0.5},
+  confirmSub: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 4},
+  confirmActions: {flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.md},
+  confirmBtn: {flex: 1},
+  buttonSecondary: {backgroundColor: 'transparent', borderWidth: 1.5, borderColor: Colors.dark.border},
+  buttonSecondaryText: {color: Colors.dark.text, fontWeight: '700', fontSize: FontSize.xl},
   button: {backgroundColor: Colors.accent, borderRadius: Radius.lg,
     padding: Spacing.lg, alignItems: 'center', minHeight: 48, justifyContent: 'center', marginTop: Spacing.sm},
   buttonDisabled: {opacity: 0.5},

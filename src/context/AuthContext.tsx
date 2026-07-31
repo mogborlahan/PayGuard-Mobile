@@ -2,7 +2,7 @@ import React, {createContext, useContext, useState, useEffect, useCallback} from
 import {SecureStorage} from '../utils/storage';
 import {authApi} from '../api/auth';
 import {getApiClient, resetApiClient} from '../api/client';
-import {UserInfo, UserRole} from '../types';
+import {RegisterResponse, UserInfo, UserRole} from '../types';
 
 const ADMIN_ROLES = ['Admin', 'SuperAdmin', 'SupportAgent'];
 
@@ -17,7 +17,7 @@ interface AuthContextType {
   isBlockedAsAdmin: boolean;
   activeRole: UserRole;
   login: (emailOrUsername: string, password: string) => Promise<string | null>;
-  registerNin: (nin: string) => Promise<{registrationToken: string} | string>;
+  registerNin: (nin: string, consentToNinVerification?: boolean) => Promise<RegisterResponse | string>;
   setEmail: (registrationToken: string, email: string) => Promise<string | null>;
   verifyEmail: (email: string, otp: string) => Promise<string | null>;
   setPhone: (registrationToken: string, phone: string) => Promise<string | null>;
@@ -142,10 +142,10 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     }
   };
 
-  const registerNin = async (nin: string): Promise<{registrationToken: string} | string> => {
+  const registerNin = async (nin: string, consentToNinVerification?: boolean): Promise<RegisterResponse | string> => {
     try {
       const deviceId = await SecureStorage.getOrCreateDeviceId();
-      const res = await authApi.registerNin({nin, deviceId});
+      const res = await authApi.registerNin({nin, deviceId, consentToNinVerification: consentToNinVerification ?? false});
       return res;
     } catch (err: any) {
       return err?.response?.data?.error || err?.message || 'Registration failed';
@@ -220,12 +220,12 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     }
   };
 
-  const refreshProfile = async (): Promise<void> => {
+  const refreshProfile = useCallback(async (): Promise<void> => {
     try {
       const profile = await authApi.getProfile();
       setUser(prev => prev ? {...prev, ...profile, activeRole: prev.activeRole} : {...profile, activeRole: 'Buyer'});
     } catch {}
-  };
+  }, []);
 
   const forgotPassword = async (email: string): Promise<string | null> => {
     try {

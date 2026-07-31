@@ -7,6 +7,7 @@ import {
   TextInput, Modal,
 } from 'react-native';
 import {kycApi} from '../../api/kyc';
+import {useAuth} from '../../context/AuthContext';
 import {Icons} from '../../icons';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
 
@@ -65,6 +66,7 @@ function statusColor(s: string | undefined): string {
 }
 
 export default function KycScreen({navigation}: any) {
+  const {refreshProfile} = useAuth();
   const [status, setStatus] = useState<KycStatusData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -79,10 +81,13 @@ export default function KycScreen({navigation}: any) {
 
   // Bank account form
   const [showBankModal, setShowBankModal] = useState(false);
+  const [bankSearch, setBankSearch] = useState('');
   const [selectedBank, setSelectedBank] = useState('');
+  const [bankPickerOpen, setBankPickerOpen] = useState(false);
   const [accountNumber, setAccountNumber] = useState('');
   const [accountName, setAccountName] = useState('');
   const [bankSubmitting, setBankSubmitting] = useState(false);
+  const bankBlurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const mountedRef = useRef(true);
 
@@ -136,12 +141,14 @@ export default function KycScreen({navigation}: any) {
       setBvnNumber('');
       setBvnSelfie('');
       await loadData();
+      // Refresh the shared auth user so Dashboard/Profile reflect the new KYC state
+      await refreshProfile();
     } catch (err: any) {
       Alert.alert('Error', err?.message || 'BVN verification failed');
     } finally {
       setBvnSubmitting(false);
     }
-  }, [bvnNumber, bvnSelfie, loadData]);
+  }, [bvnNumber, bvnSelfie, loadData, refreshProfile]);
 
   const handleSetBankAccount = useCallback(async () => {
     if (!selectedBank) {
@@ -154,26 +161,34 @@ export default function KycScreen({navigation}: any) {
     }
     setBankSubmitting(true);
     try {
-      await kycApi.setBankAccount(
+      const res = await kycApi.setBankAccount(
         selectedBank,
         accountNumber.trim(),
         accountName.trim() || undefined,
       );
-      const msg = status?.kycStatus === 'Verified'
+      const msg = res?.kycStatus === 'Verified'
         ? 'KYC complete! Your Escrow IDs are now active.'
         : 'Bank account saved!';
       Alert.alert('Success', msg);
       setShowBankModal(false);
+      setBankSearch('');
       setSelectedBank('');
+      setBankPickerOpen(false);
       setAccountNumber('');
       setAccountName('');
       await loadData();
+      // Refresh the shared auth user so Dashboard/Profile reflect Verified immediately
+      await refreshProfile();
     } catch (err: any) {
       Alert.alert('Error', err?.message || 'Failed to save bank account');
     } finally {
       setBankSubmitting(false);
     }
-  }, [selectedBank, accountNumber, accountName, loadData, status?.kycStatus]);
+  }, [selectedBank, accountNumber, accountName, loadData, refreshProfile]);
+
+  const filteredBanks = BANKS.filter(b =>
+    b.toLowerCase().includes(bankSearch.trim().toLowerCase()),
+  );
 
   const vs = status || {};
   const bvnVerified = vs.bvnVerified ?? null;
@@ -407,18 +422,43 @@ export default function KycScreen({navigation}: any) {
             </Text>
 
             <Text style={styles.inputLabel}>Bank Name *</Text>
-            <ScrollView style={styles.pickerScroll} nestedScrollEnabled>
-              {BANKS.map(bank => (
-                <TouchableOpacity key={bank}
-                  style={[styles.pickerItem, selectedBank === bank && styles.pickerItemActive]}
-                  onPress={() => setSelectedBank(bank)}>
-                  <Text style={[styles.pickerItemText, selectedBank === bank && styles.pickerItemTextActive]}>
-                    {bank}
-                  </Text>
-                  {selectedBank === bank && <Icons.Check size={14} color={Colors.accent} />}
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
+            <View style={styles.bankFieldWrap}>
+              <TextInput style={[styles.modalInput, styles.bankFieldInput]} placeholder="Select or search your bank..."
+                value={bankSearch} onChangeText={setBankSearch}
+                onFocus={() => {
+                  if (bankBlurTimer.current) {
+                    clearTimeout(bankBlurTimer.current);
+                    bankBlurTimer.current = null;
+                  }
+                  setBankPickerOpen(true);
+                }}
+                onBlur={() => {
+                  bankBlurTimer.current = setTimeout(() => setBankPickerOpen(false), 150);
+                }}
+                placeholderTextColor={Colors.dark.textMuted} />
+              <View style={styles.bankFieldChevron} pointerEvents="none">
+                <Icons.ChevronDown size={16} color={Colors.dark.textMuted} />
+              </View>
+            </View>
+            {bankPickerOpen && (
+              <ScrollView style={styles.pickerScroll} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                {filteredBanks.map(bank => (
+                  <TouchableOpacity key={bank}
+                    style={[styles.pickerItem, selectedBank === bank && styles.pickerItemActive]}
+                    onPress={() => { setSelectedBank(bank); setBankSearch(bank); setBankPickerOpen(false); }}>
+                    <Text style={[styles.pickerItemText, selectedBank === bank && styles.pickerItemTextActive]}>
+                      {bank}
+                    </Text>
+                    {selectedBank === bank && <Icons.Check size={14} color={Colors.accent} />}
+                  </TouchableOpacity>
+                ))}
+                {filteredBanks.length === 0 && (
+                  <View style={styles.pickerEmpty}>
+                    <Text style={styles.pickerEmptyText}>Not found — no bank matches "{bankSearch}"</Text>
+                  </View>
+                )}
+              </ScrollView>
+            )}
 
             <Text style={styles.inputLabel}>Account Number * (10 digits)</Text>
             <TextInput style={styles.modalInput} placeholder="0123456789" keyboardType="number-pad" maxLength={10}
@@ -430,7 +470,7 @@ export default function KycScreen({navigation}: any) {
 
             <View style={styles.modalActions}>
               <TouchableOpacity style={styles.cancelBtn}
-                onPress={() => { setShowBankModal(false); setSelectedBank(''); setAccountNumber(''); setAccountName(''); }}>
+                onPress={() => { setShowBankModal(false); setBankSearch(''); setSelectedBank(''); setBankPickerOpen(false); setAccountNumber(''); setAccountName(''); }}>
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.primaryBtn, bankSubmitting && {opacity: 0.6}]}
@@ -529,10 +569,15 @@ const styles = StyleSheet.create({
   primaryBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.xl, flexDirection: 'row', alignItems: 'center', gap: 6},
   primaryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
+  bankFieldWrap: {position: 'relative'},
+  bankFieldInput: {paddingRight: 40},
+  bankFieldChevron: {position: 'absolute', right: Spacing.md, top: 0, bottom: 0, justifyContent: 'center'},
   pickerScroll: {maxHeight: 160, backgroundColor: Colors.dark.bg, borderRadius: Radius.md, marginBottom: Spacing.sm},
   pickerItem: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingVertical: 10, paddingHorizontal: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.dark.border},
   pickerItemActive: {backgroundColor: Colors.accentLight},
   pickerItemText: {fontSize: FontSize.sm, color: Colors.dark.textSecondary},
   pickerItemTextActive: {color: Colors.accent, fontWeight: '600'},
+  pickerEmpty: {padding: Spacing.lg, alignItems: 'center'},
+  pickerEmptyText: {color: Colors.dark.textMuted, fontSize: FontSize.xs},
 });
