@@ -1,10 +1,10 @@
 import React, {useState, useEffect, useCallback, useRef} from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput,
-  RefreshControl, ActivityIndicator,
+  RefreshControl, ActivityIndicator, Modal,
 } from 'react-native';
 import {escrowApi} from '../../api/escrow';
-import {TransactionResult} from '../../types';
+import {TransactionResult, SubmitDispatchRequest} from '../../types';
 import {Icons} from '../../icons';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
 import StatusBadge from '../../components/StatusBadge';
@@ -12,56 +12,63 @@ import SkeletonLoader from '../../components/SkeletonLoader';
 import EmptyState from '../../components/EmptyState';
 import {parseDescription} from '../../utils/transaction';
 import {useAuth} from '../../context/AuthContext';
+import {useToast} from '../../context/ToastContext';
 
-const TABS = ['All', 'Pending', 'Funded', 'InProgress', 'Delivered', 'Released', 'Cancelled'];
-const ROLE_FILTERS = ['All', 'Buyer', 'Seller'];
-const PAGE_SIZE = 20;
+const TABS = ['All', 'Created', 'Pending', 'Funded', 'InProgress', 'Delivered', 'Released', 'Cancelled'];
+
+function fmtMoney(amount: number, currency = 'NGN') {
+  return `${(amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} ${currency}`;
+}
+function fmtDate(d?: string) {
+  if (!d) return '-';
+  return new Date(d).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'});
+}
+function shortId(id?: string) { return id ? `${id.substring(0, 8)}...` : '-'; }
 
 export default function TransactionsScreen({navigation}: any) {
-  const {user} = useAuth();
+  const {activeRole} = useAuth();
+  const toast = useToast();
+  const isBuyer = activeRole === 'Buyer';
+
   const [txns, setTxns] = useState<TransactionResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState('All');
-  const [roleFilter, setRoleFilter] = useState('All');
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(true);
+  const [dispatchedIds, setDispatchedIds] = useState<Set<string>>(new Set());
   const mountedRef = useRef(true);
 
-  const loadData = useCallback(async (pageNum = 1, append = false) => {
-    const role = roleFilter === 'All' ? undefined : roleFilter.toLowerCase() as 'buyer' | 'seller';
-    const status = activeTab === 'All' ? undefined : activeTab;
+  // ── Dispatch modal state ──────────────────────────────────────────
+  const [dispatchTxn, setDispatchTxn] = useState<TransactionResult | null>(null);
+  const [dispatchType, setDispatchType] = useState('InformalRider');
+  const [riderName, setRiderName] = useState('');
+  const [riderPhone, setRiderPhone] = useState('');
+  const [pickupStation, setPickupStation] = useState('');
+  const [handoffPhotoUrl, setHandoffPhotoUrl] = useState('');
+  const [informalAck, setInformalAck] = useState(false);
+  const [dispatching, setDispatching] = useState(false);
+  const [dispatchError, setDispatchError] = useState('');
+  const dispatchTypes = ['InformalRider', 'FormalCourier', 'BusPark'];
+
+  const loadData = useCallback(async () => {
+    const role = isBuyer ? 'buyer' : 'seller';
     try {
-      const data = await escrowApi.list({
-        role,
-        page: pageNum,
-        pageSize: PAGE_SIZE,
-        status,
-      });
+      const data = await escrowApi.list({role});
       if (mountedRef.current) {
-        const sorted = (Array.isArray(data) ? data : []).sort((a: any, b: any) =>
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-        if (append) {
-          setTxns(prev => [...prev, ...sorted]);
-        } else {
-          setTxns(sorted);
-        }
-        setHasMore(Array.isArray(data) && data.length === PAGE_SIZE);
-        setPage(pageNum);
+        setTxns(
+          (Array.isArray(data) ? data : []).sort((a: any, b: any) =>
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+        );
       }
     } catch {
-      if (!append && mountedRef.current) {
-        setTxns([]);
-      }
+      if (mountedRef.current) setTxns([]);
     }
-  }, [roleFilter, activeTab]);
+  }, [isBuyer]);
 
   useEffect(() => {
     mountedRef.current = true;
     (async () => {
-      await loadData(1);
+      await loadData();
       if (mountedRef.current) setLoading(false);
     })();
     return () => { mountedRef.current = false; };
@@ -69,27 +76,89 @@ export default function TransactionsScreen({navigation}: any) {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadData(1);
+    await loadData();
     setRefreshing(false);
   };
 
-  const onLoadMore = async () => {
-    if (loadingMore || !hasMore) return;
-    setLoadingMore(true);
-    await loadData(page + 1, true);
-    setLoadingMore(false);
+  const openDetail = (id: string) => navigation.navigate('TransactionDetail', {id});
+
+  // ── Dispatch handlers ────────────────────────────────────────────
+  const openDispatchModal = (txn: TransactionResult) => {
+    setDispatchTxn(txn);
+    setDispatchType('InformalRider');
+    setRiderName('');
+    setRiderPhone('');
+    setPickupStation('');
+    setHandoffPhotoUrl('');
+    setInformalAck(false);
+    setDispatchError('');
+  };
+
+  const closeDispatchModal = () => {
+    if (dispatching) return;
+    setDispatchTxn(null);
+  };
+
+  const isDispatched = (txn: TransactionResult) =>
+    txn.displayStatus === 'Dispatched' ||
+    txn.status === 'InProgress' ||
+    dispatchedIds.has(txn.id);
+
+  const handleSubmitDispatch = async () => {
+    if (!dispatchTxn) return;
+    if (!riderName.trim() || !riderPhone.trim()) {
+      setDispatchError('Rider name and phone are required');
+      return;
+    }
+    setDispatching(true);
+    setDispatchError('');
+    try {
+      const req: SubmitDispatchRequest = {
+        dispatchType,
+        riderOrBusName: riderName.trim(),
+        riderOrBusPhone: riderPhone.trim(),
+        pickupStationName: pickupStation.trim() || undefined,
+        handoffPhotoUrl: handoffPhotoUrl.trim() || undefined,
+        informalAcknowledged: informalAck || dispatchType !== 'InformalRider',
+      };
+      await escrowApi.submitDispatch(dispatchTxn.id, req);
+      toast.show('Item dispatched!', 'success');
+      setDispatchedIds(prev => new Set(prev).add(dispatchTxn.id));
+      setDispatchTxn(null);
+      await loadData();
+    } catch (e: any) {
+      setDispatchError(e?.response?.data?.error || e?.message || 'Dispatch failed');
+    }
+    setDispatching(false);
   };
 
   const filtered = txns.filter(t => {
+    if (activeTab !== 'All') {
+      const matches =
+        t.status === activeTab ||
+        (activeTab === 'Pending' && t.status === 'AwaitingFunding') ||
+        (activeTab === 'Created' && t.status === 'Created');
+      if (!matches) return false;
+    }
     if (search) {
       const q = search.toLowerCase();
-      return t.reference?.toLowerCase().includes(q) ||
-        t.description?.toLowerCase().includes(q);
+      const dp = parseDescription(t.description);
+      return (
+        t.reference?.toLowerCase().includes(q) ||
+        dp.text.toLowerCase().includes(q) ||
+        t.buyerName?.toLowerCase().includes(q) ||
+        t.sellerName?.toLowerCase().includes(q)
+      );
     }
     return true;
   });
 
   if (loading) return <SkeletonLoader />;
+
+  const itemOf = (t: TransactionResult) => {
+    const p = parseDescription(t.description);
+    return p.text || shortId(t.id);
+  };
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}
@@ -98,43 +167,34 @@ export default function TransactionsScreen({navigation}: any) {
       <View style={styles.header}>
         <View style={styles.headerTitleRow}>
           <Icons.Transactions size={24} color={Colors.dark.text} />
-          <Text style={styles.title}>Escrows</Text>
+          <Text style={styles.title}>{isBuyer ? 'Purchases' : 'Sales'}</Text>
         </View>
         <TouchableOpacity style={styles.newBtn}
-          onPress={() => navigation.navigate('CreateEscrow')}>
+          onPress={() => isBuyer
+            ? navigation.navigate('CreateEscrow')
+            : navigation.navigate('More', {screen: 'PaymentLinks'})}>
           <Icons.PlusCircle size={16} color="#000" />
-          <Text style={styles.newBtnText}> New</Text>
+          <Text style={styles.newBtnText}> {isBuyer ? 'New' : 'Payment Link'}</Text>
         </TouchableOpacity>
       </View>
+
+      <Text style={styles.subtitle}>
+        {isBuyer
+          ? 'Transactions you have accepted — item · seller · date · status · amount'
+          : 'Transactions you initiated and the buyer accepted'}
+      </Text>
 
       <View style={styles.searchBar}>
         <Icons.Search size={16} color={Colors.dark.textMuted} />
         <TextInput style={styles.searchInput} value={search} onChangeText={setSearch}
-          placeholder="Search by reference..." placeholderTextColor={Colors.dark.textMuted} />
-      </View>
-
-      <View style={styles.roleRow}>
-        {ROLE_FILTERS.map(role => (
-          <TouchableOpacity key={role}
-            style={[styles.roleBtn, roleFilter === role && styles.roleBtnActive]}
-            onPress={() => {
-              setRoleFilter(role);
-              setPage(1);
-              setHasMore(true);
-            }}>
-            <Text style={[styles.roleBtnText, roleFilter === role && styles.roleBtnTextActive]}>{role}</Text>
-          </TouchableOpacity>
-        ))}
+          placeholder={isBuyer ? 'Search items or sellers...' : 'Search by reference or item...'}
+          placeholderTextColor={Colors.dark.textMuted} />
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs}>
         {TABS.map(tab => (
           <TouchableOpacity key={tab} style={[styles.tab, activeTab === tab && styles.tabActive]}
-            onPress={() => {
-              setActiveTab(tab);
-              setPage(1);
-              setHasMore(true);
-            }}>
+            onPress={() => setActiveTab(tab)}>
             <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
               {tab === 'InProgress' ? 'In Progress' : tab}
             </Text>
@@ -143,59 +203,169 @@ export default function TransactionsScreen({navigation}: any) {
       </ScrollView>
 
       {filtered.length === 0 ? (
-        <EmptyState icon="" title="No transactions found"
-          message="Create a new escrow to start trading securely."
-          actionLabel="Create Escrow" onAction={() => navigation.navigate('CreateEscrow')} />
-      ) : (
+        <EmptyState icon="" title={isBuyer ? 'No purchases yet' : 'No sales yet'}
+          message={isBuyer
+            ? 'Accept a seller payment link to see your purchases here.'
+            : 'When a buyer accepts your payment link, the transaction appears here.'} />
+      ) : isBuyer ? (
+        // ── Buyer view: item | seller | date | status | amount ─────
         filtered.map(txn => (
-          <TouchableOpacity key={txn.id} style={styles.txnCard}
-            onPress={() => navigation.navigate('TransactionDetail', {id: txn.id})}>
-            <View style={styles.txnHeader}>
-              <Text style={styles.txnRef}>{txn.reference}</Text>
-              <StatusBadge status={txn.displayStatus || txn.status} size="sm" />
-            </View>
-            <Text style={styles.txnAmount}>
-              {txn.amount.toLocaleString()} <Text style={styles.txnCurrency}>{txn.currency}</Text>
-            </Text>
-            {txn.description && (() => {
-              var p = parseDescription(txn.description);
-              return (
-                <View style={styles.descWrap}>
-                  {p.category ? <Text style={styles.descCategory}>{p.category}</Text> : null}
-                  <Text style={styles.txnDesc}>{p.text}</Text>
+          <TouchableOpacity key={txn.id} style={styles.buyerCard}
+            onPress={() => openDetail(txn.id)} activeOpacity={0.8}>
+            <View style={styles.buyerRow}>
+              <View style={styles.buyerMain}>
+                <Text style={styles.buyerItem} numberOfLines={1}>{itemOf(txn)}</Text>
+                <View style={styles.buyerMetaRow}>
+                  <Icons.Users size={11} color={Colors.dark.textMuted} />
+                  <Text style={styles.buyerSeller} numberOfLines={1}>
+                    {txn.sellerName || shortId(txn.sellerId)}
+                  </Text>
+                  <Text style={styles.buyerDate}> · {fmtDate(txn.createdAt)}</Text>
                 </View>
-              );
-            })()}
-            {txn.riderName ? (
-              <View style={styles.riderRow}>
-                <Icons.Users size={12} color={Colors.accent} />
-                <Text style={styles.riderLabel}> Rider:</Text>
-                <Text style={styles.riderValue}>{txn.riderName}{txn.riderPhone ? ` (${txn.riderPhone})` : ''}</Text>
               </View>
-            ) : null}
-            <View style={styles.txnMeta}>
-              <View style={styles.metaItem}>
-                <Icons.Clock size={12} color={Colors.dark.textMuted} />
-                <Text style={styles.txnDate}>
-                  {' '}{new Date(txn.createdAt).toLocaleDateString('en-US', {
-                    month: 'short', day: 'numeric', year: 'numeric'})}
-                </Text>
+              <View style={styles.buyerRight}>
+                <StatusBadge status={txn.displayStatus || txn.status} size="sm" />
+                <Text style={styles.buyerAmount}>{fmtMoney(txn.amount, txn.currency)}</Text>
               </View>
-              <Text style={styles.txnMetaText}>{txn.timelineDays || '-'} days</Text>
             </View>
           </TouchableOpacity>
         ))
+      ) : (
+        // ── Seller view: reference | item | amount | status | rider | buyer | created | completed ──
+        filtered.map(txn => {
+          const dispatched = isDispatched(txn);
+          const canDispatch = txn.status === 'Funded' && !dispatched;
+          return (
+            <View key={txn.id} style={styles.sellerCard}>
+              <View style={styles.sellerHead}>
+                <Text style={styles.sellerRef} numberOfLines={1}>{txn.reference || shortId(txn.id)}</Text>
+                <StatusBadge status={txn.displayStatus || txn.status} size="sm" />
+              </View>
+
+              <Text style={styles.sellerItem} numberOfLines={2}>{itemOf(txn)}</Text>
+              <Text style={styles.sellerAmount}>{fmtMoney(txn.amount, txn.currency)}</Text>
+
+              <View style={styles.sellerGrid}>
+                <View style={styles.sellerCell}>
+                  <Text style={styles.sellerLabel}>Rider</Text>
+                  <Text style={styles.sellerValue} numberOfLines={1}>
+                    {txn.riderName ? txn.riderName + (txn.riderPhone ? ` (${txn.riderPhone})` : '') : '-'}
+                  </Text>
+                </View>
+                <View style={styles.sellerCell}>
+                  <Text style={styles.sellerLabel}>Buyer</Text>
+                  <Text style={styles.sellerValue} numberOfLines={1}>
+                    {txn.buyerName || shortId(txn.buyerId)}
+                  </Text>
+                </View>
+                <View style={styles.sellerCell}>
+                  <Text style={styles.sellerLabel}>Created</Text>
+                  <Text style={styles.sellerValue}>{fmtDate(txn.createdAt)}</Text>
+                </View>
+                <View style={styles.sellerCell}>
+                  <Text style={styles.sellerLabel}>Completed</Text>
+                  <Text style={styles.sellerValue}>
+                    {txn.status === 'Released' || txn.status === 'Completed'
+                      ? fmtDate(txn.releasedAt)
+                      : '-'}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.sellerActions}>
+                <TouchableOpacity style={styles.viewBtn} onPress={() => openDetail(txn.id)} activeOpacity={0.85}>
+                  <Icons.Eye size={14} color={Colors.accent} />
+                  <Text style={styles.viewBtnText}> View</Text>
+                </TouchableOpacity>
+
+                {canDispatch ? (
+                  <TouchableOpacity style={styles.dispatchBtn} onPress={() => openDispatchModal(txn)} activeOpacity={0.85}>
+                    <Icons.Send size={14} color="#000" />
+                    <Text style={styles.dispatchBtnText}> Dispatch</Text>
+                  </TouchableOpacity>
+                ) : dispatched ? (
+                  <View style={[styles.dispatchBtn, styles.dispatchedBtn]}>
+                    <Icons.CheckCircle size={14} color={Colors.dark.textMuted} />
+                    <Text style={styles.dispatchedBtnText}> Dispatched</Text>
+                  </View>
+                ) : null}
+              </View>
+            </View>
+          );
+        })
       )}
 
-      {hasMore && (
-        <TouchableOpacity style={styles.loadMoreBtn} onPress={onLoadMore} disabled={loadingMore}>
-          {loadingMore ? (
-            <ActivityIndicator color={Colors.accent} size="small" />
-          ) : (
-            <Text style={styles.loadMoreText}>Load More</Text>
-          )}
-        </TouchableOpacity>
-      )}
+      {/* ── Dispatch Modal (seller completes the dispatch form) ───── */}
+      <Modal visible={!!dispatchTxn} transparent animationType="slide"
+        onRequestClose={closeDispatchModal}>
+        <View style={styles.modalOverlay}>
+          <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1}
+            onPress={closeDispatchModal} disabled={dispatching} />
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Dispatch Details</Text>
+              <TouchableOpacity onPress={closeDispatchModal} hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
+                <Icons.X size={20} color={Colors.dark.textMuted} />
+              </TouchableOpacity>
+            </View>
+
+            {dispatchTxn && (
+              <Text style={styles.modalItem} numberOfLines={1}>
+                {itemOf(dispatchTxn)} · {fmtMoney(dispatchTxn.amount, dispatchTxn.currency)}
+              </Text>
+            )}
+
+            <View style={styles.dispatchTypeRow}>
+              {dispatchTypes.map(dt => (
+                <TouchableOpacity key={dt}
+                  style={[styles.dispatchTypeBtn, dispatchType === dt && styles.dispatchTypeActive]}
+                  onPress={() => setDispatchType(dt)}>
+                  <Text style={[styles.dispatchTypeText, dispatchType === dt && styles.dispatchTypeTextActive]}>
+                    {dt === 'InformalRider' ? 'Rider' : dt === 'FormalCourier' ? 'Courier' : 'Bus Park'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <TextInput style={styles.input} value={riderName} onChangeText={setRiderName}
+              placeholder="Rider / Bus name *" placeholderTextColor={Colors.dark.textMuted} />
+            <TextInput style={styles.input} value={riderPhone} onChangeText={setRiderPhone}
+              placeholder="Rider phone *" keyboardType="phone-pad" placeholderTextColor={Colors.dark.textMuted} />
+            <TextInput style={styles.input} value={pickupStation} onChangeText={setPickupStation}
+              placeholder="Pickup station (optional)" placeholderTextColor={Colors.dark.textMuted} />
+            <TextInput style={styles.input} value={handoffPhotoUrl} onChangeText={setHandoffPhotoUrl}
+              placeholder="Handoff photo URL (optional)" placeholderTextColor={Colors.dark.textMuted} />
+
+            {dispatchType === 'InformalRider' && (
+              <TouchableOpacity style={styles.ackRow} onPress={() => setInformalAck(!informalAck)}>
+                <View style={[styles.ackCheckbox, informalAck && styles.ackCheckboxActive]}>
+                  {informalAck ? <Text style={styles.ackCheckmark}>✓</Text> : null}
+                </View>
+                <Text style={styles.ackLabel}>
+                  I confirm this is an informal rider (no formal tracking)
+                </Text>
+              </TouchableOpacity>
+            )}
+
+            {dispatchError ? (
+              <View style={styles.errorBox}><Text style={styles.errorText}>{dispatchError}</Text></View>
+            ) : null}
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity style={styles.cancelBtn} onPress={closeDispatchModal}
+                disabled={dispatching}>
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.submitBtn} onPress={handleSubmitDispatch}
+                disabled={dispatching || !riderName.trim() || !riderPhone.trim()}>
+                {dispatching
+                  ? <ActivityIndicator color="#000" size="small" />
+                  : <Text style={styles.submitText}>Submit Dispatch</Text>}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -203,9 +373,10 @@ export default function TransactionsScreen({navigation}: any) {
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: Colors.dark.bg},
   content: {padding: Spacing.lg, paddingBottom: 120},
-  header: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.xl},
+  header: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.xs},
   headerTitleRow: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm},
   title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.dark.text},
+  subtitle: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginBottom: Spacing.md},
   newBtn: {flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.accent, borderRadius: Radius.sm, paddingVertical: 6, paddingHorizontal: Spacing.md},
   newBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.sm},
   searchBar: {flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.dark.bgSecondary,
@@ -218,71 +389,68 @@ const styles = StyleSheet.create({
   tabActive: {backgroundColor: Colors.accent, borderColor: Colors.accent},
   tabText: {fontSize: FontSize.sm, fontWeight: '500', color: Colors.dark.textSecondary},
   tabTextActive: {color: Colors.dark.textInverse},
-  txnCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+
+  // Buyer card
+  buyerCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
     borderRadius: Radius.xl, padding: Spacing.lg, marginBottom: Spacing.md},
-  txnHeader: {flexDirection: 'row', justifyContent: 'space-between', marginBottom: Spacing.sm},
-  txnRef: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
-  txnAmount: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.dark.text},
-  txnCurrency: {fontSize: FontSize.md, fontWeight: '500', color: Colors.dark.textSecondary},
-  txnDesc: {color: Colors.dark.textSecondary, fontSize: FontSize.sm, marginTop: 4},
-  descWrap: {marginBottom: 2},
-  descCategory: {fontSize: 10, color: Colors.dark.textMuted, marginBottom: 1},
-  txnMeta: {flexDirection: 'row', justifyContent: 'space-between', marginTop: Spacing.sm},
-  metaItem: {flexDirection: 'row', alignItems: 'center'},
-  txnDate: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
-  txnMetaText: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
-  roleRow: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-    marginBottom: Spacing.md,
-  },
-  roleBtn: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: Radius.pill,
-    borderWidth: 1.5,
-    borderColor: Colors.dark.border,
-  },
-  roleBtnActive: {
-    backgroundColor: Colors.accent,
-    borderColor: Colors.accent,
-  },
-  roleBtnText: {
-    fontSize: FontSize.xs,
-    fontWeight: '600',
-    color: Colors.dark.textSecondary,
-  },
-  roleBtnTextActive: {
-    color: Colors.dark.textInverse,
-  },
-  riderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 4,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    backgroundColor: Colors.accentLight,
-    borderRadius: Radius.sm,
-  },
-  riderLabel: {
-    fontSize: FontSize.xs,
-    color: Colors.accent,
-    fontWeight: '600',
-    marginRight: 4,
-  },
-  riderValue: {
-    fontSize: FontSize.xs,
-    color: Colors.dark.text,
-    fontWeight: '500',
-  },
-  loadMoreBtn: {
-    alignItems: 'center',
-    paddingVertical: Spacing.lg,
-    marginTop: Spacing.sm,
-  },
-  loadMoreText: {
-    color: Colors.accent,
-    fontSize: FontSize.md,
-    fontWeight: '600',
-  },
+  buyerRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.md},
+  buyerMain: {flex: 1},
+  buyerItem: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text},
+  buyerMetaRow: {flexDirection: 'row', alignItems: 'center', marginTop: 4, gap: 3},
+  buyerSeller: {fontSize: FontSize.xs, color: Colors.dark.textSecondary, flexShrink: 1},
+  buyerDate: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
+  buyerRight: {alignItems: 'flex-end', gap: 6},
+  buyerAmount: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text},
+
+  // Seller card
+  sellerCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+    borderRadius: Radius.xl, padding: Spacing.lg, marginBottom: Spacing.md},
+  sellerHead: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: Spacing.sm, gap: Spacing.sm},
+  sellerRef: {fontSize: FontSize.xs, color: Colors.dark.textMuted, flexShrink: 1},
+  sellerItem: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text},
+  sellerAmount: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.dark.text, marginVertical: Spacing.xs},
+  sellerGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md, marginTop: Spacing.xs},
+  sellerCell: {width: '46%'},
+  sellerLabel: {fontSize: 10, color: Colors.dark.textMuted, textTransform: 'uppercase', letterSpacing: 0.5},
+  sellerValue: {fontSize: FontSize.sm, color: Colors.dark.text, fontWeight: '500', marginTop: 2},
+  sellerActions: {flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.lg},
+  viewBtn: {flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center',
+    borderRadius: Radius.lg, borderWidth: 1.5, borderColor: Colors.accent,
+    backgroundColor: Colors.accentLight, padding: Spacing.md, minHeight: 44},
+  viewBtnText: {color: Colors.accent, fontWeight: '700', fontSize: FontSize.md},
+  dispatchBtn: {flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center',
+    backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.md, minHeight: 44},
+  dispatchBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
+  dispatchedBtn: {backgroundColor: Colors.dark.bgSecondary, borderWidth: 1.5, borderColor: Colors.dark.border, opacity: 0.6},
+  dispatchedBtnText: {color: Colors.dark.textMuted, fontWeight: '700', fontSize: FontSize.md},
+
+  // Dispatch modal
+  modalOverlay: {flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center', padding: Spacing.xl},
+  modalBackdrop: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0},
+  modalContent: {backgroundColor: Colors.dark.surface, borderRadius: Radius.xl, borderWidth: 1,
+    borderColor: Colors.dark.border, padding: Spacing.xl, width: '100%', maxWidth: 400},
+  modalHeader: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.sm},
+  modalTitle: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.dark.text},
+  modalItem: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginBottom: Spacing.lg},
+  dispatchTypeRow: {flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.md},
+  dispatchTypeBtn: {flex: 1, paddingVertical: Spacing.sm, alignItems: 'center', borderRadius: Radius.md,
+    borderWidth: 1.5, borderColor: Colors.dark.border, backgroundColor: Colors.dark.bgSecondary},
+  dispatchTypeActive: {borderColor: Colors.accent, backgroundColor: Colors.accentLight},
+  dispatchTypeText: {fontSize: FontSize.xs, fontWeight: '600', color: Colors.dark.textSecondary},
+  dispatchTypeTextActive: {color: Colors.accent},
+  input: {backgroundColor: Colors.dark.bgSecondary, borderWidth: 1.5, borderColor: Colors.dark.border,
+    borderRadius: Radius.lg, padding: Spacing.md, color: Colors.dark.text, fontSize: FontSize.md, marginBottom: Spacing.md},
+  ackRow: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.sm, marginBottom: Spacing.sm},
+  ackCheckbox: {width: 22, height: 22, borderRadius: 4, borderWidth: 2, borderColor: Colors.dark.border,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.dark.bgSecondary},
+  ackCheckboxActive: {borderColor: Colors.accent, backgroundColor: Colors.accent},
+  ackCheckmark: {fontSize: 12, color: '#000', fontWeight: '700'},
+  ackLabel: {flex: 1, fontSize: FontSize.xs, color: Colors.dark.textSecondary, lineHeight: 16},
+  errorBox: {backgroundColor: Colors.dangerLight, borderRadius: Radius.md, padding: Spacing.md, marginBottom: Spacing.md},
+  errorText: {color: Colors.danger, fontSize: FontSize.sm},
+  modalActions: {flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.sm},
+  cancelBtn: {flex: 1, backgroundColor: Colors.dark.bgSecondary, borderRadius: Radius.lg, padding: Spacing.md, alignItems: 'center', justifyContent: 'center', minHeight: 48},
+  cancelText: {color: Colors.dark.textSecondary, fontWeight: '600'},
+  submitBtn: {flex: 1, backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.md, alignItems: 'center', justifyContent: 'center', minHeight: 48},
+  submitText: {color: '#000', fontWeight: '700'},
 });

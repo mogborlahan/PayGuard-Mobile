@@ -287,16 +287,16 @@ export default function DashboardScreen({navigation}: any) {
         )}
       </View>
 
-      {/* Recent Transactions */}
+      {/* Active Transactions — the user's entire active transaction list */}
       {activeTxns.length > 0 && (
         <View style={styles.card}>
           <View style={styles.cardHeaderRow}>
-            <Text style={styles.cardTitle}>Recent Transactions</Text>
+            <Text style={styles.cardTitle}>Active Transactions</Text>
             <TouchableOpacity onPress={() => navigation.navigate('Transactions')} activeOpacity={0.7}>
               <Text style={styles.viewAllText}>View all</Text>
             </TouchableOpacity>
           </View>
-          {activeTxns.slice(0, 5).map(t => {
+          {activeTxns.map(t => {
             const dp = parseDescription(t.description);
             const itemText = dp.text || shortId(t.id);
             const otherParty = isBuyer ? (t as any).sellerName : (t as any).buyerName;
