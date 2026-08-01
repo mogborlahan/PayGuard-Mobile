@@ -125,7 +125,8 @@ const moreStyles = StyleSheet.create({
 // ── Expanded Floating Action Button (FAB) tab navigation ───────────────────
 const FAB_ITEMS = [
   {name: 'Home', label: 'Home', icon: <Icons.Dashboard size={20} color="#000" />},
-  {name: 'Transactions', label: 'Escrows', icon: <Icons.Transactions size={20} color="#000" />},
+  {name: 'Transactions', label: 'Transactions', icon: <Icons.Transactions size={20} color="#000" />},
+  {name: 'Escrow', label: 'Escrow', icon: <Icons.PaymentLinks size={20} color="#000" />},
   {name: 'Disputes', label: 'Disputes', icon: <Icons.Disputes size={20} color="#000" />},
   {name: 'Profile', label: 'Profile', icon: <Icons.Profile size={20} color="#000" />},
   {name: 'More', label: 'More', icon: <Icons.MoreHorizontal size={20} color="#000" />},
@@ -137,7 +138,15 @@ function FloatingTabBar({state, navigation}: any) {
   const busyRef = useRef(false);
   const progress = useRef(new Animated.Value(0)).current;
 
+  // Resolve the active FAB item from both the tab and its nested stack state,
+  // so Profile (not More) highlights when the More stack is showing Profile,
+  // and the Escrow item highlights on the Escrow Links / create pages.
   const activeRoute = state?.routes?.[state?.index ?? 0]?.name;
+  const activeNested = state?.routes?.[state?.index ?? 0]?.state?.routes?.[state?.routes?.[state?.index ?? 0]?.state?.index ?? 0]?.name;
+  const activeKey =
+    activeNested === 'Profile' ? 'Profile'
+    : (activeNested === 'PaymentLinks' || activeNested === 'CreatePaymentLink') ? 'Escrow'
+    : activeRoute;
 
   const toggle = () => {
     if (busyRef.current) return; // ignore taps during the close-then-navigate window
@@ -163,6 +172,12 @@ function FloatingTabBar({state, navigation}: any) {
       if (name === 'Profile') {
         // Profile lives inside the More stack — jump to the More tab and open it
         navigation?.navigate('More', {screen: 'Profile'});
+      } else if (name === 'Escrow') {
+        // Escrow section routes to the Escrow Links (payment links) page
+        navigation?.navigate('More', {screen: 'PaymentLinks'});
+      } else if (name === 'More') {
+        // Always reset the More stack to its menu so every option is reachable
+        navigation?.navigate('More', {screen: 'MoreMenu'});
       } else {
         navigation?.navigate(name);
       }
@@ -206,7 +221,7 @@ function FloatingTabBar({state, navigation}: any) {
           accessibilityElementsHidden={!open}
           importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}>
           {FAB_ITEMS.map(item => {
-            const isActive = item.name === activeRoute;
+            const isActive = item.name === activeKey;
             return (
               <TouchableOpacity
                 key={item.name}

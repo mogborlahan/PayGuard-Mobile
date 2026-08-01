@@ -202,37 +202,33 @@ export default function ProfileScreen({navigation}: any) {
         </View>
       </View>
 
-      {/* KYC Status Card */}
-      <TouchableOpacity style={[styles.statusCard, isVerified && styles.statusCardVerified]}
-        onPress={() => navigation.navigate('More', {screen: 'Kyc'})}>
-        <View style={styles.statusCardRow}>
-          <View style={[styles.statusIcon, {backgroundColor: isVerified ? Colors.successLight : Colors.warningLight}]}>
-            {isVerified
-              ? <Icons.CheckCircle size={20} color={Colors.success} />
-              : <Icons.AlertTriangle size={20} color={Colors.warning} />
-            }
+      {/* KYC Status + Escrow Standing — side by side, compact fit */}
+      <View style={styles.statsRow}>
+        <TouchableOpacity style={[styles.statCard, isVerified && styles.statCardVerified]}
+          onPress={() => navigation.navigate('More', {screen: 'Kyc'})}>
+          <View style={styles.statHeaderRow}>
+            <View style={[styles.statIcon, {backgroundColor: isVerified ? Colors.successLight : Colors.warningLight}]}>
+              {isVerified
+                ? <Icons.CheckCircle size={16} color={Colors.success} />
+                : <Icons.AlertTriangle size={16} color={Colors.warning} />
+              }
+            </View>
+            <Text style={styles.statLabel}>KYC</Text>
           </View>
-          <View style={styles.statusCardInfo}>
-            <Text style={styles.statusCardTitle}>KYC Status</Text>
-            <Text style={[styles.statusCardValue, {color: isVerified ? Colors.success : Colors.warning}]}>
-              {kycStatusText}
-            </Text>
-          </View>
-          <Icons.ChevronRight size={18} color={Colors.dark.textMuted} />
-        </View>
-      </TouchableOpacity>
+          <Text style={[styles.statValue, {color: isVerified ? Colors.success : Colors.warning}]} numberOfLines={1}>
+            {kycStatusText}
+          </Text>
+        </TouchableOpacity>
 
-      {/* Trust Score Card */}
-      <View style={styles.trustCard}>
-        <View style={styles.trustRow}>
-          <View style={[styles.trustCircle, {borderColor: bandColorValue}]}>
-            <Text style={[styles.trustScoreValue, {color: bandColorValue}]}>{trustData?.totalCompletedTransactions || 0}</Text>
+        <View style={styles.statCard}>
+          <View style={styles.statHeaderRow}>
+            <View style={[styles.statIcon, {backgroundColor: Colors.accentLight}]}>
+              <Icons.Shield size={16} color={Colors.accent} />
+            </View>
+            <Text style={styles.statLabel}>Standing</Text>
           </View>
-          <View style={styles.trustInfo}>
-            <Text style={styles.trustLabel}>Standing</Text>
-            <Text style={[styles.trustBand, {color: bandColorValue}]}>{trustBand}</Text>
-            <Text style={styles.trustSub}>{trustData?.experienceLabel || 'N/A'} · {trustData?.trend || 'Stable'}</Text>
-          </View>
+          <Text style={[styles.statValue, {color: bandColorValue}]} numberOfLines={1}>{trustBand}</Text>
+          <Text style={styles.statSub} numberOfLines={1}>{trustData?.experienceLabel || 'N/A'}</Text>
         </View>
       </View>
 
@@ -489,27 +485,16 @@ const styles = StyleSheet.create({
   roleBadge: {flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4},
   roleBadgeText: {fontSize: FontSize.xs, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5},
 
-  // KYC status card
-  statusCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
-    borderRadius: Radius.xl, padding: Spacing.lg, marginBottom: Spacing.sm},
-  statusCardVerified: {borderColor: Colors.successLight},
-  statusCardRow: {flexDirection: 'row', alignItems: 'center', gap: Spacing.md},
-  statusIcon: {width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center'},
-  statusCardInfo: {flex: 1},
-  statusCardTitle: {fontSize: FontSize.sm, color: Colors.dark.textMuted},
-  statusCardValue: {fontSize: FontSize.lg, fontWeight: '700'},
-
-  // Trust score
-  trustCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
-    borderRadius: Radius.xl, padding: Spacing.lg, marginBottom: Spacing.lg},
-  trustRow: {flexDirection: 'row', alignItems: 'center', gap: Spacing.lg},
-  trustCircle: {width: 52, height: 52, borderRadius: 26, borderWidth: 3,
-    justifyContent: 'center', alignItems: 'center'},
-  trustScoreValue: {fontSize: 18, fontWeight: '800'},
-  trustInfo: {flex: 1},
-  trustLabel: {fontSize: FontSize.xs, color: Colors.dark.textMuted, textTransform: 'uppercase', letterSpacing: 0.5},
-  trustBand: {fontSize: FontSize['2xl'], fontWeight: '700'},
-  trustSub: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, marginTop: 2},
+  // KYC status + Standing side-by-side stats
+  statsRow: {flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.lg},
+  statCard: {flex: 1, backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+    borderRadius: Radius.xl, padding: Spacing.md, gap: Spacing.xs},
+  statCardVerified: {borderColor: Colors.successLight},
+  statHeaderRow: {flexDirection: 'row', alignItems: 'center', gap: Spacing.xs},
+  statIcon: {width: 28, height: 28, borderRadius: 14, justifyContent: 'center', alignItems: 'center'},
+  statLabel: {fontSize: 10, color: Colors.dark.textMuted, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5},
+  statValue: {fontSize: FontSize.lg, fontWeight: '700'},
+  statSub: {fontSize: FontSize.xs, color: Colors.dark.textSecondary, marginTop: 1},
 
   // Escrow
   sectionCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,

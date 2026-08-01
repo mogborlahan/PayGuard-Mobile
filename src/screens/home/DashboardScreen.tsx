@@ -162,8 +162,10 @@ export default function DashboardScreen({navigation}: any) {
 
   const txns = Array.isArray(recentTxns) ? recentTxns : [];
   const activeTxns = txns.filter(t => !['Released', 'Cancelled', 'Refunded', 'Closed'].includes(t.status));
+  // Only count funds actually held in escrow — never pre-funding statuses
+  // (AwaitingFunding / BuyerAccepted / AwaitingBuyerAccept) for either party.
   const fundsInEscrow = txns
-    .filter(t => ['AwaitingFunding', 'Funded', 'InProgress', 'Delivered', 'Disputed', 'BuyerAccepted', 'AwaitingBuyerAccept'].includes(t.status))
+    .filter(t => ['Funded', 'InProgress', 'Delivered', 'Disputed'].includes(t.status))
     .reduce((s, t) => s + (t.amount || 0), 0);
   const isBuyer = activeRole === 'Buyer';
   const trustScore = user?.trustScore || 0;
@@ -172,11 +174,6 @@ export default function DashboardScreen({navigation}: any) {
   const trendIcon = trustScore >= 50 ? Icons.TrendingUp : Icons.TrendingDown;
   const initials = ((user?.firstName?.[0] || '') + (user?.lastName?.[0] || '')).toUpperCase() || 'U';
 
-  function parseDescription(desc: string | null | undefined): {category: string | null; text: string} {
-    if (!desc) return {category: null, text: '-'};
-    const match = desc.match(/^\[([^\]]+)\]\s*(.*)/);
-    return match ? {category: match[1], text: match[2]} : {category: null, text: desc};
-  }
   function shortId(id: string) { return id ? `${id.substring(0, 8)}...` : '-'; }
   function formatDate(d: string) { return d ? new Date(d).toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) : '-'; }
   function formatMoney(amount: number, currency = 'NGN') { return `${currency} ${(amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`; }
@@ -188,9 +185,9 @@ export default function DashboardScreen({navigation}: any) {
       {/* Header */}
       <View style={styles.headerRow}>
         <View style={styles.headerLeft}>
-          <View style={styles.avatar}>
+          <TouchableOpacity style={styles.avatar} onPress={() => navigation.navigate('More', {screen: 'Profile'})} activeOpacity={0.8}>
             <Text style={styles.avatarText}>{initials}</Text>
-          </View>
+          </TouchableOpacity>
           <View>
             <Text style={styles.greeting}>Welcome back</Text>
             <Text style={styles.userName}>{user?.firstName || 'User'} {user?.lastName || ''}</Text>
@@ -258,6 +255,37 @@ export default function DashboardScreen({navigation}: any) {
         </View>
       </View>
 
+      {/* Active Transactions — the user's entire active transaction list */}
+      {activeTxns.length > 0 && (
+        <View style={styles.card}>
+          <View style={styles.cardHeaderRow}>
+            <Text style={styles.cardTitle}>Active Transactions</Text>
+            <TouchableOpacity onPress={() => navigation.navigate('Transactions')} activeOpacity={0.7}>
+              <Text style={styles.viewAllText}>View all</Text>
+            </TouchableOpacity>
+          </View>
+          {activeTxns.map(t => {
+            const otherParty = isBuyer ? (t as any).sellerName : (t as any).buyerName;
+            const partyName = otherParty || shortId(isBuyer ? (t as any).sellerId : (t as any).buyerId);
+            return (
+              <TouchableOpacity key={t.id} style={styles.txnRow}
+                onPress={() => navigation.navigate('Transactions', {screen: 'TransactionDetail', params: {id: t.id}})}>
+                <View style={styles.txnIconWrap}>
+                  <Icons.Transactions size={16} color={Colors.info} />
+                </View>
+                <View style={{flex: 1}}>
+                  <Text style={styles.txnParty}>{partyName} · {formatDate(t.createdAt)}</Text>
+                </View>
+                <View style={{alignItems: 'flex-end', gap: 4}}>
+                  <Text style={styles.txnAmountCell}>{formatMoney(t.amount)}</Text>
+                  <StatusBadge status={t.status} size="sm" />
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
+
       {/* Quick Actions */}
       <Text style={styles.sectionTitle}>Quick Actions</Text>
       <View style={styles.quickGrid}>
@@ -316,49 +344,15 @@ export default function DashboardScreen({navigation}: any) {
                 <Text style={styles.qaDesc}>Verify your identity</Text>
               </TouchableOpacity>
             ) : (
-              <TouchableOpacity style={styles.quickTile} onPress={() => setShowVerifyModal(true)} activeOpacity={0.7}>
-                <View style={[styles.qaIconWrap, {backgroundColor: Colors.infoLight}]}><Icons.PaymentLinks size={20} color={Colors.info} /></View>
-                <Text style={styles.qaLabel}>Verify Link</Text>
-                <Text style={styles.qaDesc}>Accept a buyer link</Text>
+              <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('More', {screen: 'CreatePaymentLink'})} activeOpacity={0.7}>
+                <View style={[styles.qaIconWrap, {backgroundColor: Colors.infoLight}]}><Icons.PlusCircle size={20} color={Colors.info} /></View>
+                <Text style={styles.qaLabel}>Generate Link</Text>
+                <Text style={styles.qaDesc}>Create a payment link</Text>
               </TouchableOpacity>
             )}
           </>
         )}
       </View>
-
-      {/* Active Transactions — the user's entire active transaction list */}
-      {activeTxns.length > 0 && (
-        <View style={styles.card}>
-          <View style={styles.cardHeaderRow}>
-            <Text style={styles.cardTitle}>Active Transactions</Text>
-            <TouchableOpacity onPress={() => navigation.navigate('Transactions')} activeOpacity={0.7}>
-              <Text style={styles.viewAllText}>View all</Text>
-            </TouchableOpacity>
-          </View>
-          {activeTxns.map(t => {
-            const dp = parseDescription(t.description);
-            const itemText = dp.text || shortId(t.id);
-            const otherParty = isBuyer ? (t as any).sellerName : (t as any).buyerName;
-            const partyName = otherParty || shortId(isBuyer ? (t as any).sellerId : (t as any).buyerId);
-            return (
-              <TouchableOpacity key={t.id} style={styles.txnRow}
-                onPress={() => navigation.navigate('Transactions', {screen: 'TransactionDetail', params: {id: t.id}})}>
-                <View style={styles.txnIconWrap}>
-                  <Icons.Transactions size={16} color={Colors.info} />
-                </View>
-                <View style={{flex: 1}}>
-                  <Text style={styles.txnItemName} numberOfLines={1}>{itemText}</Text>
-                  <Text style={styles.txnParty}>{partyName} · {formatDate(t.createdAt)}</Text>
-                </View>
-                <View style={{alignItems: 'flex-end', gap: 4}}>
-                  <Text style={styles.txnAmountCell}>{formatMoney(t.amount)}</Text>
-                  <StatusBadge status={t.status} size="sm" />
-                </View>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      )}
 
       {/* Empty states */}
       {txns.length === 0 && !isBuyer && (

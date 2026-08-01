@@ -1,6 +1,6 @@
 import React, {useState, useEffect, useCallback, useRef} from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, RefreshControl, ActivityIndicator, TextInput, Modal,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, RefreshControl, ActivityIndicator, TextInput, Modal, Share,
 } from 'react-native';
 import {useAuth} from '../../context/AuthContext';
 import {useToast} from '../../context/ToastContext';
@@ -81,6 +81,17 @@ export default function PaymentLinksScreen({navigation}: any) {
   }, [load]);
 
   const onRefresh = async () => { setRefreshing(true); await load(); setRefreshing(false); };
+
+  const handleShare = useCallback(async (url: string, desc: string) => {
+    try {
+      await Share.share({
+        message: `${desc}\n${url}`,
+        title: 'Share PayGuard payment link',
+      });
+    } catch {
+      toast.error('Could not open the share sheet');
+    }
+  }, [toast]);
 
   const handleCancel = (id: string, desc: string) => {
     Alert.alert('Cancel', `Cancel "${desc}"?`, [
@@ -341,9 +352,17 @@ export default function PaymentLinksScreen({navigation}: any) {
           <Text style={styles.title}>Escrow Links</Text>
           <Text style={styles.subtitle}>Create shareable payment links for buyers</Text>
         </View>
-        <TouchableOpacity onPress={onRefresh} style={styles.refreshBtn}>
-          <Icons.Refresh size={18} color={Colors.accent} />
-        </TouchableOpacity>
+        {/* Single Generate Link action lives here at the top right */}
+        {isKycOk ? (
+          <TouchableOpacity style={styles.headerGenerateBtn} onPress={() => navigation.navigate('CreatePaymentLink')} activeOpacity={0.8}>
+            <Icons.PlusCircle size={14} color="#000" />
+            <Text style={styles.headerGenerateBtnText}>Generate Link</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity onPress={onRefresh} style={styles.refreshBtn}>
+            <Icons.Refresh size={18} color={Colors.accent} />
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Analytics Stats Grid */}
@@ -384,13 +403,8 @@ export default function PaymentLinksScreen({navigation}: any) {
         </View>
       )}
 
-      {/* Generate Button / KYC Warning */}
-      {isKycOk ? (
-        <TouchableOpacity style={styles.generateBtn} onPress={() => navigation.navigate('CreatePaymentLink')}>
-          <Icons.PlusCircle size={18} color="#000" />
-          <Text style={styles.generateBtnText}>Generate Link</Text>
-        </TouchableOpacity>
-      ) : (
+      {/* KYC Warning */}
+      {!isKycOk && (
         <View style={styles.kycWarning}>
           <Icons.AlertTriangle size={16} color={Colors.warning} />
           <Text style={styles.kycWarningText}>
@@ -410,60 +424,45 @@ export default function PaymentLinksScreen({navigation}: any) {
           <Icons.PaymentLinks size={48} color={Colors.dark.textMuted} />
           <Text style={styles.emptyTitle}>No escrow links yet</Text>
           <Text style={styles.emptyDesc}>Create your first link to share with buyers.</Text>
-          {isKycOk && (
-            <TouchableOpacity style={[styles.primaryBtn, {marginTop: Spacing.lg}]}
-              onPress={() => navigation.navigate('CreatePaymentLink')}>
-              <Icons.PlusCircle size={16} color="#000" />
-              <Text style={styles.primaryBtnText}>Generate Link</Text>
-            </TouchableOpacity>
-          )}
         </View>
       ) : (
-        /* Links List */
+        /* Links List — compact text rows */
         <View style={styles.linksSection}>
           <Text style={styles.sectionTitle}>All Links ({links.length})</Text>
           {links.map(link => {
             const parsed = parseDescription(link.description);
             return (
-              <View key={link.id} style={styles.linkCard}>
-                <View style={styles.linkRow}>
-                  <View style={styles.linkInfo}>
-                    {parsed.category && <Text style={styles.linkCategory}>{parsed.category}</Text>}
-                    <Text style={styles.linkDesc} numberOfLines={1}>{parsed.text}</Text>
-                    <View style={styles.linkMetaRow}>
-                      <Text style={styles.linkAmount}>{formatAmount(link.totalPrice)}</Text>
-                      <View style={[styles.statusBadge, {backgroundColor: statusColor(link.status) + '20'}]}>
-                        <Text style={[styles.statusText, {color: statusColor(link.status)}]}>
-                          {statusLabel(link.status)}
-                        </Text>
-                      </View>
-                    </View>
-                    <View style={styles.linkFooter}>
-                      <Text style={styles.linkFooterText}>{link.viewCount || 0} views</Text>
-                      <Text style={styles.linkFooterDot}>·</Text>
-                      <Text style={styles.linkFooterText}>{formatDate(link.createdAt)}</Text>
-                    </View>
+              <View key={link.id} style={styles.linkRowCompact}>
+                <View style={styles.linkTitleRow}>
+                  {parsed.category && <Text style={styles.linkCategory}>{parsed.category}</Text>}
+                  <Text style={styles.linkDesc} numberOfLines={1}>{parsed.text}</Text>
+                </View>
+                <View style={styles.linkMetaRow}>
+                  <Text style={styles.linkAmount}>{formatAmount(link.totalPrice)}</Text>
+                  <View style={[styles.statusBadge, {backgroundColor: statusColor(link.status) + '20'}]}>
+                    <Text style={[styles.statusText, {color: statusColor(link.status)}]}>
+                      {statusLabel(link.status)}
+                    </Text>
                   </View>
-                  <Icons.ChevronRight size={16} color={Colors.dark.textMuted} />
+                  <Text style={styles.linkFooterText}>{link.viewCount || 0} views</Text>
+                  <Text style={styles.linkFooterDot}>·</Text>
+                  <Text style={styles.linkFooterText}>{formatDate(link.createdAt)}</Text>
                 </View>
                 <View style={styles.linkActions}>
                   <TouchableOpacity style={styles.actionBtn} onPress={() => {
                     const url = link.shareUrl || link.id;
                     Alert.alert('Link', url);
                   }}>
-                    <Icons.Eye size={14} color={Colors.accent} />
-                    <Text style={styles.actionBtnText}>View Link</Text>
+                    <Icons.Eye size={12} color={Colors.accent} />
+                    <Text style={styles.actionBtnText}>View</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={styles.actionBtn} onPress={() => {
-                    const url = link.shareUrl || link.id;
-                    Alert.alert('Copied', url);
-                  }}>
-                    <Icons.Copy size={14} color={Colors.accent} />
-                    <Text style={styles.actionBtnText}>Copy</Text>
+                  <TouchableOpacity style={styles.actionBtn} onPress={() => handleShare(link.shareUrl || link.id, parsed.text)}>
+                    <Icons.Share size={12} color={Colors.accent} />
+                    <Text style={styles.actionBtnText}>Share</Text>
                   </TouchableOpacity>
                   {link.status !== 'Cancelled' && link.status !== 'Paid' && (
                     <TouchableOpacity style={styles.actionBtn} onPress={() => handleCancel(link.id, parsed.text)}>
-                      <Icons.XCircle size={14} color={Colors.danger} />
+                      <Icons.XCircle size={12} color={Colors.danger} />
                       <Text style={[styles.actionBtnText, {color: Colors.danger}]}>Cancel</Text>
                     </TouchableOpacity>
                   )}
@@ -491,6 +490,9 @@ const styles = StyleSheet.create({
   subtitle: {fontSize: FontSize.sm, color: Colors.dark.textMuted, marginTop: 2, lineHeight: 18},
   refreshBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
     justifyContent: 'center', alignItems: 'center', marginTop: 2},
+  headerGenerateBtn: {flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: Colors.accent,
+    borderRadius: Radius.pill, paddingHorizontal: Spacing.md, paddingVertical: 8, marginTop: 2},
+  headerGenerateBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.xs},
 
   // Stats
   statsGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.lg},
@@ -500,11 +502,6 @@ const styles = StyleSheet.create({
   statLabel: {fontSize: 10, fontWeight: '600', color: Colors.dark.textMuted, textTransform: 'uppercase', letterSpacing: 0.3},
   statValue: {fontSize: FontSize['3xl'], fontWeight: '700', marginTop: 2},
   statSub: {fontSize: 10, color: Colors.dark.textMuted, marginTop: 1},
-
-  // Generate
-  generateBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.xl, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginBottom: Spacing.lg},
-  generateBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
 
   // KYC warning
   kycWarning: {flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm,
@@ -521,22 +518,20 @@ const styles = StyleSheet.create({
   linksSection: {marginTop: Spacing.lg},
   sectionTitle: {fontSize: FontSize.xl, fontWeight: '600', color: Colors.dark.text, marginBottom: Spacing.md},
 
-  linkCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
-    borderRadius: Radius.xl, padding: Spacing.lg, marginBottom: Spacing.md},
-  linkRow: {flexDirection: 'row', alignItems: 'center'},
-  linkInfo: {flex: 1},
+  linkRowCompact: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+    borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.lg, marginBottom: Spacing.sm},
+  linkTitleRow: {flexDirection: 'row', alignItems: 'center', gap: 6},
   linkCategory: {fontSize: 10, color: Colors.dark.textMuted, fontWeight: '600'},
-  linkDesc: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.text, marginTop: 2},
-  linkMetaRow: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginTop: 4},
-  linkAmount: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.dark.text},
+  linkDesc: {flex: 1, fontSize: FontSize.sm, fontWeight: '600', color: Colors.dark.text},
+  linkMetaRow: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginTop: 3, flexWrap: 'wrap'},
+  linkAmount: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text},
   statusBadge: {borderRadius: Radius.sm, paddingHorizontal: 6, paddingVertical: 2},
   statusText: {fontSize: 10, fontWeight: '700'},
-  linkFooter: {flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4},
-  linkFooterText: {fontSize: 11, color: Colors.dark.textMuted},
-  linkFooterDot: {fontSize: 11, color: Colors.dark.textMuted},
+  linkFooterText: {fontSize: 10, color: Colors.dark.textMuted},
+  linkFooterDot: {fontSize: 10, color: Colors.dark.textMuted},
 
   // Link actions
-  linkActions: {flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.md, paddingTop: Spacing.md,
+  linkActions: {flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.sm, paddingTop: Spacing.sm,
     borderTopWidth: 1, borderTopColor: Colors.dark.border},
   actionBtn: {flexDirection: 'row', alignItems: 'center', gap: 4},
   actionBtnText: {fontSize: FontSize.xs, color: Colors.accent, fontWeight: '500'},

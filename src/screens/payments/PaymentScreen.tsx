@@ -31,6 +31,8 @@ export default function PaymentScreen({route, navigation}: any) {
   const [vaLoading, setVaLoading] = useState(false);
   const [funded, setFunded] = useState(false);
   const [polling, setPolling] = useState(false);
+  const [pollTimedOut, setPollTimedOut] = useState(false);
+  const [mocking, setMocking] = useState(false);
   const [showTimeline, setShowTimeline] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pollAttemptsRef = useRef(0);
@@ -50,6 +52,7 @@ export default function PaymentScreen({route, navigation}: any) {
   const startPolling = useCallback(() => {
     if (pollRef.current) return;
     pollAttemptsRef.current = 0;
+    setPollTimedOut(false);
     setPolling(true);
     pollRef.current = setInterval(async () => {
       pollAttemptsRef.current += 1;
@@ -62,6 +65,7 @@ export default function PaymentScreen({route, navigation}: any) {
           if (pollRef.current) clearInterval(pollRef.current);
           pollRef.current = null;
           setPolling(false);
+          setPollTimedOut(false);
           if (detail.status === 'Funded' || detail.status === 'InProgress' ||
               detail.status === 'Delivered' || detail.status === 'Released') {
             setFunded(true);
@@ -71,8 +75,9 @@ export default function PaymentScreen({route, navigation}: any) {
           if (pollRef.current) clearInterval(pollRef.current);
           pollRef.current = null;
           setPolling(false);
+          setPollTimedOut(true);
           toast.show(
-            'Payment confirmation timed out. Check your transaction status in Transactions.',
+            'Payment confirmation timed out. Try again or check Transactions.',
             'warning');
         }
       } catch {}
@@ -156,6 +161,33 @@ export default function PaymentScreen({route, navigation}: any) {
   const handleBankTransferDone = () => {
     toast.show('Checking transfer status…', 'info');
     startPolling();
+  };
+
+  // ── Mock funding (test/dev only) ───────────────────────────────
+  // Lets the full flow complete end-to-end without a real Paystack/BaaS
+  // settlement: calls the dev mock endpoint to flip the transaction to Funded,
+  // then confirms immediately with a one-shot status check.
+  const handleMockFunding = async () => {
+    setMocking(true);
+    try {
+      await escrowApi.mockFund(params.transactionId);
+      toast.show('Mock payment applied — confirming…', 'info');
+      const detail = await escrowApi.getDetail(params.transactionId);
+      if (mountedRef.current) {
+        if (['Funded', 'InProgress', 'Delivered', 'Released'].includes(detail?.status)) {
+          stopPolling();
+          setFunded(true);
+          toast.show('Payment confirmed! Funds secured in escrow.', 'success');
+        } else {
+          stopPolling();
+          startPolling();
+        }
+      }
+    } catch (e: any) {
+      toast.show(e?.response?.data?.error || e?.message || 'Mock funding failed', 'error');
+    } finally {
+      setMocking(false);
+    }
   };
 
   const hasDeliveryFee = (params.deliveryFee || 0) > 0;
@@ -298,6 +330,40 @@ export default function PaymentScreen({route, navigation}: any) {
               <Text style={styles.pollingText}>Waiting for payment confirmation…</Text>
             </View>
           )}
+
+          {/* Test-only shortcut (dev builds) to simulate a successful funding
+              so the E2E flow can move past payment without a live gateway. */}
+          {!!__DEV__ && (
+            <TouchableOpacity
+              style={styles.mockBtn}
+              onPress={handleMockFunding}
+              disabled={mocking || polling}
+              activeOpacity={0.8}>
+              {mocking
+                ? <ActivityIndicator color={Colors.dark.textMuted} size="small" />
+                : <Icons.Shield size={14} color={Colors.dark.textMuted} />}
+              <Text style={styles.mockBtnText}>Simulate payment received (test)</Text>
+            </TouchableOpacity>
+          )}
+
+          {pollTimedOut && !polling && (
+            <View style={styles.timeoutCard}>
+              <View style={styles.timeoutIcon}>
+                <Icons.Clock size={20} color={Colors.danger} />
+              </View>
+              <Text style={styles.timeoutTitle}>Still waiting for confirmation</Text>
+              <Text style={styles.timeoutDesc}>
+                We couldn't confirm your payment yet. Your funds are safe — check again in a moment.
+              </Text>
+              <TouchableOpacity
+                style={styles.retryBtn}
+                onPress={startPolling}
+                activeOpacity={0.8}>
+                <Icons.Refresh size={16} color="#000" />
+                <Text style={styles.retryBtnText}>Try again</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </>
       )}
 
@@ -368,6 +434,24 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
     borderRadius: Radius.lg, padding: Spacing.md, marginTop: Spacing.lg},
   pollingText: {fontSize: FontSize.sm, color: Colors.dark.textSecondary},
+
+  mockBtn: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: Spacing.sm, marginTop: Spacing.lg, borderWidth: 1, borderStyle: 'dashed',
+    borderColor: Colors.dark.border, borderRadius: Radius.lg},
+  mockBtnText: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontWeight: '600'},
+
+  timeoutCard: {backgroundColor: Colors.dangerLight, borderWidth: 1, borderColor: Colors.danger,
+    borderRadius: Radius.xl, padding: Spacing.lg, marginTop: Spacing.lg, gap: Spacing.xs,
+    alignItems: 'center'},
+  timeoutIcon: {width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.dark.bgSecondary,
+    justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.xs},
+  timeoutTitle: {fontSize: FontSize.md, fontWeight: '700', color: Colors.danger, textAlign: 'center'},
+  timeoutDesc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, textAlign: 'center',
+    lineHeight: 18, marginBottom: Spacing.sm},
+  retryBtn: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
+    minHeight: 48, alignSelf: 'stretch'},
+  retryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
 
   successCard: {alignItems: 'center', gap: Spacing.md, paddingVertical: '20%'},
   successIcon: {width: 72, height: 72, borderRadius: 36, backgroundColor: Colors.successLight,
