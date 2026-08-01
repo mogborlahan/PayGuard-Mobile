@@ -383,7 +383,7 @@ export default function DashboardScreen({navigation}: any) {
                       <Text style={styles.changeDate}>{new Date(c.date).toLocaleDateString('en-US', {month: 'short', day: 'numeric'})}</Text>
                       <Text style={styles.changeLabel}>{c.label}</Text>
                       {c.appealable && (
-                        <TouchableOpacity style={styles.appealBtn} onPress={() => { setAppealEventId(c.eventId); setShowAppealModal(true); setShowTrustModal(false); }}>
+                        <TouchableOpacity style={styles.appealBtn} hitSlop={{top: 4, bottom: 4, left: 4, right: 4}} onPress={() => { setAppealEventId(c.eventId); setShowAppealModal(true); setShowTrustModal(false); }}>
                           <Text style={styles.appealBtnText}>Appeal</Text>
                         </TouchableOpacity>
                       )}
@@ -547,8 +547,8 @@ const styles = StyleSheet.create({
   changeRow: {flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: Colors.dark.border},
   changeDate: {fontSize: 11, color: Colors.dark.textMuted, minWidth: 45},
   changeLabel: {flex: 1, fontSize: FontSize.sm, color: Colors.dark.text},
-  appealBtn: {backgroundColor: Colors.warningLight, borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 3},
-  appealBtnText: {fontSize: FontSize.xs, color: Colors.warning, fontWeight: '600'},
+  appealBtn: {backgroundColor: Colors.warningLight, borderRadius: Radius.pill, minHeight: 40, justifyContent: 'center', paddingHorizontal: Spacing.md, paddingVertical: 4},
+  appealBtnText: {fontSize: FontSize.sm, color: Colors.warning, fontWeight: '700'},
   verifyAmount: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.accent},
   verifySeller: {fontSize: FontSize.lg, fontWeight: '600', color: Colors.dark.text, marginTop: 4},
   verifyDesc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary},

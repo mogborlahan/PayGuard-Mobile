@@ -86,7 +86,6 @@ function MoreMenuScreen({navigation}: any) {
     {title: 'KYC Verification', route: 'Kyc'},
     {title: 'Mock Flow (E2E)', route: 'MockFlow'},
     {title: 'Notifications', route: 'Notifications'},
-    {title: 'Profile', route: 'Profile'},
     {title: 'Settings', route: 'Settings'},
     {title: 'About', route: 'About'},
   ];
@@ -117,7 +116,8 @@ const FAB_ITEMS = [
   {name: 'Home', label: 'Home', icon: <Icons.Dashboard size={20} color="#000" />},
   {name: 'Transactions', label: 'Escrows', icon: <Icons.Transactions size={20} color="#000" />},
   {name: 'Disputes', label: 'Disputes', icon: <Icons.Disputes size={20} color="#000" />},
-  {name: 'More', label: 'More', icon: <Icons.Menu size={20} color="#000" />},
+  {name: 'Profile', label: 'Profile', icon: <Icons.Profile size={20} color="#000" />},
+  {name: 'More', label: 'More', icon: <Icons.MoreHorizontal size={20} color="#000" />},
 ] as const;
 
 function FloatingTabBar({state, navigation}: any) {
@@ -126,7 +126,7 @@ function FloatingTabBar({state, navigation}: any) {
   const busyRef = useRef(false);
   const progress = useRef(new Animated.Value(0)).current;
 
-  const activeIndex = state?.index ?? 0;
+  const activeRoute = state?.routes?.[state?.index ?? 0]?.name;
 
   const toggle = () => {
     if (busyRef.current) return; // ignore taps during the close-then-navigate window
@@ -149,12 +149,22 @@ function FloatingTabBar({state, navigation}: any) {
     }
     // Small delay so the reveal animation starts before the screen switches
     setTimeout(() => {
-      navigation?.navigate(name);
+      if (name === 'Profile') {
+        // Profile lives inside the More stack — jump to the More tab and open it
+        navigation?.navigate('More', {screen: 'Profile'});
+      } else {
+        navigation?.navigate(name);
+      }
       busyRef.current = false;
     }, open ? 120 : 0);
   };
 
-  const fabRotate = progress.interpolate({inputRange: [0, 1], outputRange: ['0deg', '135deg']});
+  // Balanced hamburger → X morph: the menu lines rotate out while the close
+  // cross rotates in, both settling at the same angle so the icon stays centered.
+  const fabMenuOpacity = progress.interpolate({inputRange: [0, 1], outputRange: [1, 0]});
+  const fabMenuRotate = progress.interpolate({inputRange: [0, 1], outputRange: ['0deg', '90deg']});
+  const fabCloseOpacity = progress.interpolate({inputRange: [0, 1], outputRange: [0, 1]});
+  const fabCloseRotate = progress.interpolate({inputRange: [0, 1], outputRange: ['-90deg', '0deg']});
   const fabScale = progress.interpolate({inputRange: [0, 1], outputRange: [1, 1.08]});
   const itemOpacity = progress.interpolate({inputRange: [0, 1], outputRange: [0, 1]});
   const itemTranslate = progress.interpolate({inputRange: [0, 1], outputRange: [24, 0]});
@@ -184,8 +194,8 @@ function FloatingTabBar({state, navigation}: any) {
           pointerEvents={open ? 'auto' : 'none'}
           accessibilityElementsHidden={!open}
           importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}>
-          {FAB_ITEMS.map((item, i) => {
-            const isActive = activeIndex === i;
+          {FAB_ITEMS.map(item => {
+            const isActive = item.name === activeRoute;
             return (
               <TouchableOpacity
                 key={item.name}
@@ -218,8 +228,15 @@ function FloatingTabBar({state, navigation}: any) {
           accessibilityLabel={open ? 'Close navigation menu' : 'Open navigation menu'}
           accessibilityHint="Shows or hides the navigation options"
           accessibilityState={{expanded: open}}>
-          <Animated.View style={{transform: [{rotate: fabRotate}, {scale: fabScale}]}}>
-            <Icons.Menu size={24} color="#000" />
+          <Animated.View style={{transform: [{scale: fabScale}]}}>
+            <View style={fabStyles.fabIconWrap}>
+              <Animated.View style={[fabStyles.fabIconAbs, {opacity: fabMenuOpacity, transform: [{rotate: fabMenuRotate}]}]}>
+                <Icons.Menu size={24} color="#000" />
+              </Animated.View>
+              <Animated.View style={[fabStyles.fabIconAbs, {opacity: fabCloseOpacity, transform: [{rotate: fabCloseRotate}]}]}>
+                <Icons.X size={24} color="#000" />
+              </Animated.View>
+            </View>
           </Animated.View>
         </TouchableOpacity>
       </View>
@@ -311,6 +328,17 @@ const fabStyles = StyleSheet.create({
     shadowOpacity: 0.45,
     shadowRadius: 14,
     shadowOffset: {width: 0, height: 6},
+  },
+  fabIconWrap: {
+    width: 24,
+    height: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  fabIconAbs: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
   },
 });
 

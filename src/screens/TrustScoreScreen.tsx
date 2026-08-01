@@ -2,13 +2,15 @@ import React, {useState, useEffect, useCallback, useRef} from 'react';
 import {
   View,
   Text,
+  TextInput,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
+  Modal,
 } from 'react-native';
-import {trustScoreApi} from '../api/trustScore';
+import {trustScoreApi, scoreAppealApi} from '../api/trustScore';
 import {parseApiError} from '../api/client';
 import {
   TrustScoreSelfViewResponse,
@@ -16,6 +18,7 @@ import {
   TrustScoreChange,
 } from '../types';
 import {useAuth} from '../context/AuthContext';
+import {useToast} from '../context/ToastContext';
 import {Colors, Spacing, FontSize, Radius} from '../theme';
 
 // ── Color maps for Standing tiers ──────────────────────────────────────────
@@ -81,12 +84,17 @@ function formatDate(dateStr: string): string {
 
 export default function TrustScoreScreen({navigation}: any) {
   const {logout} = useAuth();
+  const toast = useToast();
   const [data, setData] = useState<TrustScoreSelfViewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sessionExpired, setSessionExpired] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [showAppealModal, setShowAppealModal] = useState(false);
+  const [appealText, setAppealText] = useState('');
+  const [appealEventId, setAppealEventId] = useState('');
+  const [submittingAppeal, setSubmittingAppeal] = useState(false);
   const mountedRef = useRef(true);
 
   const loadScore = useCallback(async () => {
@@ -130,6 +138,25 @@ export default function TrustScoreScreen({navigation}: any) {
     await loadScore();
     setRefreshing(false);
   }, [loadScore]);
+
+  const handleAppeal = async () => {
+    if (!appealText.trim()) {
+      toast.show('Enter an appeal reason', 'warning');
+      return;
+    }
+    setSubmittingAppeal(true);
+    try {
+      await scoreAppealApi.appeal(appealEventId, appealText);
+      toast.show('Appeal submitted. An admin will review it.', 'success');
+      setShowAppealModal(false);
+      setAppealText('');
+      loadScore(); // refresh so the change no longer shows as appealable
+    } catch {
+      toast.show('Failed to submit appeal', 'error');
+    } finally {
+      if (mountedRef.current) setSubmittingAppeal(false);
+    }
+  };
 
   // ── Loading state ────────────────────────────────────────────────────────
   if (loading) {
@@ -400,7 +427,13 @@ export default function TrustScoreScreen({navigation}: any) {
               </View>
               <Text style={styles.changeLabel}>{change.label}</Text>
               {change.appealable && (
-                <TouchableOpacity style={styles.appealBtn}>
+                <TouchableOpacity
+                  style={styles.appealBtn}
+                  hitSlop={{top: 4, bottom: 4, left: 4, right: 4}}
+                  onPress={() => {
+                    setAppealEventId(change.eventId);
+                    setShowAppealModal(true);
+                  }}>
                   <Text style={styles.appealBtnText}>Appeal this</Text>
                 </TouchableOpacity>
               )}
@@ -421,6 +454,53 @@ export default function TrustScoreScreen({navigation}: any) {
           verification. It can go up or down.
         </Text>
       </View>
+
+      {/* ── Score Appeal Modal ──────────────────────────────────────── */}
+      <Modal
+        visible={showAppealModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowAppealModal(false)}>
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setShowAppealModal(false)}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Appeal Score Change</Text>
+            <Text style={styles.modalDesc}>
+              Provide a reason for appealing this score change. An admin will
+              review your request.
+            </Text>
+            <TextInput
+              style={styles.input}
+              value={appealText}
+              onChangeText={setAppealText}
+              placeholder="Explain why you believe this score change was incorrect..."
+              placeholderTextColor={Colors.dark.textMuted}
+              multiline
+              numberOfLines={4}
+              textAlignVertical="top"
+            />
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setShowAppealModal(false)}>
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.modalDoneBtn}
+                onPress={handleAppeal}
+                disabled={submittingAppeal}>
+                {submittingAppeal ? (
+                  <ActivityIndicator color="#000" size="small" />
+                ) : (
+                  <Text style={styles.modalDoneText}>Submit Appeal</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </ScrollView>
   );
 }
@@ -758,15 +838,89 @@ const styles = StyleSheet.create({
   appealBtn: {
     marginTop: Spacing.sm,
     alignSelf: 'flex-start',
+    minHeight: 40,
+    justifyContent: 'center',
     backgroundColor: 'rgba(96,165,250,0.1)',
     borderRadius: Radius.pill,
-    paddingHorizontal: Spacing.md,
+    paddingHorizontal: Spacing.lg,
     paddingVertical: 4,
   },
   appealBtnText: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontSize: FontSize.sm,
+    fontWeight: '700',
     color: '#60a5fa',
+  },
+
+  // ── Appeal modal ────────────────────────────────────────────────
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Spacing.xl,
+  },
+  modalContent: {
+    backgroundColor: Colors.dark.surface,
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+    padding: Spacing.xl,
+    width: '100%',
+    maxWidth: 400,
+  },
+  modalTitle: {
+    fontSize: FontSize.xl,
+    fontWeight: '700',
+    color: Colors.dark.text,
+    marginBottom: Spacing.md,
+  },
+  modalDesc: {
+    fontSize: FontSize.sm,
+    color: Colors.dark.textSecondary,
+    marginBottom: Spacing.lg,
+    lineHeight: 20,
+  },
+  input: {
+    backgroundColor: Colors.dark.bg,
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    color: Colors.dark.text,
+    fontSize: FontSize.md,
+    minHeight: 100,
+    textAlignVertical: 'top',
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: Spacing.md,
+    marginTop: Spacing.lg,
+  },
+  modalCancelBtn: {
+    flex: 1,
+    minHeight: 48,
+    justifyContent: 'center',
+    backgroundColor: Colors.dark.bgSecondary,
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    alignItems: 'center',
+  },
+  modalCancelText: {
+    color: Colors.dark.textSecondary,
+    fontWeight: '600',
+  },
+  modalDoneBtn: {
+    flex: 1,
+    minHeight: 48,
+    justifyContent: 'center',
+    backgroundColor: Colors.accent,
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    alignItems: 'center',
+  },
+  modalDoneText: {
+    color: '#000',
+    fontWeight: '700',
   },
 
   // ── Empty / placeholder ─────────────────────────────────────────────

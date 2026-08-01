@@ -159,7 +159,14 @@ export async function getApiClient(): Promise<AxiosInstance> {
             refreshToken,
           });
 
-          const {token, refreshToken: newRefresh} = refreshRes.data;
+          // Backend serializes AuthResponse as camelCase: { accessToken, refreshToken, ... }.
+          // Accept both `accessToken` and a legacy `token` alias to stay robust.
+          const {accessToken, token: legacyToken, refreshToken: newRefresh} = refreshRes.data;
+          const token = accessToken || legacyToken;
+          if (!token) {
+            await SecureStorage.clearAll();
+            return Promise.reject(error);
+          }
           await SecureStorage.setAuthToken(token);
           await SecureStorage.setRefreshToken(newRefresh);
 
