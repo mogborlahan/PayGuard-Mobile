@@ -33,7 +33,10 @@ export default function PaymentScreen({route, navigation}: any) {
   const [polling, setPolling] = useState(false);
   const [showTimeline, setShowTimeline] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollAttemptsRef = useRef(0);
   const mountedRef = useRef(true);
+  // Stop polling after ~2 minutes (24 × 5s) if the webhook never confirms.
+  const MAX_POLL_ATTEMPTS = 24;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -46,8 +49,10 @@ export default function PaymentScreen({route, navigation}: any) {
   // Poll the transaction until funded (webhook marks it Funded for BaaS transfers).
   const startPolling = useCallback(() => {
     if (pollRef.current) return;
+    pollAttemptsRef.current = 0;
     setPolling(true);
     pollRef.current = setInterval(async () => {
+      pollAttemptsRef.current += 1;
       try {
         const detail = await escrowApi.getDetail(params.transactionId);
         if (!mountedRef.current) return;
@@ -62,6 +67,13 @@ export default function PaymentScreen({route, navigation}: any) {
             setFunded(true);
             toast.show('Payment confirmed! Funds secured in escrow.', 'success');
           }
+        } else if (pollAttemptsRef.current >= MAX_POLL_ATTEMPTS) {
+          if (pollRef.current) clearInterval(pollRef.current);
+          pollRef.current = null;
+          setPolling(false);
+          toast.show(
+            'Payment confirmation timed out. Check your transaction status in Transactions.',
+            'warning');
         }
       } catch {}
     }, 5000);
