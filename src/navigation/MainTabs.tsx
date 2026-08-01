@@ -82,6 +82,19 @@ function MoreStackScreen() {
   );
 }
 
+// Resets the More stack to its root menu + the target screen so back
+// navigation never lands on intermediate screens (Kyc, TrustScore, etc.).
+// Works from anywhere: the action is routed to the navigator id "MoreStack".
+function resetMoreStack(navigation: any, screen: string) {
+  navigation?.dispatch({
+    ...CommonActions.reset({
+      index: 1,
+      routes: [{name: 'MoreMenu'}, {name: screen}],
+    }),
+    target: 'MoreStack',
+  });
+}
+
 function MoreMenuScreen({navigation}: any) {
   // Mock Flow creates escrows — hidden for buyers (escrow creation is seller-only).
   const {activeRole} = useAuth();
@@ -101,7 +114,8 @@ function MoreMenuScreen({navigation}: any) {
     <View style={moreStyles.container}>
       <Text style={moreStyles.title}>More</Text>
       {menuItems.map((item, i) => (
-        <TouchableOpacity key={i} style={moreStyles.menuItem} onPress={() => navigation.navigate(item.route)} activeOpacity={0.6}>
+        <TouchableOpacity key={i} style={moreStyles.menuItem}
+          onPress={() => resetMoreStack(navigation, item.route)} activeOpacity={0.6}>
           <Text style={moreStyles.menuText}>{item.title}</Text>
           <Text style={moreStyles.arrow}>›</Text>
         </TouchableOpacity>
@@ -160,13 +174,7 @@ function FloatingTabBar({state, navigation}: any) {
   // navigation never lands on intermediate screens (Kyc, TrustScore, etc.).
   const resetMoreTo = (screen: string) => {
     navigation?.navigate('More');
-    navigation?.dispatch({
-      ...CommonActions.reset({
-        index: 1,
-        routes: [{name: 'MoreMenu'}, {name: screen}],
-      }),
-      target: 'MoreStack',
-    });
+    resetMoreStack(navigation, screen);
   };
 
   const go = (name: string) => {
