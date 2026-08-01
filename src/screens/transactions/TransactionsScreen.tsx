@@ -169,13 +169,13 @@ export default function TransactionsScreen({navigation}: any) {
           <Icons.Transactions size={24} color={Colors.dark.text} />
           <Text style={styles.title}>{isBuyer ? 'Purchases' : 'Sales'}</Text>
         </View>
-        <TouchableOpacity style={styles.newBtn}
-          onPress={() => isBuyer
-            ? navigation.navigate('CreateEscrow')
-            : navigation.navigate('More', {screen: 'PaymentLinks'})}>
-          <Icons.PlusCircle size={16} color="#000" />
-          <Text style={styles.newBtnText}> {isBuyer ? 'New' : 'Payment Link'}</Text>
-        </TouchableOpacity>
+        {!isBuyer && (
+          <TouchableOpacity style={styles.newBtn}
+            onPress={() => navigation.navigate('CreateEscrow')}>
+            <Icons.PlusCircle size={16} color="#000" />
+            <Text style={styles.newBtnText}> New</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       <Text style={styles.subtitle}>
@@ -183,6 +183,12 @@ export default function TransactionsScreen({navigation}: any) {
           ? 'Transactions you have accepted — item · seller · date · status · amount'
           : 'Transactions you initiated and the buyer accepted'}
       </Text>
+
+      {isBuyer && (
+        <Text style={styles.buyerHint}>
+          Escrow creation is available to sellers only. Accept a seller's payment link to start a protected transaction.
+        </Text>
+      )}
 
       <View style={styles.searchBar}>
         <Icons.Search size={16} color={Colors.dark.textMuted} />
@@ -377,6 +383,15 @@ const styles = StyleSheet.create({
   headerTitleRow: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm},
   title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.dark.text},
   subtitle: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginBottom: Spacing.md},
+  buyerHint: {
+    fontSize: FontSize.xs,
+    color: Colors.warning,
+    backgroundColor: Colors.warningLight,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+    lineHeight: 16,
+  },
   newBtn: {flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.accent, borderRadius: Radius.sm, paddingVertical: 6, paddingHorizontal: Spacing.md},
   newBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.sm},
   searchBar: {flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.dark.bgSecondary,

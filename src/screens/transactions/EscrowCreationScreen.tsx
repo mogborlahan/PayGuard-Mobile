@@ -24,8 +24,11 @@ interface ResolvedSeller {
 }
 
 export default function EscrowCreationScreen({navigation}: any) {
-  const {user} = useAuth();
+  const {user, activeRole} = useAuth();
   const isKycVerified = user?.kycStatus === 'Verified';
+
+  // Escrow creation is restricted to sellers only — buyers accept payment links instead.
+  const isSeller = activeRole === 'Seller';
 
   const [sellerId, setSellerId] = useState('');
   const [seller, setSeller] = useState<ResolvedSeller | null>(null);
@@ -135,6 +138,35 @@ export default function EscrowCreationScreen({navigation}: any) {
       default: return Colors.danger;
     }
   };
+
+  // ── Seller-only guard ────────────────────────────────────────────
+  if (!isSeller) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+            <Icons.ArrowLeft size={18} color={Colors.accent} />
+            <Text style={styles.backButton}> Back</Text>
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>New Escrow</Text>
+          <View style={{width: 60}} />
+        </View>
+        <View style={styles.restrictedWrap}>
+          <Icons.Lock size={32} color={Colors.warning} />
+          <Text style={styles.restrictedTitle}>Sellers Only</Text>
+          <Text style={styles.restrictedText}>
+            Creating an escrow is restricted to sellers. As a buyer, accept a seller's payment
+            link to start a protected transaction.
+          </Text>
+          <TouchableOpacity
+            style={styles.kycBlockBtn}
+            onPress={() => navigation.navigate('More', {screen: 'PaymentLinks'})}>
+            <Text style={styles.kycBlockBtnText}>Browse Payment Links</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -410,4 +442,20 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md, paddingHorizontal: Spacing['3xl'],
   },
   kycBlockBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
+
+  // Seller-only restriction view
+  restrictedWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: Spacing['3xl'],
+    gap: Spacing.md,
+  },
+  restrictedTitle: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.warning, textAlign: 'center'},
+  restrictedText: {
+    fontSize: FontSize.md,
+    color: Colors.dark.textSecondary,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
 });
