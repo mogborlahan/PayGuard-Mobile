@@ -2,12 +2,13 @@ import React from 'react';
 import {View, Text, StyleSheet, ScrollView, TouchableOpacity, Linking} from 'react-native';
 import {Colors, Spacing, FontSize, Radius, FontFamily, Shadow} from '../../theme';
 import {SUPPORT_EMAIL, SUPPORT_URL} from '../../config';
+import {Icons} from '../../icons';
 
 export default function AboutScreen({navigation}: any) {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} activeOpacity={0.7}>
-        <Text style={styles.back}>←  Back</Text>
+        <Icons.ArrowLeft size={20} color={Colors.accent} />
       </TouchableOpacity>
 
       <View style={styles.brandSection}>
@@ -65,8 +66,8 @@ export default function AboutScreen({navigation}: any) {
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: Colors.dark.bg},
   content: {padding: Spacing.lg, paddingBottom: Spacing['5xl']},
-  backBtn: {alignSelf: 'flex-start', paddingVertical: Spacing.xs, marginBottom: Spacing.lg},
-  back: {color: Colors.accent, fontSize: FontSize.md, fontWeight: '600', fontFamily: FontFamily.medium},
+  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+    justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.lg},
   brandSection: {alignItems: 'center', marginBottom: Spacing['3xl']},
   logo: {width: 72, height: 72, borderRadius: Radius.xl, backgroundColor: Colors.accent,
     justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.md,

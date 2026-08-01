@@ -6,6 +6,7 @@ import {
 import {useAuth} from '../../context/AuthContext';
 import {useToast} from '../../context/ToastContext';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
+import {Icons} from '../../icons';
 
 export default function ResetPasswordScreen({navigation, route}: any) {
   const {resetPassword} = useAuth();
@@ -31,8 +32,8 @@ export default function ResetPasswordScreen({navigation, route}: any) {
   return (
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.back}>
-          <Text style={styles.backText}>← Back</Text>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+          <Icons.ArrowLeft size={20} color={Colors.accent} />
         </TouchableOpacity>
         <View style={styles.brand}>
           <Text style={styles.title}>Reset Password</Text>
@@ -57,8 +58,8 @@ export default function ResetPasswordScreen({navigation, route}: any) {
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: '#000'},
   scroll: {flexGrow: 1, justifyContent: 'center', padding: Spacing.xl},
-  back: {marginBottom: Spacing.lg},
-  backText: {color: Colors.accent, fontSize: FontSize.md, fontWeight: '500'},
+  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+    justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.lg},
   brand: {alignItems: 'center', marginBottom: Spacing['3xl']},
   title: {fontSize: 28, fontWeight: '700', color: Colors.accent, letterSpacing: -0.5},
   subtitle: {fontSize: FontSize.md, color: Colors.dark.textSecondary, marginTop: 8, textAlign: 'center'},

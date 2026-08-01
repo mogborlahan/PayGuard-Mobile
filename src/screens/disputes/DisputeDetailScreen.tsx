@@ -53,8 +53,7 @@ export default function DisputeDetailScreen({route, navigation}: any) {
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <Icons.ArrowLeft size={18} color={Colors.accent} />
-          <Text style={styles.back}> Back</Text>
+          <Icons.ArrowLeft size={20} color={Colors.accent} />
         </TouchableOpacity>
 
         <View style={styles.headerCard}>
@@ -142,8 +141,8 @@ export default function DisputeDetailScreen({route, navigation}: any) {
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: Colors.dark.bg},
   content: {padding: Spacing.lg, paddingBottom: 120},
-  backBtn: {flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.md},
-  back: {color: Colors.accent, fontSize: FontSize.md, fontWeight: '500'},
+  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+    justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.md},
   notFound: {color: Colors.dark.textMuted, textAlign: 'center', marginTop: 100, fontSize: FontSize.xl},
   headerCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
     borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg},

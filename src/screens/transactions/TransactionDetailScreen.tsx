@@ -421,10 +421,9 @@ export default function TransactionDetailScreen({route, navigation}: any) {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <TouchableOpacity onPress={() => navigation.goBack()} style={{flexDirection: 'row', alignItems: 'center'}}>
-          <Icons.ArrowLeft size={18} color={Colors.accent} />
-          <Text style={styles.back}> Back</Text>
-        </TouchableOpacity>
+      <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <Icons.ArrowLeft size={20} color={Colors.accent} />
+      </TouchableOpacity>
 
       <View style={styles.headerCard}>
         <View style={styles.headerRow}>
@@ -1010,7 +1009,8 @@ export default function TransactionDetailScreen({route, navigation}: any) {
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: Colors.dark.bg},
   content: {padding: Spacing.lg, paddingBottom: 100},
-  back: {color: Colors.accent, fontSize: FontSize.md, fontWeight: '500', marginBottom: Spacing.md},
+  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+    justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.md},
   headerCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
     borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg},
   headerRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: Spacing.md},

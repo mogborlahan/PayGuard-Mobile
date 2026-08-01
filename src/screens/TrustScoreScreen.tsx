@@ -20,6 +20,7 @@ import {
 import {useAuth} from '../context/AuthContext';
 import {useToast} from '../context/ToastContext';
 import {Colors, Spacing, FontSize, Radius} from '../theme';
+import {Icons} from '../icons';
 
 // ── Color maps for Standing tiers ──────────────────────────────────────────
 const STANDING_COLORS: Record<string, {bg: string; text: string; bar: string}> = {
@@ -213,8 +214,8 @@ export default function TrustScoreScreen({navigation}: any) {
         />
       }>
       {/* Header */}
-      <TouchableOpacity onPress={() => navigation.goBack()}>
-        <Text style={styles.backArrow}>← Back</Text>
+      <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <Icons.ArrowLeft size={20} color={Colors.accent} />
       </TouchableOpacity>
 
       <Text style={styles.pageTitle}>Trust Profile</Text>
@@ -516,12 +517,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: Spacing['3xl'],
   },
-  backArrow: {
-    color: Colors.accent,
-    fontSize: FontSize.md,
-    fontWeight: '500',
-    marginBottom: Spacing.sm,
-  },
+  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+    justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.sm},
   pageTitle: {
     fontSize: FontSize['5xl'],
     fontWeight: '700',

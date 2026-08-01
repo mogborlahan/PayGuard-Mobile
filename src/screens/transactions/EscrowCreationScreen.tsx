@@ -145,11 +145,10 @@ export default function EscrowCreationScreen({navigation}: any) {
       <View style={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-            <Icons.ArrowLeft size={18} color={Colors.accent} />
-            <Text style={styles.backButton}> Back</Text>
+            <Icons.ArrowLeft size={20} color={Colors.accent} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>New Escrow</Text>
-          <View style={{width: 60}} />
+          <View style={{width: 36}} />
         </View>
         <View style={styles.restrictedWrap}>
           <Icons.Lock size={32} color={Colors.warning} />
@@ -172,11 +171,10 @@ export default function EscrowCreationScreen({navigation}: any) {
     <View style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <Icons.ArrowLeft size={18} color={Colors.accent} />
-          <Text style={styles.backButton}> Back</Text>
+          <Icons.ArrowLeft size={20} color={Colors.accent} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>New Escrow</Text>
-        <View style={{width: 60}} />
+        <View style={{width: 36}} />
       </View>
 
       <ScrollView
@@ -349,8 +347,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md,
     borderBottomWidth: 1, borderBottomColor: Colors.dark.border,
   },
-  backBtn: {flexDirection: 'row', alignItems: 'center'},
-  backButton: {color: Colors.accent, fontSize: FontSize.md, fontWeight: '500'},
+  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+    justifyContent: 'center', alignItems: 'center'},
   headerTitle: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.dark.text},
   content: {padding: 16, paddingBottom: 40},
   pageDesc: {fontSize: 13, color: Colors.dark.textSecondary, lineHeight: 18, marginBottom: 20},
