@@ -81,29 +81,68 @@ export default function DashboardScreen({navigation}: any) {
     }
   };
 
+  const extractLinkToken = (input: string): string => {
+    const trimmed = (input || '').trim();
+    if (!trimmed) return '';
+    if (trimmed.includes('/pay/')) return trimmed.split('/pay/').pop()?.split('?')[0] || trimmed;
+    return trimmed;
+  };
+
   const handleVerifyLink = async () => {
     if (!verifyLinkToken.trim()) { toast.show('Enter a payment link or token', 'warning'); return; }
     setVerifyingLink(true);
     try {
-      const link = await paymentLinkApi.get(verifyLinkToken.trim());
+      const link = await paymentLinkApi.get(extractLinkToken(verifyLinkToken));
+      if (link.status !== 'Active') {
+        toast.show(`This link is ${link.status.toLowerCase()}. It can no longer be accepted.`, 'error');
+        return;
+      }
       setVerifiedLink(link);
     } catch {
       toast.show('Invalid payment link', 'error');
+    } finally {
+      setVerifyingLink(false);
     }
-    setVerifyingLink(false);
   };
 
-  const handleAcceptLink = async () => {
+  const handleDeclineLink = async () => {
     if (!verifiedLink) return;
     try {
-      await paymentLinkApi.redeem(verifiedLink.token || verifiedLink.id);
-      toast.show('Escrow created! You can now proceed to payment.', 'success');
+      await paymentLinkApi.decline(extractLinkToken(verifiedLink.shareUrl) || verifiedLink.id);
+      toast.show('Payment link cancelled', 'success');
       setShowVerifyModal(false);
       setVerifiedLink(null);
       setVerifyLinkToken('');
       onRefresh();
-    } catch {
-      toast.show('Failed to accept payment link', 'error');
+    } catch (e: any) {
+      toast.show(e?.response?.data?.error || e?.message || 'Failed to cancel link', 'error');
+    }
+  };
+
+  const handleAgreeAndContinue = async () => {
+    if (!verifiedLink) return;
+    try {
+      const token = extractLinkToken(verifiedLink.shareUrl) || verifiedLink.id;
+      const result = await paymentLinkApi.redeem(token);
+      setShowVerifyModal(false);
+      setVerifiedLink(null);
+      setVerifyLinkToken('');
+      navigation.navigate('More', {screen: 'Payment', params: {
+        transactionId: result.transactionId,
+        reference: result.reference,
+        amount: result.amount,
+        total: result.total,
+        buyerFee: result.buyerFee,
+        deliveryFee: verifiedLink.deliveryFee || 0,
+        currency: result.currency,
+        description: result.description || verifiedLink.description,
+        sellerName: verifiedLink.sellerName,
+        sellerTrustScore: verifiedLink.sellerTrustScore,
+        token,
+      }});
+      onRefresh();
+    } catch (e: any) {
+      toast.show(e?.response?.data?.error || e?.message || 'Failed to accept payment link', 'error');
     }
   };
 
@@ -441,17 +480,77 @@ export default function DashboardScreen({navigation}: any) {
             ) : (
               <>
                 <Text style={styles.modalDesc}>Review the transaction details before accepting.</Text>
-                <View style={{marginBottom: Spacing.md}}>
-                  <Text style={styles.verifyAmount}>{formatMoney(verifiedLink.totalPrice || verifiedLink.amount)}</Text>
-                  <Text style={styles.verifySeller}>{verifiedLink.sellerName || verifiedLink.sellerId}</Text>
+
+                {/* Seller */}
+                <View style={{flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.md}}>
+                  <View style={{width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.accent,
+                    justifyContent: 'center', alignItems: 'center'}}>
+                    <Text style={{color: '#000', fontWeight: '800', fontSize: 18}}>
+                      {(verifiedLink.sellerName || 'S').charAt(0).toUpperCase()}
+                    </Text>
+                  </View>
+                  <View style={{flex: 1}}>
+                    <Text style={{fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text}} numberOfLines={1}>
+                      {verifiedLink.sellerName || 'Verified Seller'}
+                    </Text>
+                    <Text style={{fontSize: FontSize.xs, color: Colors.success, marginTop: 2}}>
+                      {verifiedLink.sellerTrustScore != null
+                        ? `Trust score: ${verifiedLink.sellerTrustScore.toFixed(0)}`
+                        : 'Verified seller'}
+                    </Text>
+                  </View>
                 </View>
-                <Text style={styles.verifyDesc}>{verifiedLink.description}</Text>
+
+                {/* Item */}
+                <View style={{marginBottom: Spacing.md}}>
+                  <Text style={{fontSize: 10, color: Colors.dark.textMuted, fontWeight: '600', textTransform: 'uppercase'}}>
+                    {verifiedLink.category}
+                  </Text>
+                  <Text style={{fontSize: FontSize.lg, fontWeight: '700', color: Colors.dark.text, marginTop: 2}}>
+                    {verifiedLink.description}
+                  </Text>
+                  {verifiedLink.detailedDescription ? (
+                    <Text style={{fontSize: FontSize.sm, color: Colors.dark.textSecondary, marginTop: 4, lineHeight: 18}}>
+                      {verifiedLink.detailedDescription}
+                    </Text>
+                  ) : null}
+                </View>
+
+                {/* Amounts */}
+                <View style={{flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5}}>
+                  <Text style={{fontSize: FontSize.sm, color: Colors.dark.textSecondary}}>Item amount</Text>
+                  <Text style={{fontSize: FontSize.sm, color: Colors.dark.text, fontWeight: '500'}}>
+                    {formatMoney(verifiedLink.escrowAmount || verifiedLink.totalPrice)}
+                  </Text>
+                </View>
+                {(verifiedLink.deliveryFee || 0) > 0 && (
+                  <View style={{flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5}}>
+                    <Text style={{fontSize: FontSize.sm, color: Colors.dark.textSecondary}}>Delivery fee</Text>
+                    <Text style={{fontSize: FontSize.sm, color: Colors.dark.text, fontWeight: '500'}}>
+                      {formatMoney(verifiedLink.deliveryFee)}
+                    </Text>
+                  </View>
+                )}
+                <View style={{flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5}}>
+                  <Text style={{fontSize: FontSize.sm, color: Colors.dark.textSecondary}}>Platform fee (1%)</Text>
+                  <Text style={{fontSize: FontSize.sm, color: Colors.dark.text, fontWeight: '500'}}>
+                    {formatMoney(verifiedLink.buyerFee)}
+                  </Text>
+                </View>
+                <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+                  marginTop: Spacing.xs, paddingTop: Spacing.md, borderTopWidth: 1, borderTopColor: Colors.dark.border}}>
+                  <Text style={{fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text}}>Total</Text>
+                  <Text style={{fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.accent}}>
+                    {formatMoney(verifiedLink.totalPrice)}
+                  </Text>
+                </View>
+
                 <View style={styles.modalActions}>
-                  <TouchableOpacity style={styles.modalCancelBtn} onPress={() => { setShowVerifyModal(false); setVerifiedLink(null); setVerifyLinkToken(''); }}>
-                    <Text style={styles.modalCancelText}>Reject</Text>
+                  <TouchableOpacity style={styles.modalCancelBtn} onPress={handleDeclineLink}>
+                    <Text style={styles.modalCancelText}>Cancel</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={styles.modalDoneBtn} onPress={handleAcceptLink}>
-                    <Text style={styles.modalDoneText}>Accept & Create Escrow</Text>
+                  <TouchableOpacity style={styles.modalDoneBtn} onPress={handleAgreeAndContinue}>
+                    <Text style={styles.modalDoneText}>Agree & Continue</Text>
                   </TouchableOpacity>
                 </View>
               </>

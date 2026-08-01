@@ -1,0 +1,262 @@
+import React, {useEffect, useRef, useState} from 'react';
+import {
+  View, Text, StyleSheet, Modal, TouchableOpacity, ActivityIndicator, ScrollView,
+} from 'react-native';
+import {escrowApi} from '../api/escrow';
+import {TransactionDetail, TransactionEvent} from '../types';
+import {Icons} from '../icons';
+import StatusBadge from './StatusBadge';
+import {Colors, Spacing, FontSize, Radius} from '../theme';
+
+const stageDefs = [
+  {key: 'Created', label: 'Created'},
+  {key: 'AwaitingFunding', label: 'Awaiting Funding'},
+  {key: 'Funded', label: 'Funded'},
+  {key: 'InProgress', label: 'Dispatched'},
+  {key: 'Delivered', label: 'Delivered'},
+  {key: 'Released', label: 'Released'},
+];
+const statusOrder = ['Created', 'AwaitingFunding', 'Funded', 'InProgress', 'Delivered', 'Released'];
+
+function getStageDesc(key: string, isCompleted: boolean, isActive: boolean): string {
+  if (isActive) {
+    const activeTexts: Record<string, string> = {
+      'Created': 'Transaction created, awaiting buyer funding',
+      'AwaitingFunding': 'Buyer needs to deposit funds into escrow',
+      'Funded': 'Funds secured! Seller should dispatch the item',
+      'InProgress': 'Item dispatched. Buyer should confirm delivery',
+      'Delivered': 'Delivery confirmed! Seller can release funds',
+      'Released': 'Transaction complete',
+    };
+    return activeTexts[key] || '';
+  }
+  if (isCompleted) {
+    const completedTexts: Record<string, string> = {
+      'Created': 'Escrow created',
+      'AwaitingFunding': 'Funded',
+      'Funded': 'Funds secured',
+      'InProgress': 'Dispatched',
+      'Delivered': 'Confirmed',
+      'Released': 'Complete',
+    };
+    return completedTexts[key] || '';
+  }
+  return '';
+}
+
+function fmtDateTime(d?: string): string | null {
+  if (!d) return null;
+  try {
+    return new Date(d).toLocaleString();
+  } catch {
+    return null;
+  }
+}
+
+interface Props {
+  visible: boolean;
+  transactionId: string;
+  onClose: () => void;
+}
+
+/**
+ * Reusable transaction status + timeline modal — mirrors the timeline rendered
+ * in the web app's transaction detail view. Used by both parties (buyer/seller).
+ */
+export default function TransactionTimelineModal({visible, transactionId, onClose}: Props) {
+  const [detail, setDetail] = useState<TransactionDetail | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!visible || !transactionId) return;
+    setLoading(true);
+    setError('');
+    setDetail(null);
+    (async () => {
+      try {
+        const data = await escrowApi.getDetail(transactionId);
+        if (mountedRef.current) setDetail(data);
+      } catch (e: any) {
+        if (mountedRef.current) setError(e?.response?.data?.error || e?.message || 'Failed to load transaction');
+      }
+      if (mountedRef.current) setLoading(false);
+    })();
+  }, [visible, transactionId]);
+
+  const getEventTime = (key: string, txn: TransactionDetail): string | null => {
+    if (key === 'Created' && txn.createdAt) return fmtDateTime(txn.createdAt);
+    if (key === 'Funded' && txn.fundedAt) return fmtDateTime(txn.fundedAt);
+    if (key === 'InProgress' && (txn as any).inProgressAt) return fmtDateTime((txn as any).inProgressAt);
+    if (key === 'Delivered' && txn.deliveredAt) return fmtDateTime(txn.deliveredAt);
+    if (key === 'Released' && txn.releasedAt) return fmtDateTime(txn.releasedAt);
+    if (txn.events) {
+      const evt = txn.events.find((e: TransactionEvent) => e.toStatus === key);
+      if (evt) return fmtDateTime(evt.createdAt);
+    }
+    return null;
+  };
+
+  const renderTimeline = (txn: TransactionDetail) => {
+    const currentIdx = statusOrder.indexOf(txn.status);
+    const isTerminal = txn.status === 'Cancelled' || txn.status === 'Refunded' || txn.status === 'Disputed';
+
+    return (
+      <View style={styles.timelineWrap}>
+        <View style={styles.timelineRail} />
+        {stageDefs.map((s, i) => {
+          const isCompleted = i < currentIdx;
+          const isActive = i === currentIdx && currentIdx >= 0 && !isTerminal;
+          if (isTerminal && i > currentIdx) return null;
+
+          const dotColor = isCompleted ? Colors.success : isActive ? Colors.warning : Colors.dark.textMuted;
+          const dotBg = isCompleted ? Colors.success : isActive ? Colors.warning : Colors.dark.surface;
+          const titleColor = isCompleted ? Colors.success : isActive ? Colors.warning : Colors.dark.textMuted;
+          const dotSize = isActive ? 14 : 12;
+          const eventTime = getEventTime(s.key, txn);
+
+          return (
+            <View key={s.key} style={styles.stageRow}>
+              <View style={[styles.stageDot, {
+                width: dotSize, height: dotSize, borderRadius: dotSize / 2,
+                backgroundColor: dotBg, borderColor: dotColor,
+                ...(isActive ? styles.stageDotActive : {}),
+              }]}>
+                {isCompleted ? <View style={styles.stageDotInner} /> : null}
+              </View>
+              <View style={styles.stageBody}>
+                <Text style={[styles.stageTitle, {color: titleColor}]}>{s.label}</Text>
+                {eventTime ? <Text style={styles.stageTime}>{eventTime}</Text> : null}
+                {getStageDesc(s.key, isCompleted, isActive) ? (
+                  <Text style={styles.stageDesc}>{getStageDesc(s.key, isCompleted, isActive)}</Text>
+                ) : null}
+              </View>
+            </View>
+          );
+        })}
+
+        {isTerminal ? (
+          <View style={styles.stageRow}>
+            <View style={[styles.stageDot, styles.terminalDot]}>
+              <View style={styles.terminalDotInner} />
+            </View>
+            <View style={styles.stageBody}>
+              <Text style={[styles.stageTitle, {color: Colors.danger}]}>
+                {txn.status === 'Disputed' ? 'Disputed' : txn.status}
+              </Text>
+              <Text style={styles.stageDesc}>
+                {txn.status === 'Disputed' ? 'A dispute has been opened' : 'Transaction ' + txn.status.toLowerCase()}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+      </View>
+    );
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.overlay}>
+        <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose} />
+        <View style={styles.sheet}>
+          <View style={styles.header}>
+            <Text style={styles.title}>Transaction Status & Timeline</Text>
+            <TouchableOpacity onPress={onClose} hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
+              <Icons.X size={20} color={Colors.dark.textMuted} />
+            </TouchableOpacity>
+          </View>
+
+          {loading ? (
+            <View style={styles.centerBox}>
+              <ActivityIndicator color={Colors.accent} size="large" />
+              <Text style={styles.hint}>Loading transaction…</Text>
+            </View>
+          ) : error ? (
+            <View style={styles.centerBox}>
+              <Icons.AlertTriangle size={28} color={Colors.danger} />
+              <Text style={[styles.hint, {color: Colors.danger}]}>{error}</Text>
+            </View>
+          ) : detail ? (
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <View style={styles.summaryRow}>
+                <Text style={styles.reference} numberOfLines={1}>{detail.reference}</Text>
+                <StatusBadge status={detail.status} />
+              </View>
+              <Text style={styles.amount}>
+                {detail.amount.toLocaleString()} <Text style={styles.currency}>{detail.currency}</Text>
+              </Text>
+              {detail.description ? (
+                <Text style={styles.desc} numberOfLines={2}>{detail.description}</Text>
+              ) : null}
+              <View style={styles.divider} />
+              {renderTimeline(detail)}
+            </ScrollView>
+          ) : null}
+
+          <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
+            <Text style={styles.closeBtnText}>Close</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: {flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end'},
+  backdrop: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0},
+  sheet: {
+    backgroundColor: Colors.dark.surface,
+    borderTopLeftRadius: Radius.sheet,
+    borderTopRightRadius: Radius.sheet,
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+    padding: Spacing.xl,
+    maxHeight: '85%',
+  },
+  header: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.lg},
+  title: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.dark.text, flex: 1, paddingRight: Spacing.md},
+  centerBox: {alignItems: 'center', paddingVertical: Spacing['2xl'], gap: Spacing.md},
+  hint: {fontSize: FontSize.sm, color: Colors.dark.textMuted, marginTop: Spacing.sm},
+  summaryRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.xs},
+  reference: {fontSize: FontSize.xs, color: Colors.dark.textMuted, flexShrink: 1},
+  amount: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.dark.text},
+  currency: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.textMuted},
+  desc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, marginTop: Spacing.xs},
+  divider: {height: 1, backgroundColor: Colors.dark.border, marginVertical: Spacing.lg},
+
+  timelineWrap: {position: 'relative', paddingLeft: 28},
+  timelineRail: {
+    position: 'absolute', left: 11, top: 10, bottom: 10, width: 2,
+    backgroundColor: Colors.dark.border, borderRadius: 1,
+  },
+  stageRow: {paddingBottom: 20, position: 'relative'},
+  stageDot: {
+    position: 'absolute', left: -22, top: 3,
+    borderWidth: 2, alignItems: 'center', justifyContent: 'center',
+  },
+  stageDotActive: {shadowColor: Colors.warning, shadowOffset: {width: 0, height: 0}, shadowOpacity: 0.5, shadowRadius: 6, elevation: 6},
+  stageDotInner: {width: 6, height: 6, borderRadius: 3, backgroundColor: '#fff'},
+  terminalDot: {
+    left: -22, top: 3, width: 12, height: 12, borderRadius: 6,
+    backgroundColor: Colors.danger, borderWidth: 2, borderColor: Colors.danger,
+  },
+  terminalDotInner: {width: 6, height: 2, backgroundColor: '#fff', borderRadius: 1},
+  stageBody: {paddingLeft: 4},
+  stageTitle: {fontSize: 14, fontWeight: '600'},
+  stageTime: {fontSize: 11, color: Colors.dark.textMuted, marginTop: 1},
+  stageDesc: {fontSize: 12, color: Colors.dark.textMuted, lineHeight: 16, marginTop: 2},
+  closeBtn: {
+    backgroundColor: Colors.dark.bgSecondary, borderRadius: Radius.lg,
+    padding: Spacing.md, alignItems: 'center', marginTop: Spacing.sm,
+  },
+  closeBtnText: {color: Colors.dark.textSecondary, fontWeight: '600', fontSize: FontSize.md},
+});

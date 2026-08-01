@@ -376,17 +376,55 @@ export interface PaymentLinkResult {
   category: string;
   quantity: number;
   unitPrice: number;
+  escrowAmount: number;
   totalPrice: number;
   sellerFee: number;
   sellerPayout: number;
   buyerFee: number;
+  deliveryFee: number;
+  inspectionWindowHours: number;
   currency: string;
   status: string;
   shareUrl: string;
   viewCount: number;
   createdAt: string;
   expiresAt: string;
+  buyerUserId?: string;
+  transactionId?: string;
   paidAt?: string;
+  imageUrls?: string[];
+  // Enriched seller profile (from GET /payment-links/{token})
+  sellerName?: string;
+  sellerUsername?: string;
+  sellerPhone?: string;
+  sellerTrustScore?: number;
+}
+
+export interface PaymentResult {
+  id: string;
+  transactionId: string;
+  userId: string;
+  amount: number;
+  currency: string;
+  status: string;
+  paystackReference?: string;
+  paystackAuthorizationUrl?: string;
+  paystackAccessCode?: string;
+  paidAt?: string;
+  failureReason?: string;
+}
+
+export interface VirtualAccountResult {
+  id: string;
+  userId: string;
+  customerCode?: string;
+  accountNumber: string;
+  accountName: string;
+  bankName: string;
+  bankSlug: string;
+  isActive: boolean;
+  assignedAt: string;
+  deactivatedAt?: string;
 }
 
 export interface PaymentLinkAnalytics {
@@ -448,10 +486,25 @@ export type HomeStackParamList = {
   Dashboard: undefined;
 };
 
+export interface PaymentParams {
+  transactionId: string;
+  reference: string;
+  amount: number;
+  total: number;
+  buyerFee: number;
+  deliveryFee: number;
+  currency: string;
+  description: string;
+  sellerName?: string;
+  sellerTrustScore?: number;
+  token: string;
+}
+
 export type TxnStackParamList = {
   TransactionsList: undefined;
   TransactionDetail: {id: string};
   CreateEscrow: undefined;
+  Payment: PaymentParams;
 };
 
 export type WalletStackParamList = {
@@ -466,6 +519,7 @@ export type DisputeStackParamList = {
 export type MoreStackParamList = {
   MoreMenu: undefined;
   PaymentLinks: undefined;
+  Payment: PaymentParams;
   CreatePaymentLink: undefined;
   Kyc: undefined;
   Notifications: undefined;

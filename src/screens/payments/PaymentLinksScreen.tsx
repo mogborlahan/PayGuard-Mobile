@@ -1,6 +1,6 @@
 import React, {useState, useEffect, useCallback, useRef} from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, RefreshControl, ActivityIndicator, TextInput,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, RefreshControl, ActivityIndicator, TextInput, Modal,
 } from 'react-native';
 import {useAuth} from '../../context/AuthContext';
 import {useToast} from '../../context/ToastContext';
@@ -51,6 +51,10 @@ export default function PaymentLinksScreen({navigation}: any) {
   // For buyer: show verification UI instead
   const [showVerifyInput, setShowVerifyInput] = useState(false);
   const [verifyInput, setVerifyInput] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const [verifiedLink, setVerifiedLink] = useState<PaymentLinkResult | null>(null);
+  const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [accepting, setAccepting] = useState(false);
 
   const isKycOk = !!user?.kycEscrowId;
   const isSeller = activeRole === 'Seller';
@@ -104,6 +108,79 @@ export default function PaymentLinksScreen({navigation}: any) {
     );
   }
 
+  const extractToken = (input: string): string => {
+    const trimmed = (input || '').trim();
+    if (!trimmed) return '';
+    if (trimmed.includes('/pay/')) return trimmed.split('/pay/').pop()?.split('?')[0] || trimmed;
+    return trimmed;
+  };
+
+  const handleVerify = async () => {
+    const token = extractToken(verifyInput);
+    if (!token) { toast.warning('Please paste the payment link'); return; }
+    setVerifying(true);
+    try {
+      const link = await paymentLinkApi.getByToken(token);
+      if (link.status !== 'Active') {
+        toast.error(`This link is ${link.status.toLowerCase()}. It can no longer be accepted.`);
+        return;
+      }
+      setVerifiedLink(link);
+      setShowDetailsModal(true);
+    } catch {
+      toast.error('Link not found. Check the token and try again.');
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const handleDecline = async () => {
+    if (!verifiedLink) return;
+    setAccepting(true);
+    try {
+      const token = extractToken(verifiedLink.shareUrl) || verifiedLink.id;
+      await paymentLinkApi.decline(token);
+      toast.success('Payment link cancelled');
+      setShowDetailsModal(false);
+      setVerifiedLink(null);
+      setVerifyInput('');
+    } catch (e: any) {
+      toast.error(e?.response?.data?.error || e?.message || 'Failed to cancel link');
+    } finally {
+      setAccepting(false);
+    }
+  };
+
+  const handleAgreeAndContinue = async () => {
+    if (!verifiedLink) return;
+    setAccepting(true);
+    try {
+      const token = extractToken(verifiedLink.shareUrl) || verifiedLink.id;
+      const result = await paymentLinkApi.redeem(token);
+      setShowDetailsModal(false);
+      setVerifiedLink(null);
+      setVerifyInput('');
+      setShowVerifyInput(false);
+      navigation.navigate('Payment', {
+        transactionId: result.transactionId,
+        reference: result.reference,
+        amount: result.amount,
+        total: result.total,
+        buyerFee: result.buyerFee,
+        deliveryFee: verifiedLink.deliveryFee || 0,
+        currency: result.currency,
+        description: result.description || verifiedLink.description,
+        sellerName: verifiedLink.sellerName,
+        sellerTrustScore: verifiedLink.sellerTrustScore,
+        token,
+      });
+    } catch (e: any) {
+      toast.error(e?.response?.data?.error || e?.message || 'Failed to accept payment link');
+    } finally {
+      setAccepting(false);
+    }
+  };
+
   // Buyer view — show verify payment link UI
   if (!isSeller) {
     return (
@@ -145,40 +222,107 @@ export default function PaymentLinksScreen({navigation}: any) {
               autoCapitalize="none" autoCorrect={false}
               value={verifyInput} onChangeText={setVerifyInput}
               placeholderTextColor={Colors.dark.textMuted}
-              onSubmitEditing={async () => {
-                const input = verifyInput.trim();
-                if (!input) { toast.warning('Please paste the payment link'); return; }
-                let token = input;
-                if (input.includes('/pay/')) token = input.split('/pay/').pop()?.split('?')[0] || input;
-                try {
-                  const link = await paymentLinkApi.getByToken(token);
-                  Alert.alert('Link Found', `Item: ${link.description}\nAmount: ${formatAmount(link.totalPrice)}\nStatus: ${link.status}`);
-                } catch {
-                  toast.error('Link not found. Check the token and try again.');
-                }
-              }} />
+              onSubmitEditing={handleVerify} />
             <View style={styles.verifyActions}>
               <TouchableOpacity style={styles.outlineBtn} onPress={() => setShowVerifyInput(false)}>
                 <Text style={styles.outlineBtnText}>Back</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.primaryBtn} onPress={async () => {
-                const input = verifyInput.trim();
-                if (!input) { toast.warning('Please paste the payment link'); return; }
-                let token = input;
-                if (input.includes('/pay/')) token = input.split('/pay/').pop()?.split('?')[0] || input;
-                try {
-                  const link = await paymentLinkApi.getByToken(token);
-                  Alert.alert('Link Found', `Item: ${link.description}\nAmount: ${formatAmount(link.totalPrice)}\nStatus: ${link.status}`);
-                } catch {
-                  toast.error('Link not found. Check the token and try again.');
-                }
-              }}>
-                <Icons.Eye size={16} color="#000" />
-                <Text style={styles.primaryBtnText}>Verify & View</Text>
+              <TouchableOpacity style={styles.primaryBtn} onPress={handleVerify} disabled={verifying}>
+                {verifying
+                  ? <ActivityIndicator color="#000" size="small" />
+                  : <>
+                      <Icons.Eye size={16} color="#000" />
+                      <Text style={styles.primaryBtnText}>Verify & View</Text>
+                    </>}
               </TouchableOpacity>
             </View>
           </View>
         )}
+
+        {/* ── Item details + agree modal ─────────────────────────── */}
+        <Modal visible={showDetailsModal} transparent animationType="fade"
+          onRequestClose={() => { if (!accepting) { setShowDetailsModal(false); setVerifiedLink(null); } }}>
+          <TouchableOpacity style={styles.modalOverlay} activeOpacity={1}
+            onPress={() => { if (!accepting) { setShowDetailsModal(false); setVerifiedLink(null); } }}>
+            <View style={styles.modalContent}>
+              <Text style={styles.modalTitle}>Review Item & Agree</Text>
+
+              {verifiedLink && (
+                <>
+                  {/* Seller profile */}
+                  <View style={styles.detailSellerRow}>
+                    <View style={styles.detailSellerAvatar}>
+                      <Text style={styles.detailSellerAvatarText}>
+                        {(verifiedLink.sellerName || 'S').charAt(0).toUpperCase()}
+                      </Text>
+                    </View>
+                    <View style={{flex: 1}}>
+                      <Text style={styles.detailSellerName} numberOfLines={1}>
+                        {verifiedLink.sellerName || 'Verified Seller'}
+                      </Text>
+                      <Text style={styles.detailSellerTrust}>
+                        {verifiedLink.sellerTrustScore != null
+                          ? `Trust score: ${verifiedLink.sellerTrustScore.toFixed(0)}`
+                          : 'Verified seller'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* Item description */}
+                  <View style={styles.detailItemBlock}>
+                    <Text style={styles.detailCategory}>{verifiedLink.category}</Text>
+                    <Text style={styles.detailItemName}>{verifiedLink.description}</Text>
+                    {verifiedLink.detailedDescription ? (
+                      <Text style={styles.detailItemDesc}>{verifiedLink.detailedDescription}</Text>
+                    ) : null}
+                    <Text style={styles.detailQty}>
+                      Qty {verifiedLink.quantity} × {formatAmount(verifiedLink.unitPrice)}
+                    </Text>
+                  </View>
+
+                  {/* Amounts */}
+                  <View style={styles.detailFeeRow}>
+                    <Text style={styles.detailFeeLabel}>Item amount</Text>
+                    <Text style={styles.detailFeeValue}>
+                      {formatAmount(verifiedLink.escrowAmount || verifiedLink.totalPrice)}
+                    </Text>
+                  </View>
+                  {(verifiedLink.deliveryFee || 0) > 0 && (
+                    <View style={styles.detailFeeRow}>
+                      <Text style={styles.detailFeeLabel}>Delivery fee</Text>
+                      <Text style={styles.detailFeeValue}>{formatAmount(verifiedLink.deliveryFee)}</Text>
+                    </View>
+                  )}
+                  <View style={styles.detailFeeRow}>
+                    <Text style={styles.detailFeeLabel}>Platform fee (1%)</Text>
+                    <Text style={styles.detailFeeValue}>{formatAmount(verifiedLink.buyerFee)}</Text>
+                  </View>
+                  <View style={styles.detailTotalRow}>
+                    <Text style={styles.detailTotalLabel}>Total</Text>
+                    <Text style={styles.detailTotalValue}>{formatAmount(verifiedLink.totalPrice)}</Text>
+                  </View>
+                </>
+              )}
+
+              <View style={styles.verifyActions}>
+                <TouchableOpacity style={styles.outlineBtn} onPress={handleDecline} disabled={accepting}>
+                  <Text style={styles.outlineBtnText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.primaryBtn} onPress={handleAgreeAndContinue} disabled={accepting}>
+                  {accepting
+                    ? <ActivityIndicator color="#000" size="small" />
+                    : <>
+                        <Icons.Check size={16} color="#000" />
+                        <Text style={styles.primaryBtnText}>Agree & Continue</Text>
+                      </>}
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.modalHint}>
+                Cancelling marks the link as cancelled for the seller. Agreeing creates the escrow and takes you to secure payment.
+              </Text>
+            </View>
+          </TouchableOpacity>
+        </Modal>
       </ScrollView>
     );
   }
@@ -420,4 +564,30 @@ const styles = StyleSheet.create({
   outlineBtn: {borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl,
     borderWidth: 1, borderColor: Colors.dark.border},
   outlineBtnText: {color: Colors.dark.textMuted, fontWeight: '600', fontSize: FontSize.md},
+
+  // Item-details modal
+  modalOverlay: {flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center', padding: Spacing.xl},
+  modalContent: {backgroundColor: Colors.dark.surface, borderRadius: Radius.xl, borderWidth: 1,
+    borderColor: Colors.dark.border, padding: Spacing.xl, width: '100%', maxWidth: 400},
+  modalTitle: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.dark.text, marginBottom: Spacing.lg},
+  detailSellerRow: {flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.md,
+    paddingBottom: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.dark.border},
+  detailSellerAvatar: {width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.accent,
+    justifyContent: 'center', alignItems: 'center'},
+  detailSellerAvatarText: {color: '#000', fontWeight: '800', fontSize: 18},
+  detailSellerName: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text},
+  detailSellerTrust: {fontSize: FontSize.xs, color: Colors.success, marginTop: 2},
+  detailItemBlock: {marginBottom: Spacing.md},
+  detailCategory: {fontSize: 10, color: Colors.dark.textMuted, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.3},
+  detailItemName: {fontSize: FontSize.lg, fontWeight: '700', color: Colors.dark.text, marginTop: 2},
+  detailItemDesc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, marginTop: 4, lineHeight: 18},
+  detailQty: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 4},
+  detailFeeRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 5},
+  detailFeeLabel: {fontSize: FontSize.sm, color: Colors.dark.textSecondary},
+  detailFeeValue: {fontSize: FontSize.sm, color: Colors.dark.text, fontWeight: '500'},
+  detailTotalRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    marginTop: Spacing.xs, paddingTop: Spacing.md, borderTopWidth: 1, borderTopColor: Colors.dark.border},
+  detailTotalLabel: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text},
+  detailTotalValue: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.accent},
+  modalHint: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: Spacing.md, lineHeight: 16},
 });

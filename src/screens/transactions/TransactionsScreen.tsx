@@ -10,6 +10,7 @@ import {Colors, Spacing, FontSize, Radius} from '../../theme';
 import StatusBadge from '../../components/StatusBadge';
 import SkeletonLoader from '../../components/SkeletonLoader';
 import EmptyState from '../../components/EmptyState';
+import TransactionTimelineModal from '../../components/TransactionTimelineModal';
 import {parseDescription} from '../../utils/transaction';
 import {useAuth} from '../../context/AuthContext';
 import {useToast} from '../../context/ToastContext';
@@ -36,6 +37,7 @@ export default function TransactionsScreen({navigation}: any) {
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState('All');
   const [dispatchedIds, setDispatchedIds] = useState<Set<string>>(new Set());
+  const [timelineTxnId, setTimelineTxnId] = useState<string | null>(null);
   const mountedRef = useRef(true);
 
   // ── Dispatch modal state ──────────────────────────────────────────
@@ -216,25 +218,30 @@ export default function TransactionsScreen({navigation}: any) {
       ) : isBuyer ? (
         // ── Buyer view: item | seller | date | status | amount ─────
         filtered.map(txn => (
-          <TouchableOpacity key={txn.id} style={styles.buyerCard}
-            onPress={() => openDetail(txn.id)} activeOpacity={0.8}>
-            <View style={styles.buyerRow}>
-              <View style={styles.buyerMain}>
-                <Text style={styles.buyerItem} numberOfLines={1}>{itemOf(txn)}</Text>
-                <View style={styles.buyerMetaRow}>
-                  <Icons.Users size={11} color={Colors.dark.textMuted} />
-                  <Text style={styles.buyerSeller} numberOfLines={1}>
-                    {txn.sellerName || shortId(txn.sellerId)}
-                  </Text>
-                  <Text style={styles.buyerDate}> · {fmtDate(txn.createdAt)}</Text>
+          <View key={txn.id} style={styles.buyerCard}>
+            <TouchableOpacity onPress={() => openDetail(txn.id)} activeOpacity={0.8}>
+              <View style={styles.buyerRow}>
+                <View style={styles.buyerMain}>
+                  <Text style={styles.buyerItem} numberOfLines={1}>{itemOf(txn)}</Text>
+                  <View style={styles.buyerMetaRow}>
+                    <Icons.Users size={11} color={Colors.dark.textMuted} />
+                    <Text style={styles.buyerSeller} numberOfLines={1}>
+                      {txn.sellerName || shortId(txn.sellerId)}
+                    </Text>
+                    <Text style={styles.buyerDate}> · {fmtDate(txn.createdAt)}</Text>
+                  </View>
+                </View>
+                <View style={styles.buyerRight}>
+                  <StatusBadge status={txn.displayStatus || txn.status} size="sm" />
+                  <Text style={styles.buyerAmount}>{fmtMoney(txn.amount, txn.currency)}</Text>
                 </View>
               </View>
-              <View style={styles.buyerRight}>
-                <StatusBadge status={txn.displayStatus || txn.status} size="sm" />
-                <Text style={styles.buyerAmount}>{fmtMoney(txn.amount, txn.currency)}</Text>
-              </View>
-            </View>
-          </TouchableOpacity>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.timelineQuickBtn} onPress={() => setTimelineTxnId(txn.id)}>
+              <Icons.Clock size={12} color={Colors.accent} />
+              <Text style={styles.timelineQuickText}>Status & Timeline</Text>
+            </TouchableOpacity>
+          </View>
         ))
       ) : (
         // ── Seller view: reference | item | amount | status | rider | buyer | created | completed ──
@@ -284,6 +291,11 @@ export default function TransactionsScreen({navigation}: any) {
                   <Text style={styles.viewBtnText}> View</Text>
                 </TouchableOpacity>
 
+                <TouchableOpacity style={styles.timelineBtn} onPress={() => setTimelineTxnId(txn.id)} activeOpacity={0.85}>
+                  <Icons.Clock size={14} color={Colors.accent} />
+                  <Text style={styles.timelineBtnText}> Timeline</Text>
+                </TouchableOpacity>
+
                 {canDispatch ? (
                   <TouchableOpacity style={styles.dispatchBtn} onPress={() => openDispatchModal(txn)} activeOpacity={0.85}>
                     <Icons.Send size={14} color="#000" />
@@ -300,6 +312,13 @@ export default function TransactionsScreen({navigation}: any) {
           );
         })
       )}
+
+      {/* ── Status + timeline modal (both parties) ────────────────── */}
+      <TransactionTimelineModal
+        visible={!!timelineTxnId}
+        transactionId={timelineTxnId || ''}
+        onClose={() => setTimelineTxnId(null)}
+      />
 
       {/* ── Dispatch Modal (seller completes the dispatch form) ───── */}
       <Modal visible={!!dispatchTxn} transparent animationType="slide"
@@ -433,6 +452,12 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg, borderWidth: 1.5, borderColor: Colors.accent,
     backgroundColor: Colors.accentLight, padding: Spacing.md, minHeight: 44},
   viewBtnText: {color: Colors.accent, fontWeight: '700', fontSize: FontSize.md},
+  timelineBtn: {flexDirection: 'row', justifyContent: 'center', alignItems: 'center',
+    borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.dark.border,
+    backgroundColor: Colors.dark.bgSecondary, paddingHorizontal: Spacing.md, minHeight: 44},
+  timelineBtnText: {color: Colors.accent, fontWeight: '600', fontSize: FontSize.sm},
+  timelineQuickBtn: {flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end', marginTop: Spacing.sm},
+  timelineQuickText: {fontSize: FontSize.xs, color: Colors.accent, fontWeight: '600'},
   dispatchBtn: {flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center',
     backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.md, minHeight: 44},
   dispatchBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},

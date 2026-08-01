@@ -1,0 +1,371 @@
+import React, {useEffect, useRef, useState, useCallback} from 'react';
+import {
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Linking, Alert,
+} from 'react-native';
+import {useAuth} from '../../context/AuthContext';
+import {useToast} from '../../context/ToastContext';
+import {paymentsApi} from '../../api/payments';
+import {escrowApi} from '../../api/escrow';
+import {PaymentParams, VirtualAccountResult} from '../../types';
+import {Icons} from '../../icons';
+import {Colors, Spacing, FontSize, Radius} from '../../theme';
+import TransactionTimelineModal from '../../components/TransactionTimelineModal';
+
+function fmtMoney(amount: number, currency = 'NGN') {
+  return `${currency} ${(amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+}
+
+/**
+ * Payment page for a redeemed payment link. The buyer pays into the escrow
+ * via Paystack (card/bank) or a BaaS dedicated virtual account (bank transfer).
+ * Polls the transaction until it becomes Funded, then shows a success state
+ * with the status + timeline modal.
+ */
+export default function PaymentScreen({route, navigation}: any) {
+  const params: PaymentParams = route.params;
+  const {user} = useAuth();
+  const toast = useToast();
+
+  const [virtualAccount, setVirtualAccount] = useState<VirtualAccountResult | null>(null);
+  const [initializing, setInitializing] = useState(false);
+  const [vaLoading, setVaLoading] = useState(false);
+  const [funded, setFunded] = useState(false);
+  const [polling, setPolling] = useState(false);
+  const [showTimeline, setShowTimeline] = useState(false);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (pollRef.current) clearInterval(pollRef.current);
+    };
+  }, []);
+
+  // Poll the transaction until funded (webhook marks it Funded for BaaS transfers).
+  const startPolling = useCallback(() => {
+    if (pollRef.current) return;
+    setPolling(true);
+    pollRef.current = setInterval(async () => {
+      try {
+        const detail = await escrowApi.getDetail(params.transactionId);
+        if (!mountedRef.current) return;
+        if (detail?.status === 'Funded' || detail?.status === 'InProgress' ||
+            detail?.status === 'Delivered' || detail?.status === 'Released' ||
+            detail?.status === 'Cancelled' || detail?.status === 'Refunded' || detail?.status === 'Disputed') {
+          if (pollRef.current) clearInterval(pollRef.current);
+          pollRef.current = null;
+          setPolling(false);
+          if (detail.status === 'Funded' || detail.status === 'InProgress' ||
+              detail.status === 'Delivered' || detail.status === 'Released') {
+            setFunded(true);
+            toast.show('Payment confirmed! Funds secured in escrow.', 'success');
+          }
+        }
+      } catch {}
+    }, 5000);
+  }, [params.transactionId, toast]);
+
+  const stopPolling = useCallback(() => {
+    if (pollRef.current) clearInterval(pollRef.current);
+    pollRef.current = null;
+    setPolling(false);
+  }, []);
+
+  useEffect(() => () => stopPolling(), [stopPolling]);
+
+  // ── Paystack (card / bank) ────────────────────────────────────────
+  const handlePaystack = async () => {
+    if (!user?.email) {
+      toast.show('A verified email is required to pay. Update it in Profile.', 'error');
+      return;
+    }
+    setInitializing(true);
+    try {
+      const result = await paymentsApi.initialize({
+        transactionId: params.transactionId,
+        amount: params.amount,
+        currency: params.currency,
+        email: user.email,
+        callbackUrl: undefined,
+      });
+      if (!mountedRef.current) return;
+
+      if (result.paystackAuthorizationUrl) {
+        await Linking.openURL(result.paystackAuthorizationUrl);
+        // On return, verify with the backend and poll until funded.
+        try {
+          await paymentsApi.verify(result.paystackReference || params.reference);
+        } catch {}
+        startPolling();
+      } else {
+        toast.show('Payment link opened in browser. Complete it to fund the escrow.', 'info');
+        startPolling();
+      }
+    } catch (e: any) {
+      if (mountedRef.current) {
+        toast.show(e?.response?.data?.error || e?.message || 'Unable to start payment', 'error');
+      }
+    }
+    if (mountedRef.current) setInitializing(false);
+  };
+
+  // ── BaaS virtual account (bank transfer) ──────────────────────────
+  const loadVirtualAccount = useCallback(async () => {
+    setVaLoading(true);
+    try {
+      const va = await paymentsApi.getVirtualAccount();
+      if (mountedRef.current) setVirtualAccount(va);
+    } catch {
+      // No active VA — try assigning one for the buyer.
+      try {
+        const assigned = await paymentsApi.assignVirtualAccount({
+          email: user?.email || '',
+          firstName: user?.firstName || '',
+          lastName: user?.lastName || '',
+          phone: user?.phone,
+        });
+        if (mountedRef.current) setVirtualAccount(assigned);
+      } catch (e: any) {
+        if (mountedRef.current) {
+          toast.show(e?.response?.data?.error || e?.message || 'Unable to create bank account for transfer', 'error');
+        }
+      }
+    }
+    if (mountedRef.current) setVaLoading(false);
+  }, [user, toast]);
+
+  useEffect(() => {
+    if (params.transactionId) loadVirtualAccount();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.transactionId]);
+
+  const handleBankTransferDone = () => {
+    toast.show('Checking transfer status…', 'info');
+    startPolling();
+  };
+
+  const hasDeliveryFee = (params.deliveryFee || 0) > 0;
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {/* Back button — icon only, per universal back-button convention */}
+      <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <Icons.ArrowLeft size={20} color={Colors.accent} />
+      </TouchableOpacity>
+
+      {funded ? (
+        <View style={styles.successCard}>
+          <View style={styles.successIcon}>
+            <Icons.CheckCircle size={40} color={Colors.success} />
+          </View>
+          <Text style={styles.successTitle}>Payment Confirmed — Funded!</Text>
+          <Text style={styles.successDesc}>
+            {fmtMoney(params.total, params.currency)} is now secured in escrow. Both you and the
+            seller can track the transaction in real time.
+          </Text>
+          <TouchableOpacity style={styles.timelineBtn} onPress={() => setShowTimeline(true)}>
+            <Icons.Clock size={16} color="#000" />
+            <Text style={styles.timelineBtnText}>View Status & Timeline</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.outlineBtn} onPress={() => navigation.goBack()}>
+            <Text style={styles.outlineBtnText}>Done</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <>
+          {/* Amount summary */}
+          <Text style={styles.title}>Complete Your Payment</Text>
+          <Text style={styles.subtitle}>{params.description || 'Escrow transaction'}</Text>
+
+          <View style={styles.breakdownCard}>
+            {params.sellerName ? (
+              <View style={styles.sellerRow}>
+                <View style={styles.sellerAvatar}>
+                  <Text style={styles.sellerAvatarText}>
+                    {(params.sellerName || 'S').charAt(0).toUpperCase()}
+                  </Text>
+                </View>
+                <View style={{flex: 1}}>
+                  <Text style={styles.sellerName} numberOfLines={1}>{params.sellerName}</Text>
+                  {params.sellerTrustScore != null && (
+                    <Text style={styles.sellerTrust}>Trust score: {params.sellerTrustScore.toFixed(0)}</Text>
+                  )}
+                </View>
+              </View>
+            ) : null}
+
+            <View style={styles.feeRow}>
+              <Text style={styles.feeLabel}>Item amount</Text>
+              <Text style={styles.feeValue}>{fmtMoney(params.amount, params.currency)}</Text>
+            </View>
+            {hasDeliveryFee && (
+              <View style={styles.feeRow}>
+                <Text style={styles.feeLabel}>Delivery fee</Text>
+                <Text style={styles.feeValue}>{fmtMoney(params.deliveryFee, params.currency)}</Text>
+              </View>
+            )}
+            <View style={styles.feeRow}>
+              <Text style={styles.feeLabel}>Platform fee (1%)</Text>
+              <Text style={styles.feeValue}>{fmtMoney(params.buyerFee, params.currency)}</Text>
+            </View>
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Total</Text>
+              <Text style={styles.totalValue}>{fmtMoney(params.total, params.currency)}</Text>
+            </View>
+          </View>
+
+          {/* Payment method: Paystack */}
+          <View style={styles.methodCard}>
+            <View style={styles.methodHeader}>
+              <View style={styles.methodIcon}><Icons.Shield size={18} color={Colors.accent} /></View>
+              <View style={{flex: 1}}>
+                <Text style={styles.methodTitle}>Pay with Card / Bank</Text>
+                <Text style={styles.methodDesc}>Secure checkout via Paystack (cards, USSD, bank transfer)</Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              style={[styles.primaryBtn, initializing && styles.btnDisabled]}
+              onPress={handlePaystack}
+              disabled={initializing}>
+              {initializing
+                ? <ActivityIndicator color="#000" size="small" />
+                : <Text style={styles.primaryBtnText}>Pay {fmtMoney(params.total, params.currency)}</Text>}
+            </TouchableOpacity>
+          </View>
+
+          {/* Payment method: BaaS bank transfer */}
+          <View style={styles.methodCard}>
+            <View style={styles.methodHeader}>
+              <View style={styles.methodIcon}><Icons.DollarSign size={18} color={Colors.escrow} /></View>
+              <View style={{flex: 1}}>
+                <Text style={styles.methodTitle}>Bank Transfer (BaaS)</Text>
+                <Text style={styles.methodDesc}>Transfer into a dedicated account to fund escrow</Text>
+              </View>
+            </View>
+
+            {vaLoading ? (
+              <ActivityIndicator color={Colors.accent} style={{marginVertical: Spacing.md}} />
+            ) : virtualAccount ? (
+              <View style={styles.vaBox}>
+                <View style={styles.vaRow}>
+                  <Text style={styles.vaLabel}>Bank</Text>
+                  <Text style={styles.vaValue}>{virtualAccount.bankName}</Text>
+                </View>
+                <View style={styles.vaRow}>
+                  <Text style={styles.vaLabel}>Account Number</Text>
+                  <Text style={[styles.vaValue, {fontFamily: 'monospace'}]}>{virtualAccount.accountNumber}</Text>
+                </View>
+                <View style={styles.vaRow}>
+                  <Text style={styles.vaLabel}>Account Name</Text>
+                  <Text style={styles.vaValue} numberOfLines={1}>{virtualAccount.accountName}</Text>
+                </View>
+                <TouchableOpacity style={styles.copyBtn} onPress={() => {
+                  Alert.alert('Bank Account', `${virtualAccount.bankName}\n${virtualAccount.accountNumber}\n${virtualAccount.accountName}`);
+                }}>
+                  <Icons.Copy size={14} color={Colors.accent} />
+                  <Text style={styles.copyBtnText}>View / Copy Details</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+
+            <TouchableOpacity style={styles.secondaryBtn} onPress={handleBankTransferDone} disabled={polling}>
+              {polling
+                ? <ActivityIndicator color={Colors.accent} size="small" />
+                : <Text style={styles.secondaryBtnText}>I've Transferred — Check Status</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.ghostBtn} onPress={loadVirtualAccount} disabled={vaLoading}>
+              <Text style={styles.ghostBtnText}>Refresh account details</Text>
+            </TouchableOpacity>
+          </View>
+
+          {polling && (
+            <View style={styles.pollingBanner}>
+              <ActivityIndicator color={Colors.accent} size="small" />
+              <Text style={styles.pollingText}>Waiting for payment confirmation…</Text>
+            </View>
+          )}
+        </>
+      )}
+
+      {/* Status + timeline modal (same for both parties) */}
+      <TransactionTimelineModal
+        visible={showTimeline}
+        transactionId={params.transactionId}
+        onClose={() => setShowTimeline(false)}
+      />
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {flex: 1, backgroundColor: Colors.dark.bg},
+  content: {padding: Spacing.lg, paddingBottom: 120},
+  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+    justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.lg},
+  title: {fontSize: FontSize['3xl'], fontWeight: '700', color: Colors.dark.text},
+  subtitle: {fontSize: FontSize.sm, color: Colors.dark.textMuted, marginTop: 4, lineHeight: 20},
+
+  breakdownCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+    borderRadius: Radius.xl, padding: Spacing.lg, marginTop: Spacing.lg, gap: Spacing.sm},
+  sellerRow: {flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.sm,
+    paddingBottom: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.dark.border},
+  sellerAvatar: {width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.accent,
+    justifyContent: 'center', alignItems: 'center'},
+  sellerAvatarText: {color: '#000', fontWeight: '800', fontSize: 18},
+  sellerName: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text},
+  sellerTrust: {fontSize: FontSize.xs, color: Colors.success, marginTop: 2},
+  feeRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4},
+  feeLabel: {fontSize: FontSize.sm, color: Colors.dark.textSecondary},
+  feeValue: {fontSize: FontSize.sm, color: Colors.dark.text, fontWeight: '500'},
+  totalRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    marginTop: Spacing.xs, paddingTop: Spacing.md, borderTopWidth: 1, borderTopColor: Colors.dark.border},
+  totalLabel: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text},
+  totalValue: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.accent},
+
+  methodCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+    borderRadius: Radius.xl, padding: Spacing.lg, marginTop: Spacing.lg, gap: Spacing.md},
+  methodHeader: {flexDirection: 'row', alignItems: 'center', gap: Spacing.md},
+  methodIcon: {width: 38, height: 38, borderRadius: 19, backgroundColor: Colors.dark.bgSecondary,
+    justifyContent: 'center', alignItems: 'center'},
+  methodTitle: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text},
+  methodDesc: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 2, lineHeight: 16},
+
+  primaryBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
+    alignItems: 'center', justifyContent: 'center', minHeight: 48},
+  primaryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
+  btnDisabled: {opacity: 0.6},
+  secondaryBtn: {borderWidth: 1.5, borderColor: Colors.accent, borderRadius: Radius.lg,
+    paddingVertical: Spacing.md, alignItems: 'center', justifyContent: 'center', minHeight: 48,
+    backgroundColor: Colors.accentLight},
+  secondaryBtnText: {color: Colors.accent, fontWeight: '700', fontSize: FontSize.md},
+  ghostBtn: {alignItems: 'center', paddingVertical: Spacing.xs},
+  ghostBtnText: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
+
+  vaBox: {backgroundColor: Colors.dark.bgSecondary, borderRadius: Radius.lg, borderWidth: 1,
+    borderColor: Colors.dark.border, padding: Spacing.md, gap: 6},
+  vaRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'},
+  vaLabel: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
+  vaValue: {fontSize: FontSize.sm, color: Colors.dark.text, fontWeight: '600'},
+  copyBtn: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: Spacing.sm, marginTop: Spacing.xs},
+  copyBtnText: {fontSize: FontSize.sm, color: Colors.accent, fontWeight: '600'},
+
+  pollingBanner: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.sm,
+    backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+    borderRadius: Radius.lg, padding: Spacing.md, marginTop: Spacing.lg},
+  pollingText: {fontSize: FontSize.sm, color: Colors.dark.textSecondary},
+
+  successCard: {alignItems: 'center', gap: Spacing.md, paddingVertical: '20%'},
+  successIcon: {width: 72, height: 72, borderRadius: 36, backgroundColor: Colors.successLight,
+    justifyContent: 'center', alignItems: 'center'},
+  successTitle: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.success, textAlign: 'center'},
+  successDesc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, textAlign: 'center', lineHeight: 20},
+  timelineBtn: {flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.accent,
+    borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl},
+  timelineBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
+  outlineBtn: {borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl,
+    borderWidth: 1, borderColor: Colors.dark.border, alignSelf: 'stretch', alignItems: 'center'},
+  outlineBtnText: {color: Colors.dark.textMuted, fontWeight: '600', fontSize: FontSize.md},
+});

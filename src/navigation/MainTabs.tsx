@@ -28,6 +28,7 @@ import EscrowCreationScreen from '../screens/transactions/EscrowCreationScreen';
 import DisputesScreen from '../screens/disputes/DisputesScreen';
 import DisputeDetailScreen from '../screens/disputes/DisputeDetailScreen';
 import PaymentLinksScreen from '../screens/payments/PaymentLinksScreen';
+import PaymentScreen from '../screens/payments/PaymentScreen';
 import CreatePaymentLinkScreen from '../screens/payments/CreatePaymentLinkScreen';
 import KycScreen from '../screens/kyc/KycScreen';
 import NotificationsScreen from '../screens/notifications/NotificationsScreen';
@@ -49,6 +50,7 @@ function TransactionStackScreen() {
       <TxnStack.Screen name="TransactionsList" component={TransactionsScreen} />
       <TxnStack.Screen name="TransactionDetail" component={TransactionDetailScreen} />
       <TxnStack.Screen name="CreateEscrow" component={EscrowCreationScreen} />
+      <TxnStack.Screen name="Payment" component={PaymentScreen} />
     </TxnStack.Navigator>
   );
 }
@@ -67,6 +69,7 @@ function MoreStackScreen() {
     <MoreStack.Navigator screenOptions={{headerShown: false}}>
       <MoreStack.Screen name="MoreMenu" component={MoreMenuScreen} />
       <MoreStack.Screen name="PaymentLinks" component={PaymentLinksScreen} />
+      <MoreStack.Screen name="Payment" component={PaymentScreen} />
       <MoreStack.Screen name="CreatePaymentLink" component={CreatePaymentLinkScreen} />
       <MoreStack.Screen name="Kyc" component={KycScreen} />
       <MoreStack.Screen name="Notifications" component={NotificationsScreen} />
