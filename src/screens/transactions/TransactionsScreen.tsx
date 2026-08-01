@@ -180,7 +180,7 @@ export default function TransactionsScreen({navigation}: any) {
 
       <Text style={styles.subtitle}>
         {isBuyer
-          ? 'Transactions you have accepted — item · seller · date · status · amount'
+          ? 'Transactions you have accepted'
           : 'Transactions you initiated and the buyer accepted'}
       </Text>
 

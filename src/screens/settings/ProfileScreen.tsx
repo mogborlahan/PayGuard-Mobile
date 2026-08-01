@@ -378,11 +378,11 @@ export default function ProfileScreen({navigation}: any) {
 
       </View>
 
-      {/* Security Info */}
+      {/* Security Info — plain-language reassurance (no technical jargon) */}
       <View style={styles.securityBanner}>
-        <Icons.Shield size={16} color={Colors.dark.textMuted} />
+        <Icons.Shield size={16} color={Colors.success} />
         <Text style={styles.securityText}>
-          Your account is protected with 256-bit encryption and secure escrow protocols.
+          Bank-grade security enabled.
         </Text>
       </View>
 
@@ -556,10 +556,10 @@ const styles = StyleSheet.create({
   actionBtnText: {flex: 1, fontSize: FontSize.md, color: Colors.dark.text, fontWeight: '500'},
 
   // Security
-  securityBanner: {flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm,
-    backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+  securityBanner: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
+    backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.successLight,
     borderRadius: Radius.md, padding: Spacing.lg, marginBottom: 40},
-  securityText: {flex: 1, fontSize: FontSize.xs, color: Colors.dark.textSecondary, lineHeight: 18},
+  securityText: {flex: 1, fontSize: FontSize.sm, color: Colors.success, lineHeight: 18, fontWeight: '600'},
 
   // Modal
   modalOverlay: {flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center',

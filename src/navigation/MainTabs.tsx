@@ -16,9 +16,10 @@ import {
   DisputeStackParamList,
   MoreStackParamList,
 } from '../types';
-import {Colors, Spacing, FontSize, Radius} from '../theme';
+import {Colors, FontSize, Radius} from '../theme';
 
 import {Icons} from '../icons';
+import {useAuth} from '../context/AuthContext';
 
 import DashboardScreen from '../screens/home/DashboardScreen';
 import TransactionsScreen from '../screens/transactions/TransactionsScreen';
@@ -80,11 +81,18 @@ function MoreStackScreen() {
 }
 
 function MoreMenuScreen({navigation}: any) {
+  // Escrow creation is a seller-only feature — in buyer view the More menu's
+  // escrow-creation entry points are hidden/relabeled accordingly.
+  const {activeRole} = useAuth();
+  const isBuyer = activeRole === 'Buyer';
+
   const menuItems = [
-    {title: 'Payment Links', route: 'PaymentLinks'},
+    // Buyers redeem links (verify UI), sellers create them — role-aware label.
+    {title: isBuyer ? 'Verify Payment Link' : 'Payment Links', route: 'PaymentLinks'},
     {title: 'Trust Profile', route: 'TrustScore'},
     {title: 'KYC Verification', route: 'Kyc'},
-    {title: 'Mock Flow (E2E)', route: 'MockFlow'},
+    // Mock Flow creates escrows — hidden for buyers (escrow creation is seller-only).
+    ...(isBuyer ? [] : [{title: 'Mock Flow (E2E)', route: 'MockFlow'}]),
     {title: 'Notifications', route: 'Notifications'},
     {title: 'Settings', route: 'Settings'},
     {title: 'About', route: 'About'},
