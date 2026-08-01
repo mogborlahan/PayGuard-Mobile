@@ -82,17 +82,19 @@ function MoreStackScreen() {
   );
 }
 
-// Resets the More stack to its root menu + the target screen so back
-// navigation never lands on intermediate screens (Kyc, TrustScore, etc.).
-// Works from anywhere: the action is routed to the navigator id "MoreStack".
+// Resets the More stack (the navigator this screen lives in) to its root
+// menu + the target screen, so back navigation never lands on intermediate
+// screens (Kyc, TrustScore, etc.). This is called from MoreMenuScreen with
+// the More stack's own navigation, so an UNTARGETED CommonActions.reset
+// applies to the current navigator. (Dispatching with target: 'MoreStack'
+// — the navigator id — is a silent no-op in React Navigation v7.)
 function resetMoreStack(navigation: any, screen: string) {
-  navigation?.dispatch({
-    ...CommonActions.reset({
+  navigation?.dispatch(
+    CommonActions.reset({
       index: 1,
       routes: [{name: 'MoreMenu'}, {name: screen}],
     }),
-    target: 'MoreStack',
-  });
+  );
 }
 
 function MoreMenuScreen({navigation}: any) {
@@ -170,11 +172,29 @@ function FloatingTabBar({state, navigation}: any) {
     }).start();
   };
 
-  // Resets the More stack to its root menu + the target screen so back
-  // navigation never lands on intermediate screens (Kyc, TrustScore, etc.).
+  // Resets the More stack to [MoreMenu, screen] so back navigation never
+  // lands on intermediate screens (Kyc, TrustScore, etc.). Dispatched from
+  // the tab bar, so it must target the More stack by its actual state key —
+  // id-based targeting ('MoreStack') is a silent no-op in React Navigation v7.
   const resetMoreTo = (screen: string) => {
     navigation?.navigate('More');
-    resetMoreStack(navigation, screen);
+    const moreKey = navigation
+      ?.getState()
+      ?.routes?.find((r: any) => r.name === 'More')?.state?.key;
+    if (moreKey) {
+      // Target the More stack by its actual state key — id-based targeting
+      // ('MoreStack') is a silent no-op in React Navigation v7.
+      navigation?.dispatch({
+        ...CommonActions.reset({
+          index: 1,
+          routes: [{name: 'MoreMenu'}, {name: screen}],
+        }),
+        target: moreKey,
+      });
+    } else {
+      // Fallback: if the More stack isn't initialized yet, just navigate there.
+      navigation?.navigate('More', {screen});
+    }
   };
 
   const go = (name: string) => {
@@ -191,14 +211,15 @@ function FloatingTabBar({state, navigation}: any) {
       // you stranded on a detail page inside that section.
       switch (name) {
         case 'Transactions':
-          navigation?.navigate('Transactions', {screen: 'TransactionsList'});
+          // pop: true — v7 idiom to pop back to an existing screen in the stack
+          navigation?.navigate('Transactions', {screen: 'TransactionsList', pop: true});
           break;
         case 'Escrow':
           // Escrow section routes to the Escrow Links page on a freshly reset stack
           resetMoreTo('PaymentLinks');
           break;
         case 'Disputes':
-          navigation?.navigate('Disputes', {screen: 'DisputesList'});
+          navigation?.navigate('Disputes', {screen: 'DisputesList', pop: true});
           break;
         case 'Profile':
           // Profile lives inside the More stack — reset the stack and open it
@@ -206,7 +227,7 @@ function FloatingTabBar({state, navigation}: any) {
           break;
         case 'More':
           // Always reset the More stack to its menu so every option is reachable
-          navigation?.navigate('More', {screen: 'MoreMenu'});
+          navigation?.navigate('More', {screen: 'MoreMenu', pop: true});
           break;
         default: // Home
           navigation?.navigate('Home');
