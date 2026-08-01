@@ -1,5 +1,5 @@
-import React, {useState, useEffect, useRef} from 'react';
-import {View, Text, TextInput, StyleSheet, ScrollView, TouchableOpacity, Modal, Alert, ActivityIndicator} from 'react-native';
+import React, {useState, useEffect, useCallback, useRef} from 'react';
+import {View, Text, TextInput, StyleSheet, ScrollView, TouchableOpacity, Modal, Alert, ActivityIndicator, RefreshControl} from 'react-native';
 import {useAuth} from '../../context/AuthContext';
 import {useToast} from '../../context/ToastContext';
 import {trustScoreApi} from '../../api/trustScore';
@@ -31,6 +31,7 @@ export default function ProfileScreen({navigation}: any) {
   const [trustData, setTrustData] = useState<TrustScoreSelfViewResponse | null>(null);
   const [kycStatus, setKycStatus] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const mountedRef = useRef(true);
 
   // Change Password Modal
@@ -54,20 +55,30 @@ export default function ProfileScreen({navigation}: any) {
   const [verifyLoading, setVerifyLoading] = useState(false);
   const {verifyEmail: verifyEmailAction} = useAuth();
 
+  const loadStats = useCallback(async () => {
+    try {
+      const [t, k] = await Promise.all([
+        trustScoreApi.getMyTrustScore(),
+        kycApi.getStatus().catch(() => null),
+      ]);
+      if (mountedRef.current) { setTrustData(t); setKycStatus(k); }
+    } catch {}
+  }, []);
+
   useEffect(() => {
     mountedRef.current = true;
     (async () => {
-      try {
-        const [t, k] = await Promise.all([
-          trustScoreApi.getMyTrustScore(),
-          kycApi.getStatus().catch(() => null),
-        ]);
-        if (mountedRef.current) { setTrustData(t); setKycStatus(k); }
-      } catch {}
+      await loadStats();
       if (mountedRef.current) setLoading(false);
     })();
     return () => { mountedRef.current = false; };
-  }, []);
+  }, [loadStats]);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await loadStats();
+    setRefreshing(false);
+  };
 
   const trustBand = trustData?.standingTier || 'N/A';
   const bandColorValue = tierColor(trustBand);
@@ -166,7 +177,8 @@ export default function ProfileScreen({navigation}: any) {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}>
       {/* Header */}
       <View style={styles.headerRow}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
@@ -176,9 +188,6 @@ export default function ProfileScreen({navigation}: any) {
           <Text style={styles.title}>Profile</Text>
           <Text style={styles.subtitle}>Your account details and settings</Text>
         </View>
-        <TouchableOpacity onPress={() => { setLoading(true); Promise.all([trustScoreApi.getMyTrustScore(), kycApi.getStatus().catch(() => null)]).then(([t, k]) => { if (mountedRef.current) { setTrustData(t); setKycStatus(k); } }).finally(() => { if (mountedRef.current) setLoading(false); })}} style={styles.refreshBtn}>
-          <Icons.Refresh size={18} color={Colors.accent} />
-        </TouchableOpacity>
       </View>
 
       {/* Profile Header */}
@@ -251,7 +260,6 @@ export default function ProfileScreen({navigation}: any) {
                 </TouchableOpacity>
                 {isBuyerView && (
                   <TouchableOpacity style={[styles.escrowActionBtn, styles.rotateBtn]} onPress={handleRotateEscrowId}>
-                    <Icons.Refresh size={14} color={Colors.warning} />
                     <Text style={[styles.escrowActionText, {color: Colors.warning}]}>Rotate</Text>
                   </TouchableOpacity>
                 )}
@@ -471,8 +479,6 @@ const styles = StyleSheet.create({
   headerTextWrap: {flex: 1},
   title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.dark.text},
   subtitle: {fontSize: FontSize.sm, color: Colors.dark.textMuted, marginTop: 2, lineHeight: 18},
-  refreshBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
-    justifyContent: 'center', alignItems: 'center', marginTop: 2},
 
   // Profile header
   profileHeader: {flexDirection: 'row', alignItems: 'center', gap: Spacing.lg, marginBottom: Spacing.xl},

@@ -359,7 +359,6 @@ export default function PaymentScreen({route, navigation}: any) {
                 style={styles.retryBtn}
                 onPress={startPolling}
                 activeOpacity={0.8}>
-                <Icons.Refresh size={16} color="#000" />
                 <Text style={styles.retryBtnText}>Try again</Text>
               </TouchableOpacity>
             </View>

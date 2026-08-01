@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
+import {CommonActions} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   MainTabParamList,
@@ -24,7 +25,6 @@ import {useAuth} from '../context/AuthContext';
 import DashboardScreen from '../screens/home/DashboardScreen';
 import TransactionsScreen from '../screens/transactions/TransactionsScreen';
 import TransactionDetailScreen from '../screens/transactions/TransactionDetailScreen';
-import EscrowCreationScreen from '../screens/transactions/EscrowCreationScreen';
 import DisputesScreen from '../screens/disputes/DisputesScreen';
 import DisputeDetailScreen from '../screens/disputes/DisputeDetailScreen';
 import PaymentLinksScreen from '../screens/payments/PaymentLinksScreen';
@@ -49,7 +49,6 @@ function TransactionStackScreen() {
     <TxnStack.Navigator screenOptions={{headerShown: false}}>
       <TxnStack.Screen name="TransactionsList" component={TransactionsScreen} />
       <TxnStack.Screen name="TransactionDetail" component={TransactionDetailScreen} />
-      <TxnStack.Screen name="CreateEscrow" component={EscrowCreationScreen} />
       <TxnStack.Screen name="Payment" component={PaymentScreen} />
     </TxnStack.Navigator>
   );
@@ -66,7 +65,7 @@ function DisputeStackScreen() {
 
 function MoreStackScreen() {
   return (
-    <MoreStack.Navigator screenOptions={{headerShown: false}}>
+    <MoreStack.Navigator id="MoreStack" screenOptions={{headerShown: false}}>
       <MoreStack.Screen name="MoreMenu" component={MoreMenuScreen} />
       <MoreStack.Screen name="PaymentLinks" component={PaymentLinksScreen} />
       <MoreStack.Screen name="Payment" component={PaymentScreen} />
@@ -84,14 +83,11 @@ function MoreStackScreen() {
 }
 
 function MoreMenuScreen({navigation}: any) {
-  // Escrow creation is a seller-only feature — in buyer view the More menu's
-  // escrow-creation entry points are hidden/relabeled accordingly.
+  // Mock Flow creates escrows — hidden for buyers (escrow creation is seller-only).
   const {activeRole} = useAuth();
   const isBuyer = activeRole === 'Buyer';
 
   const menuItems = [
-    // Buyers redeem links (verify UI), sellers create them — role-aware label.
-    {title: isBuyer ? 'Verify Payment Link' : 'Payment Links', route: 'PaymentLinks'},
     {title: 'Trust Profile', route: 'TrustScore'},
     {title: 'KYC Verification', route: 'Kyc'},
     // Mock Flow creates escrows — hidden for buyers (escrow creation is seller-only).
@@ -160,6 +156,19 @@ function FloatingTabBar({state, navigation}: any) {
     }).start();
   };
 
+  // Resets the More stack to its root menu + the target screen so back
+  // navigation never lands on intermediate screens (Kyc, TrustScore, etc.).
+  const resetMoreTo = (screen: string) => {
+    navigation?.navigate('More');
+    navigation?.dispatch({
+      ...CommonActions.reset({
+        index: 1,
+        routes: [{name: 'MoreMenu'}, {name: screen}],
+      }),
+      target: 'MoreStack',
+    });
+  };
+
   const go = (name: string) => {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -169,17 +178,30 @@ function FloatingTabBar({state, navigation}: any) {
     }
     // Small delay so the reveal animation starts before the screen switches
     setTimeout(() => {
-      if (name === 'Profile') {
-        // Profile lives inside the More stack — jump to the More tab and open it
-        navigation?.navigate('More', {screen: 'Profile'});
-      } else if (name === 'Escrow') {
-        // Escrow section routes to the Escrow Links (payment links) page
-        navigation?.navigate('More', {screen: 'PaymentLinks'});
-      } else if (name === 'More') {
-        // Always reset the More stack to its menu so every option is reachable
-        navigation?.navigate('More', {screen: 'MoreMenu'});
-      } else {
-        navigation?.navigate(name);
+      // Always route to each menu's default (root) page. Targeting the nested
+      // screen pops the stack back to it, so re-tapping a menu item never leaves
+      // you stranded on a detail page inside that section.
+      switch (name) {
+        case 'Transactions':
+          navigation?.navigate('Transactions', {screen: 'TransactionsList'});
+          break;
+        case 'Escrow':
+          // Escrow section routes to the Escrow Links page on a freshly reset stack
+          resetMoreTo('PaymentLinks');
+          break;
+        case 'Disputes':
+          navigation?.navigate('Disputes', {screen: 'DisputesList'});
+          break;
+        case 'Profile':
+          // Profile lives inside the More stack — reset the stack and open it
+          resetMoreTo('Profile');
+          break;
+        case 'More':
+          // Always reset the More stack to its menu so every option is reachable
+          navigation?.navigate('More', {screen: 'MoreMenu'});
+          break;
+        default: // Home
+          navigation?.navigate('Home');
       }
       busyRef.current = false;
     }, open ? 120 : 0);

@@ -78,10 +78,19 @@ export const SecureStorage = {
     return id;
   },
 
-  //  Clear all 
+  //  Clear all auth data 
+  // Preserves DEVICE_ID plus device-level prefs (API_BASE_URL, THEME) so the backend
+  // device binding (AuthService: "bound to another device") still matches on the next
+  // login — wiping the device id on logout made re-login impossible from the same device.
   async clearAll(): Promise<void> {
-    const keys: string[] = Object.values(KEYS);
-    for (const key of keys) {
+    const authKeys: string[] = [
+      KEYS.AUTH_TOKEN,
+      KEYS.REFRESH_TOKEN,
+      KEYS.USER_INFO,
+      KEYS.ACTIVE_ROLE,
+      KEYS.REG_TOKEN,
+    ];
+    for (const key of authKeys) {
       await AsyncStorageLib.removeItem(key);
     }
   },

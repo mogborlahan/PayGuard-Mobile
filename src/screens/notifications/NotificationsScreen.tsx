@@ -265,9 +265,6 @@ export default function NotificationsScreen({navigation}: any) {
           <Text style={styles.title}>Notifications</Text>
           <Text style={styles.subtitle}>Stay informed about your transactions</Text>
         </View>
-        <TouchableOpacity onPress={onRefresh} style={styles.refreshBtn}>
-          <Icons.Refresh size={18} color={Colors.accent} />
-        </TouchableOpacity>
       </View>
 
       {/* Action Row */}

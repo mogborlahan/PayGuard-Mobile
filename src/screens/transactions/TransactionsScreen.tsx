@@ -173,7 +173,7 @@ export default function TransactionsScreen({navigation}: any) {
         </View>
         {!isBuyer && (
           <TouchableOpacity style={styles.newBtn}
-            onPress={() => navigation.navigate('CreateEscrow')}>
+            onPress={() => navigation.navigate('More', {screen: 'PaymentLinks'})}>
             <Icons.PlusCircle size={16} color="#000" />
             <Text style={styles.newBtnText}> New</Text>
           </TouchableOpacity>

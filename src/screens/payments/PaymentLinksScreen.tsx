@@ -358,11 +358,7 @@ export default function PaymentLinksScreen({navigation}: any) {
             <Icons.PlusCircle size={14} color="#000" />
             <Text style={styles.headerGenerateBtnText}>Generate Link</Text>
           </TouchableOpacity>
-        ) : (
-          <TouchableOpacity onPress={onRefresh} style={styles.refreshBtn}>
-            <Icons.Refresh size={18} color={Colors.accent} />
-          </TouchableOpacity>
-        )}
+        ) : null}
       </View>
 
       {/* Analytics Stats Grid */}
@@ -488,8 +484,6 @@ const styles = StyleSheet.create({
   headerTextWrap: {flex: 1},
   title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.dark.text},
   subtitle: {fontSize: FontSize.sm, color: Colors.dark.textMuted, marginTop: 2, lineHeight: 18},
-  refreshBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
-    justifyContent: 'center', alignItems: 'center', marginTop: 2},
   headerGenerateBtn: {flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: Colors.accent,
     borderRadius: Radius.pill, paddingHorizontal: Spacing.md, paddingVertical: 8, marginTop: 2},
   headerGenerateBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.xs},

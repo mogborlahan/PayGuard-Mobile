@@ -84,7 +84,6 @@ export default function DisputesScreen({navigation}: any) {
             <Icons.AlertTriangle size={28} color={Colors.danger} />
             <Text style={styles.errorText}>{error}</Text>
             <TouchableOpacity style={styles.retryBtn} onPress={onRefresh}>
-              <Icons.Refresh size={16} color="#fff" />
               <Text style={styles.retryBtnText}>Try Again</Text>
             </TouchableOpacity>
           </View>

@@ -222,9 +222,6 @@ export default function KycScreen({navigation}: any) {
           <Text style={styles.title}>KYC Verification</Text>
           <Text style={styles.subtitle}>Complete verification to unlock platform features</Text>
         </View>
-        <TouchableOpacity onPress={onRefresh} style={styles.refreshBtn}>
-          <Icons.Refresh size={18} color={Colors.accent} />
-        </TouchableOpacity>
       </View>
 
       {/* Error Banner */}
@@ -505,8 +502,6 @@ const styles = StyleSheet.create({
   headerTextWrap: {flex: 1},
   title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.dark.text},
   subtitle: {fontSize: FontSize.sm, color: Colors.dark.textMuted, marginTop: 2, lineHeight: 18},
-  refreshBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
-    justifyContent: 'center', alignItems: 'center', marginTop: 2},
 
   // Error
   errorBanner: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
