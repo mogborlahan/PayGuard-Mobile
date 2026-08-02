@@ -50,7 +50,7 @@ function getStageDesc(key: string, isCompleted: boolean, isActive: boolean) {
 }
 
 export default function TransactionDetailScreen({route, navigation}: any) {
-  const {id} = route.params;
+  const {id, focusAction} = route.params;
   const {user} = useAuth();
   const [detail, setDetail] = useState<TransactionDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -130,6 +130,22 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   }, [id]);
 
   const isSeller = detail?.sellerId === user?.userId;
+
+  // Dashboard row CTA focus: open the matching action form ONCE per screen
+  // mount (e.g., 'dispatch' opens the seller dispatch form, 'confirm' opens
+  // the buyer delivery-PIN form). Non-form actions (fund/release/dispute)
+  // already render their buttons inline — no auto-trigger needed.
+  const focusAppliedRef = useRef(false);
+  useEffect(() => {
+    if (!detail || !focusAction || focusAppliedRef.current) return;
+    if (focusAction === 'dispatch' && detail.status === 'Funded' && isSeller) {
+      setShowDispatchForm(true);
+      focusAppliedRef.current = true;
+    } else if (focusAction === 'confirm' && detail.status === 'InProgress' && !isSeller) {
+      setShowPinForm(true);
+      focusAppliedRef.current = true;
+    }
+  }, [detail, focusAction, isSeller]);
 
   const handleAction = async (action: () => Promise<void>, msg: string) => {
     setBusy(true); setError(''); setSuccess('');

@@ -179,6 +179,23 @@ export default function DashboardScreen({navigation}: any) {
   function formatDate(d: string) { return d ? new Date(d).toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) : '-'; }
   function formatMoney(amount: number, currency = 'NGN') { return `${currency} ${(amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`; }
 
+  // Primary next action per role + status — the dashboard row CTA answers
+  // "what do I do now?" (design-review recommendation). Focus param opens the
+  // matching form on the detail screen.
+  function nextActionFor(t: TransactionResult, buyerView: boolean): {label: string; focus?: string} | null {
+    const s = t.status;
+    if (buyerView) {
+      if (s === 'AwaitingFunding') return {label: 'Fund Escrow', focus: 'fund'};
+      if (s === 'InProgress') return {label: 'Confirm Delivery', focus: 'confirm'};
+      if (s === 'Disputed') return {label: 'View Dispute'};
+      return null; // waiting on the seller (Funded/Delivered)
+    }
+    if (s === 'Funded') return {label: 'Start Delivery', focus: 'dispatch'};
+    if (s === 'Delivered') return {label: 'Release Payment', focus: 'release'};
+    if (s === 'Disputed') return {label: 'View Dispute'};
+    return null; // waiting on the buyer (AwaitingFunding/InProgress)
+  }
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}>
@@ -268,9 +285,12 @@ export default function DashboardScreen({navigation}: any) {
           {activeTxns.map(t => {
             const otherParty = isBuyer ? (t as any).sellerName : (t as any).buyerName;
             const partyName = otherParty || shortId(isBuyer ? (t as any).sellerId : (t as any).buyerId);
+            const action = nextActionFor(t, isBuyer);
+            const openDetail = (focusAction?: string) =>
+              navigation.navigate('Transactions', {screen: 'TransactionDetail', params: {id: t.id, focusAction}});
             return (
               <TouchableOpacity key={t.id} style={styles.txnRow}
-                onPress={() => navigation.navigate('Transactions', {screen: 'TransactionDetail', params: {id: t.id}})}>
+                onPress={() => openDetail()}>
                 <View style={styles.txnIconWrap}>
                   <Icons.Transactions size={16} color={Colors.info} />
                 </View>
@@ -281,6 +301,15 @@ export default function DashboardScreen({navigation}: any) {
                 <View style={{alignItems: 'flex-end', gap: 4}}>
                   <Text style={styles.txnAmountCell}>{formatMoney(t.amount)}</Text>
                   <StatusBadge status={t.status} size="sm" />
+                  {action && (
+                    <TouchableOpacity
+                      style={styles.txnCta}
+                      activeOpacity={0.8}
+                      onPress={() => openDetail(action.focus)}>
+                      <Text style={styles.txnCtaText}>{action.label}</Text>
+                      <Icons.ChevronRight size={12} color="#000" />
+                    </TouchableOpacity>
+                  )}
                 </View>
               </TouchableOpacity>
             );
@@ -613,6 +642,9 @@ const styles = StyleSheet.create({
   txnItemName: {fontSize: FontSize.sm, color: Colors.dark.text, fontWeight: '600'},
   txnParty: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 1},
   txnAmountCell: {fontSize: FontSize.sm, fontWeight: '700', color: Colors.dark.text},
+  txnCta: {flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: Colors.accent,
+    borderRadius: Radius.pill, paddingHorizontal: 14, paddingVertical: 8, minHeight: 40, marginTop: 2},
+  txnCtaText: {color: '#000', fontSize: 12, fontWeight: '700'},
 
   // Modal styles
   modalOverlay: {flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center', padding: Spacing.xl},
