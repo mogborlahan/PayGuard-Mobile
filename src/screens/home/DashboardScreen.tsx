@@ -11,6 +11,7 @@ import {TransactionResult, TrustScoreSelfViewResponse} from '../../types';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
 import {Icons} from '../../icons';
 import {resetMoreStackTo} from '../../navigation/resetMoreStack';
+import {progressFor} from '../../utils/transaction';
 import StatusBadge from '../../components/StatusBadge';
 import SkeletonLoader from '../../components/SkeletonLoader';
 import EmptyState from '../../components/EmptyState';
@@ -286,6 +287,7 @@ export default function DashboardScreen({navigation}: any) {
             const otherParty = isBuyer ? (t as any).sellerName : (t as any).buyerName;
             const partyName = otherParty || shortId(isBuyer ? (t as any).sellerId : (t as any).buyerId);
             const action = nextActionFor(t, isBuyer);
+            const txnProgress = progressFor(t.status);
             const openDetail = (focusAction?: string) =>
               navigation.navigate('Transactions', {screen: 'TransactionDetail', params: {id: t.id, focusAction}});
             return (
@@ -310,6 +312,17 @@ export default function DashboardScreen({navigation}: any) {
                       <Icons.ChevronRight size={12} color="#000" />
                     </TouchableOpacity>
                   )}
+                </View>
+                {/* Slim lifecycle progress bar anchored to the row bottom.
+                    Success color at 100% is unreachable on this surface (active
+                    rows exclude Released/Completed/Cancelled) but kept for
+                    parity with the detail-screen Progress card. */}
+                <View
+                  style={styles.txnProgressTrack}
+                  accessibilityRole="progressbar"
+                  accessibilityValue={{min: 0, max: 100, now: txnProgress}}
+                  accessibilityLabel={`${txnProgress}% complete`}>
+                  <View style={[styles.txnProgressFill, {width: `${txnProgress}%`}, txnProgress >= 100 && {backgroundColor: Colors.success}]} />
                 </View>
               </TouchableOpacity>
             );
@@ -645,6 +658,8 @@ const styles = StyleSheet.create({
   txnCta: {flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: Colors.accent,
     borderRadius: Radius.pill, paddingHorizontal: 14, paddingVertical: 8, minHeight: 40, marginTop: 2},
   txnCtaText: {color: '#000', fontSize: 12, fontWeight: '700'},
+  txnProgressTrack: {position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, backgroundColor: Colors.dark.bgSecondary},
+  txnProgressFill: {height: '100%', backgroundColor: Colors.accent, borderRadius: 1},
 
   // Modal styles
   modalOverlay: {flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center', padding: Spacing.xl},

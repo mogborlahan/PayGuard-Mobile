@@ -10,7 +10,7 @@ import StatusBadge from '../../components/StatusBadge';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import DeadlineTimer from '../../components/DeadlineTimer';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
-import {parseDescription} from '../../utils/transaction';
+import {parseDescription, progressFor} from '../../utils/transaction';
 import {useAuth} from '../../context/AuthContext';
 
 const stageDefs = [
@@ -355,7 +355,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   if (loading) return <LoadingSpinner />;
   if (!detail) return <View style={styles.container}><Text style={styles.notFound}>Transaction not found</Text></View>;
 
-  const progress = {'Pending': 10, 'AwaitingFunding': 20, 'Funded': 30, 'InProgress': 50, 'Delivered': 70, 'Released': 100, 'Completed': 100, 'Cancelled': 100}[detail.status] || 5;
+  const progress = progressFor(detail.status);
 
   function getEventTime(key: string, txn: TransactionDetail): string | null {
     if (key === 'Created' && txn.createdAt) return new Date(txn.createdAt).toLocaleString();
