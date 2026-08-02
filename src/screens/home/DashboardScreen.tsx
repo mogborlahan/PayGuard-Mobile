@@ -244,6 +244,7 @@ export default function DashboardScreen({navigation}: any) {
           </View>
         </View>
         <Text style={styles.heroAmount}>{formatMoney(fundsInEscrow)}</Text>
+        <Text style={styles.heroMicrocopy}>Held securely with our licensed banking partners</Text>
         <View style={styles.heroDivider} />
         <View style={styles.heroBottom}>
           <TouchableOpacity style={styles.heroStat} onPress={() => setShowTrustModal(true)} activeOpacity={0.7}>
@@ -629,7 +630,8 @@ const styles = StyleSheet.create({
   heroLabel: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5},
   heroBadge: {flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: Colors.accentLight, borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4},
   heroBadgeText: {fontSize: FontSize.xs, color: Colors.accent, fontWeight: '700'},
-  heroAmount: {fontSize: 32, fontWeight: '800', color: Colors.dark.text, letterSpacing: -0.5, marginBottom: Spacing.lg},
+  heroAmount: {fontSize: 32, fontWeight: '800', color: Colors.dark.text, letterSpacing: -0.5, marginBottom: 2},
+  heroMicrocopy: {fontSize: 11, color: Colors.dark.textMuted, marginBottom: Spacing.lg},
   heroDivider: {height: 1, backgroundColor: Colors.dark.border, marginBottom: Spacing.lg},
   heroBottom: {flexDirection: 'row', justifyContent: 'space-between'},
   heroStat: {flex: 1},
