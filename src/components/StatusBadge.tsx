@@ -1,6 +1,7 @@
 import React from 'react';
 import {View, Text, StyleSheet} from 'react-native';
 import {Colors, Radius, FontSize} from '../theme';
+import {Icons, IconName} from '../icons';
 
 interface Props {
   status: string;
@@ -15,46 +16,54 @@ function humanize(status: string): string {
     .replace(/^./, c => c.toUpperCase());
 }
 
-export default function StatusBadge({status, size = 'md'}: Props) {
-  // Semantic colors per the dashboard design review:
-  //   green  = completed / verified
-  //   blue   = in progress
-  //   amber  = awaiting user action
-  //   red    = dispute / failed
-  //   gray   = archived / cancelled
-  const getConfig = (s: string) => {
-    switch (s) {
-      case 'Pending':
-      case 'AwaitingFunding':
-        return {bg: Colors.warningLight, text: Colors.warning};
-      case 'Funded':
-      case 'InProgress':
-        return {bg: Colors.infoLight, text: Colors.info};
-      case 'Delivered':
-        // Delivered = item arrived, buyer must confirm/release — awaiting user action
-        return {bg: Colors.warningLight, text: Colors.warning};
-      case 'Released':
-      case 'Completed':
-      case 'Verified':
-      case 'Resolved':
-        return {bg: Colors.successLight, text: Colors.success};
-      case 'Disputed':
-        return {bg: Colors.dangerLight, text: Colors.danger};
-      case 'Cancelled':
-      case 'Rejected':
-      case 'Dismissed':
-      case 'Refunded':
-        return {bg: 'rgba(122,139,168,0.12)', text: Colors.dark.textMuted};
-      case 'Open':
-      case 'UnderReview':
-        return {bg: Colors.warningLight, text: Colors.warning};
-      default:
-        return {bg: Colors.accentLight, text: Colors.dark.textSecondary};
-    }
-  };
+// Semantic status colors + icon pairing per the dashboard design review:
+//   green  = completed / verified   (Check)
+//   blue   = in progress           (Send / Lock)
+//   amber  = awaiting user action  (Clock)
+//   red    = dispute / failed      (AlertTriangle / XCircle)
+//   gray   = archived / cancelled  (XCircle)
+// The icon dot pairs with color so statuses never rely on color alone.
+type StatusConfig = {bg: string; text: string; icon: IconName};
 
+const getConfig = (s: string): StatusConfig => {
+  switch (s) {
+    case 'Pending':
+    case 'AwaitingFunding':
+      return {bg: Colors.warningLight, text: Colors.warning, icon: 'Clock'};
+    case 'Funded':
+      // Funds secured in escrow — locked up
+      return {bg: Colors.infoLight, text: Colors.info, icon: 'Lock'};
+    case 'InProgress':
+      // Item dispatched / in transit
+      return {bg: Colors.infoLight, text: Colors.info, icon: 'Send'};
+    case 'Delivered':
+      // Delivered = item arrived, buyer must confirm/release — awaiting user action,
+      // so it pairs Clock (amber) rather than a checkmark which reads as "completed".
+      return {bg: Colors.warningLight, text: Colors.warning, icon: 'Clock'};
+    case 'Released':
+    case 'Completed':
+    case 'Verified':
+    case 'Resolved':
+      return {bg: Colors.successLight, text: Colors.success, icon: 'Check'};
+    case 'Disputed':
+      return {bg: Colors.dangerLight, text: Colors.danger, icon: 'AlertTriangle'};
+    case 'Cancelled':
+    case 'Rejected':
+    case 'Dismissed':
+    case 'Refunded':
+      return {bg: 'rgba(122,139,168,0.12)', text: Colors.dark.textMuted, icon: 'XCircle'};
+    case 'Open':
+    case 'UnderReview':
+      return {bg: Colors.warningLight, text: Colors.warning, icon: 'Clock'};
+    default:
+      return {bg: Colors.accentLight, text: Colors.dark.textSecondary, icon: 'Info'};
+  }
+};
+
+export default function StatusBadge({status, size = 'md'}: Props) {
   const config = getConfig(status);
   const isSmall = size === 'sm';
+  const Icon = Icons[config.icon];
 
   return (
     <View
@@ -63,6 +72,7 @@ export default function StatusBadge({status, size = 'md'}: Props) {
         {backgroundColor: config.bg},
         isSmall && styles.small,
       ]}>
+      <Icon size={isSmall ? 10 : 12} color={config.text} />
       <Text
         style={[
           styles.text,
@@ -83,8 +93,11 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     minHeight: 22,
     justifyContent: 'center',
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 5,
   },
-  small: {paddingVertical: 2, paddingHorizontal: 8, minHeight: 20},
+  small: {paddingVertical: 2, paddingHorizontal: 8, minHeight: 20, gap: 4},
   text: {fontSize: FontSize.xs, fontWeight: '700', letterSpacing: 0.2},
   smallText: {fontSize: 11},
 });
