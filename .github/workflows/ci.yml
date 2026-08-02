@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # Every release must be documented: the CHANGELOG.md must contain a heading
+  # matching the current package.json version, or the PR/push fails.
+  changelog-version-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify CHANGELOG covers the current package.json version
+        run: |
+          [ -f CHANGELOG.md ] || { echo "::error::CHANGELOG.md is missing"; exit 1; }
+          version=$(node -p "require('./package.json').version")
+          echo "package.json version: $version"
+          escaped=$(printf '%s' "$version" | sed 's/\./\\./g')
+          if ! grep -qE "^## \\[${escaped}\\]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md is missing an entry for version $version"
+            echo "Add a section like:  ## [$version] - $(date +%Y-%m-%d)"
+            exit 1
+          fi
+          echo "CHANGELOG entry found for $version"
