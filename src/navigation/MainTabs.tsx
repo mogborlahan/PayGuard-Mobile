@@ -21,6 +21,7 @@ import {Colors, FontSize, Radius} from '../theme';
 
 import {Icons} from '../icons';
 import {useAuth} from '../context/AuthContext';
+import {resetMoreStackTo} from './resetMoreStack';
 
 import DashboardScreen from '../screens/home/DashboardScreen';
 import TransactionsScreen from '../screens/transactions/TransactionsScreen';
@@ -173,28 +174,9 @@ function FloatingTabBar({state, navigation}: any) {
   };
 
   // Resets the More stack to [MoreMenu, screen] so back navigation never
-  // lands on intermediate screens (Kyc, TrustScore, etc.). Dispatched from
-  // the tab bar, so it must target the More stack by its actual state key —
-  // id-based targeting ('MoreStack') is a silent no-op in React Navigation v7.
+  // lands on intermediate screens (Kyc, TrustScore, etc.).
   const resetMoreTo = (screen: string) => {
-    navigation?.navigate('More');
-    const moreKey = navigation
-      ?.getState()
-      ?.routes?.find((r: any) => r.name === 'More')?.state?.key;
-    if (moreKey) {
-      // Target the More stack by its actual state key — id-based targeting
-      // ('MoreStack') is a silent no-op in React Navigation v7.
-      navigation?.dispatch({
-        ...CommonActions.reset({
-          index: 1,
-          routes: [{name: 'MoreMenu'}, {name: screen}],
-        }),
-        target: moreKey,
-      });
-    } else {
-      // Fallback: if the More stack isn't initialized yet, just navigate there.
-      navigation?.navigate('More', {screen});
-    }
+    resetMoreStackTo(navigation, screen);
   };
 
   const go = (name: string) => {

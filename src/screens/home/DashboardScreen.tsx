@@ -10,6 +10,7 @@ import {paymentLinkApi} from '../../api/paymentLink';
 import {TransactionResult, TrustScoreSelfViewResponse} from '../../types';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
 import {Icons} from '../../icons';
+import {resetMoreStackTo} from '../../navigation/resetMoreStack';
 import StatusBadge from '../../components/StatusBadge';
 import SkeletonLoader from '../../components/SkeletonLoader';
 import EmptyState from '../../components/EmptyState';
@@ -301,7 +302,7 @@ export default function DashboardScreen({navigation}: any) {
               <Text style={styles.qaLabel}>Transactions</Text>
               <Text style={styles.qaDesc}>View your escrows</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('More', {screen: 'PaymentLinks'})} activeOpacity={0.7}>
+            <TouchableOpacity style={styles.quickTile} onPress={() => resetMoreStackTo(navigation, 'PaymentLinks')} activeOpacity={0.7}>
               <View style={[styles.qaIconWrap, {backgroundColor: Colors.escrowLight}]}><Icons.PaymentLinks size={20} color={Colors.escrow} /></View>
               <Text style={styles.qaLabel}>Payment Links</Text>
               <Text style={styles.qaDesc}>Browse items</Text>
@@ -322,7 +323,7 @@ export default function DashboardScreen({navigation}: any) {
           </>
         ) : (
           <>
-            <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('More', {screen: 'PaymentLinks'})} activeOpacity={0.7}>
+            <TouchableOpacity style={styles.quickTile} onPress={() => resetMoreStackTo(navigation, 'PaymentLinks')} activeOpacity={0.7}>
               <View style={[styles.qaIconWrap, {backgroundColor: Colors.escrowLight}]}><Icons.PaymentLinks size={20} color={Colors.escrow} /></View>
               <Text style={styles.qaLabel}>New Escrow</Text>
               <Text style={styles.qaDesc}>Create a payment link</Text>
@@ -344,7 +345,7 @@ export default function DashboardScreen({navigation}: any) {
                 <Text style={styles.qaDesc}>Verify your identity</Text>
               </TouchableOpacity>
             ) : (
-              <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('More', {screen: 'CreatePaymentLink'})} activeOpacity={0.7}>
+              <TouchableOpacity style={styles.quickTile} onPress={() => resetMoreStackTo(navigation, 'CreatePaymentLink')} activeOpacity={0.7}>
                 <View style={[styles.qaIconWrap, {backgroundColor: Colors.infoLight}]}><Icons.PlusCircle size={20} color={Colors.info} /></View>
                 <Text style={styles.qaLabel}>Generate Link</Text>
                 <Text style={styles.qaDesc}>Create a payment link</Text>
@@ -358,7 +359,7 @@ export default function DashboardScreen({navigation}: any) {
       {txns.length === 0 && !isBuyer && (
         <EmptyState icon="" title="No escrows yet"
           message="Create your first escrow transaction or payment link to get started."
-          actionLabel="New Escrow" onAction={() => navigation.navigate('More', {screen: 'PaymentLinks'})} />
+          actionLabel="New Escrow" onAction={() => resetMoreStackTo(navigation, 'PaymentLinks')} />
       )}
       {txns.length === 0 && isBuyer && (
         <EmptyState icon="" title="No transactions yet"
