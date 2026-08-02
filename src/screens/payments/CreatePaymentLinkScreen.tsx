@@ -145,7 +145,7 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
     return (
       <View style={styles.container}>
         <View style={styles.content}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
             <Icons.ArrowLeft size={20} color={Colors.accent} />
           </TouchableOpacity>
           <View style={styles.successCard}>
@@ -179,7 +179,7 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
     return (
       <View style={styles.container}>
         <View style={styles.content}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
             <Icons.ArrowLeft size={20} color={Colors.accent} />
           </TouchableOpacity>
           <View style={styles.centerCard}>
@@ -199,7 +199,7 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {/* Header */}
       <View style={styles.headerRow}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
           <Icons.ArrowLeft size={20} color={Colors.accent} />
         </TouchableOpacity>
         <View style={styles.headerTextWrap}>

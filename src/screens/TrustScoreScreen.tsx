@@ -214,7 +214,7 @@ export default function TrustScoreScreen({navigation}: any) {
         />
       }>
       {/* Header */}
-      <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+      <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
         <Icons.ArrowLeft size={20} color={Colors.accent} />
       </TouchableOpacity>
 
@@ -835,7 +835,7 @@ const styles = StyleSheet.create({
   appealBtn: {
     marginTop: Spacing.sm,
     alignSelf: 'flex-start',
-    minHeight: 40,
+    minHeight: 48,
     justifyContent: 'center',
     backgroundColor: 'rgba(96,165,250,0.1)',
     borderRadius: Radius.pill,

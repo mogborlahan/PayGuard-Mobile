@@ -167,7 +167,7 @@ export default function NotificationsScreen({navigation}: any) {
       <View style={styles.container}>
         <View style={styles.content}>
           <View style={styles.headerRow}>
-            <TouchableOpacity onPress={togglePrefs} style={styles.backBtn}>
+            <TouchableOpacity onPress={togglePrefs} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
               <Icons.ArrowLeft size={20} color={Colors.accent} />
             </TouchableOpacity>
             <View style={styles.headerTextWrap}>
@@ -258,7 +258,7 @@ export default function NotificationsScreen({navigation}: any) {
 
       {/* Header */}
       <View style={styles.headerRow}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
           <Icons.ArrowLeft size={20} color={Colors.accent} />
         </TouchableOpacity>
         <View style={styles.headerTextWrap}>
@@ -389,14 +389,14 @@ const styles = StyleSheet.create({
   headerTextWrap: {flex: 1},
   title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.dark.text},
   subtitle: {fontSize: FontSize.sm, color: Colors.dark.textMuted, marginTop: 2, lineHeight: 18},
-  refreshBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+  refreshBtn: {width: 48, height: 48, borderRadius: 24, backgroundColor: Colors.dark.surfaceHover,
     justifyContent: 'center', alignItems: 'center', marginTop: 2},
 
   // Action row
   actionRow: {flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.md, flexWrap: 'wrap'},
   actionBadge: {flexDirection: 'row', alignItems: 'center', gap: 4,
     backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
-    borderRadius: Radius.pill, paddingVertical: 6, paddingHorizontal: Spacing.md, minHeight: 32},
+    borderRadius: Radius.pill, paddingVertical: 8, paddingHorizontal: Spacing.md, minHeight: 48},
   actionBadgeText: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontWeight: '500'},
 
   // Filter

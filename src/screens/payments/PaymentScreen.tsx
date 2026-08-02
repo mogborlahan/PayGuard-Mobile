@@ -195,7 +195,7 @@ export default function PaymentScreen({route, navigation}: any) {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {/* Back button — icon only, per universal back-button convention */}
-      <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+      <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
         <Icons.ArrowLeft size={20} color={Colors.accent} />
       </TouchableOpacity>
 
@@ -417,7 +417,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md, alignItems: 'center', justifyContent: 'center', minHeight: 48,
     backgroundColor: Colors.accentLight},
   secondaryBtnText: {color: Colors.accent, fontWeight: '700', fontSize: FontSize.md},
-  ghostBtn: {alignItems: 'center', paddingVertical: Spacing.xs},
+  ghostBtn: {alignItems: 'center', paddingVertical: Spacing.xs, minHeight: 48, justifyContent: 'center'},
   ghostBtnText: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
 
   vaBox: {backgroundColor: Colors.dark.bgSecondary, borderRadius: Radius.lg, borderWidth: 1,
@@ -435,7 +435,7 @@ const styles = StyleSheet.create({
   pollingText: {fontSize: FontSize.sm, color: Colors.dark.textSecondary},
 
   mockBtn: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    paddingVertical: Spacing.sm, marginTop: Spacing.lg, borderWidth: 1, borderStyle: 'dashed',
+    paddingVertical: Spacing.sm, minHeight: 48, marginTop: Spacing.lg, borderWidth: 1, borderStyle: 'dashed',
     borderColor: Colors.dark.border, borderRadius: Radius.lg},
   mockBtnText: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontWeight: '600'},
 

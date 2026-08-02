@@ -48,7 +48,7 @@ export default function ForgotPasswordScreen({navigation}: any) {
   return (
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
           <Icons.ArrowLeft size={20} color={Colors.accent} />
         </TouchableOpacity>
         <View style={styles.brand}>

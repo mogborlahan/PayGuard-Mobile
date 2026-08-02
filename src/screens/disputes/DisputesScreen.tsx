@@ -98,7 +98,7 @@ export default function DisputesScreen({navigation}: any) {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs}>
           {['All', 'Open', 'UnderReview', 'Resolved', 'Dismissed'].map(tab => (
             <TouchableOpacity key={tab} style={[styles.tab, filter === tab && styles.tabActive]}
-              onPress={() => setFilter(tab)}>
+              onPress={() => setFilter(tab)} hitSlop={{top: 2, bottom: 2, left: 4, right: 4}}>
               <Text style={[styles.tabText, filter === tab && styles.tabTextActive]}>{tab}</Text>
             </TouchableOpacity>
           ))}
@@ -244,7 +244,7 @@ const styles = StyleSheet.create({
   title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.dark.text},
   hintText: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontStyle: 'italic', marginBottom: Spacing.md, paddingLeft: 4},
   tabs: {marginBottom: Spacing.lg},
-  tab: {paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, borderRadius: Radius.pill,
+  tab: {paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, minHeight: 44, borderRadius: Radius.pill,
     borderWidth: 1.5, borderColor: Colors.dark.border, marginRight: Spacing.sm},
   tabActive: {backgroundColor: Colors.accent, borderColor: Colors.accent},
   tabText: {fontSize: FontSize.sm, fontWeight: '500', color: Colors.dark.textSecondary},
@@ -265,7 +265,7 @@ const styles = StyleSheet.create({
   errorBanner: {backgroundColor: Colors.dangerLight, borderWidth: 1, borderColor: Colors.danger,
     borderRadius: Radius.lg, padding: Spacing.lg, marginBottom: Spacing.lg, alignItems: 'center'},
   errorText: {color: Colors.danger, fontSize: FontSize.md, textAlign: 'center', fontWeight: '500', marginBottom: Spacing.md, lineHeight: 22},
-  retryBtn: {flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.danger, borderRadius: Radius.pill, paddingHorizontal: Spacing.xl, paddingVertical: Spacing.sm},
+  retryBtn: {flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.danger, borderRadius: Radius.pill, paddingHorizontal: Spacing.xl, paddingVertical: Spacing.sm, minHeight: 48},
   retryBtnText: {color: '#fff', fontWeight: '700', fontSize: FontSize.sm},
   modalOverlay: {
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,

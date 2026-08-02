@@ -202,7 +202,7 @@ export default function TransactionsScreen({navigation}: any) {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs}>
         {TABS.map(tab => (
           <TouchableOpacity key={tab} style={[styles.tab, activeTab === tab && styles.tabActive]}
-            onPress={() => setActiveTab(tab)}>
+            onPress={() => setActiveTab(tab)} hitSlop={{top: 2, bottom: 2, left: 4, right: 4}}>
             <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
               {tab === 'InProgress' ? 'In Progress' : tab}
             </Text>
@@ -411,14 +411,14 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
     lineHeight: 16,
   },
-  newBtn: {flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.accent, borderRadius: Radius.sm, paddingVertical: 6, paddingHorizontal: Spacing.md},
+  newBtn: {flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.accent, borderRadius: Radius.sm, paddingVertical: 6, paddingHorizontal: Spacing.md, minHeight: 48},
   newBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.sm},
   searchBar: {flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.dark.bgSecondary,
     borderWidth: 1.5, borderColor: Colors.dark.border, borderRadius: Radius.lg,
     paddingHorizontal: Spacing.md, marginBottom: Spacing.md},
   searchInput: {flex: 1, paddingVertical: Spacing.md, color: Colors.dark.text, fontSize: FontSize.md, marginLeft: Spacing.sm},
   tabs: {marginBottom: Spacing.lg},
-  tab: {paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, borderRadius: Radius.pill,
+  tab: {paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, minHeight: 44, borderRadius: Radius.pill,
     borderWidth: 1.5, borderColor: Colors.dark.border, marginRight: Spacing.sm},
   tabActive: {backgroundColor: Colors.accent, borderColor: Colors.accent},
   tabText: {fontSize: FontSize.sm, fontWeight: '500', color: Colors.dark.textSecondary},
@@ -450,16 +450,16 @@ const styles = StyleSheet.create({
   sellerActions: {flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.lg},
   viewBtn: {flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center',
     borderRadius: Radius.lg, borderWidth: 1.5, borderColor: Colors.accent,
-    backgroundColor: Colors.accentLight, padding: Spacing.md, minHeight: 44},
+    backgroundColor: Colors.accentLight, padding: Spacing.md, minHeight: 48},
   viewBtnText: {color: Colors.accent, fontWeight: '700', fontSize: FontSize.md},
   timelineBtn: {flexDirection: 'row', justifyContent: 'center', alignItems: 'center',
     borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.dark.border,
-    backgroundColor: Colors.dark.bgSecondary, paddingHorizontal: Spacing.md, minHeight: 44},
+    backgroundColor: Colors.dark.bgSecondary, paddingHorizontal: Spacing.md, minHeight: 48},
   timelineBtnText: {color: Colors.accent, fontWeight: '600', fontSize: FontSize.sm},
-  timelineQuickBtn: {flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end', marginTop: Spacing.sm},
+  timelineQuickBtn: {flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end', marginTop: Spacing.sm, paddingVertical: 8, minHeight: 48},
   timelineQuickText: {fontSize: FontSize.xs, color: Colors.accent, fontWeight: '600'},
   dispatchBtn: {flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center',
-    backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.md, minHeight: 44},
+    backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.md, minHeight: 48},
   dispatchBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
   dispatchedBtn: {backgroundColor: Colors.dark.bgSecondary, borderWidth: 1.5, borderColor: Colors.dark.border, opacity: 0.6},
   dispatchedBtnText: {color: Colors.dark.textMuted, fontWeight: '700', fontSize: FontSize.md},
@@ -480,7 +480,7 @@ const styles = StyleSheet.create({
   dispatchTypeTextActive: {color: Colors.accent},
   input: {backgroundColor: Colors.dark.bgSecondary, borderWidth: 1.5, borderColor: Colors.dark.border,
     borderRadius: Radius.lg, padding: Spacing.md, color: Colors.dark.text, fontSize: FontSize.md, marginBottom: Spacing.md},
-  ackRow: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.sm, marginBottom: Spacing.sm},
+  ackRow: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.sm, minHeight: 48, marginBottom: Spacing.sm},
   ackCheckbox: {width: 22, height: 22, borderRadius: 4, borderWidth: 2, borderColor: Colors.dark.border,
     alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.dark.bgSecondary},
   ackCheckboxActive: {borderColor: Colors.accent, backgroundColor: Colors.accent},

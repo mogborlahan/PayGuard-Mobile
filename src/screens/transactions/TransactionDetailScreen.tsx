@@ -437,7 +437,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+      <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
         <Icons.ArrowLeft size={20} color={Colors.accent} />
       </TouchableOpacity>
 

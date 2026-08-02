@@ -144,7 +144,7 @@ export default function EscrowCreationScreen({navigation}: any) {
     return (
       <View style={styles.container}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
             <Icons.ArrowLeft size={20} color={Colors.accent} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>New Escrow</Text>
@@ -170,7 +170,7 @@ export default function EscrowCreationScreen({navigation}: any) {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
           <Icons.ArrowLeft size={20} color={Colors.accent} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>New Escrow</Text>

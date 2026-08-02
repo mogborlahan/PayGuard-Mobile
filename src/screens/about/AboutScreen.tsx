@@ -7,7 +7,7 @@ import {Icons} from '../../icons';
 export default function AboutScreen({navigation}: any) {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} activeOpacity={0.7}>
+      <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}} activeOpacity={0.7}>
         <Icons.ArrowLeft size={20} color={Colors.accent} />
       </TouchableOpacity>
 

@@ -50,7 +50,7 @@ export default function SettingsScreen({navigation}: any) {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+      <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
         <Icons.ArrowLeft size={20} color={Colors.accent} />
       </TouchableOpacity>
       <Text style={styles.title}>Settings</Text>

@@ -204,7 +204,7 @@ export default function DashboardScreen({navigation}: any) {
       {/* Header */}
       <View style={styles.headerRow}>
         <View style={styles.headerLeft}>
-          <TouchableOpacity style={styles.avatar} onPress={() => navigation.navigate('More', {screen: 'Profile'})} activeOpacity={0.8}>
+          <TouchableOpacity style={styles.avatar} onPress={() => navigation.navigate('More', {screen: 'Profile'})} hitSlop={{top: 2, bottom: 2, left: 2, right: 2}} activeOpacity={0.8}>
             <Text style={styles.avatarText}>{initials}</Text>
           </TouchableOpacity>
           <View>
@@ -215,6 +215,7 @@ export default function DashboardScreen({navigation}: any) {
         <TouchableOpacity
           style={[styles.rolePill, isBuyer ? styles.rolePillBuyer : styles.rolePillSeller]}
           onPress={handleSwitchRole}
+          hitSlop={{top: 2, bottom: 2, left: 2, right: 2}}
           activeOpacity={0.8}>
           <Icons.Users size={12} color={isBuyer ? Colors.info : Colors.success} />
           <Text style={[styles.rolePillText, {color: isBuyer ? Colors.info : Colors.success}]}>{activeRole}</Text>
@@ -612,7 +613,7 @@ const styles = StyleSheet.create({
   avatarText: {color: '#000', fontWeight: '800', fontSize: 18},
   greeting: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
   userName: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.dark.text},
-  rolePill: {flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: Spacing.md, paddingVertical: 6, borderRadius: Radius.pill, borderWidth: 1.5},
+  rolePill: {flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: Spacing.md, paddingVertical: 6, minHeight: 44, borderRadius: Radius.pill, borderWidth: 1.5},
   rolePillBuyer: {borderColor: 'rgba(96,165,250,0.4)', backgroundColor: 'rgba(96,165,250,0.10)'},
   rolePillSeller: {borderColor: 'rgba(34,197,94,0.4)', backgroundColor: 'rgba(34,197,94,0.10)'},
   rolePillText: {fontSize: FontSize.sm, fontWeight: '700'},
@@ -658,7 +659,7 @@ const styles = StyleSheet.create({
   txnParty: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 1},
   txnAmountCell: {fontSize: FontSize.sm, fontWeight: '700', color: Colors.dark.text},
   txnCta: {flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: Colors.accent,
-    borderRadius: Radius.pill, paddingHorizontal: 14, paddingVertical: 8, minHeight: 40, marginTop: 2},
+    borderRadius: Radius.pill, paddingHorizontal: 14, paddingVertical: 8, minHeight: 48, marginTop: 2},
   txnCtaText: {color: '#000', fontSize: 12, fontWeight: '700'},
   txnProgressTrack: {position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, backgroundColor: Colors.dark.bgSecondary},
   txnProgressFill: {height: '100%', backgroundColor: Colors.accent, borderRadius: 1},
@@ -691,7 +692,7 @@ const styles = StyleSheet.create({
   changeRow: {flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: Colors.dark.border},
   changeDate: {fontSize: 11, color: Colors.dark.textMuted, minWidth: 45},
   changeLabel: {flex: 1, fontSize: FontSize.sm, color: Colors.dark.text},
-  appealBtn: {backgroundColor: Colors.warningLight, borderRadius: Radius.pill, minHeight: 40, justifyContent: 'center', paddingHorizontal: Spacing.md, paddingVertical: 4},
+  appealBtn: {backgroundColor: Colors.warningLight, borderRadius: Radius.pill, minHeight: 48, justifyContent: 'center', paddingHorizontal: Spacing.md, paddingVertical: 4},
   appealBtnText: {fontSize: FontSize.sm, color: Colors.warning, fontWeight: '700'},
   verifyAmount: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.accent},
   verifySeller: {fontSize: FontSize.lg, fontWeight: '600', color: Colors.dark.text, marginTop: 4},

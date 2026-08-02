@@ -198,7 +198,7 @@ export default function PaymentLinksScreen({navigation}: any) {
       <ScrollView style={styles.container} contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}>
         <View style={styles.headerRow}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
             <Icons.ArrowLeft size={20} color={Colors.accent} />
           </TouchableOpacity>
           <View style={styles.headerTextWrap}>
@@ -345,7 +345,7 @@ export default function PaymentLinksScreen({navigation}: any) {
 
       {/* Header */}
       <View style={styles.headerRow}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
           <Icons.ArrowLeft size={20} color={Colors.accent} />
         </TouchableOpacity>
         <View style={styles.headerTextWrap}>
@@ -527,7 +527,7 @@ const styles = StyleSheet.create({
   // Link actions
   linkActions: {flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.sm, paddingTop: Spacing.sm,
     borderTopWidth: 1, borderTopColor: Colors.dark.border},
-  actionBtn: {flexDirection: 'row', alignItems: 'center', gap: 4},
+  actionBtn: {flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 8, minHeight: 48},
   actionBtnText: {fontSize: FontSize.xs, color: Colors.accent, fontWeight: '500'},
 
   // Buyer view
