@@ -275,6 +275,7 @@ export default function DashboardScreen({navigation}: any) {
                   <Icons.Transactions size={16} color={Colors.info} />
                 </View>
                 <View style={{flex: 1}}>
+                  <Text style={styles.txnItemName} numberOfLines={1}>{t.description || shortId(t.reference)}</Text>
                   <Text style={styles.txnParty}>{partyName} · {formatDate(t.createdAt)}</Text>
                 </View>
                 <View style={{alignItems: 'flex-end', gap: 4}}>
