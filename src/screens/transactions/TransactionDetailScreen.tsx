@@ -471,7 +471,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           </View>
         ))}
         <View style={styles.trustSection}>
-          <Text style={styles.trustBadge}> Funds in Escrow</Text>
+          <Text style={styles.trustBadge}> Escrow Protected</Text>
           <Text style={styles.trustBadge}> Immutable Ledger</Text>
         </View>
       </View>

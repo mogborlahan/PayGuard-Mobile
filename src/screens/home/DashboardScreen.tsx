@@ -219,7 +219,7 @@ export default function DashboardScreen({navigation}: any) {
       <View style={styles.heroCard}>
         <View style={styles.heroGlow} />
         <View style={styles.heroTop}>
-          <Text style={styles.heroLabel}>Funds in Escrow</Text>
+          <Text style={styles.heroLabel}>Active Escrow Value</Text>
           <View style={styles.heroBadge}>
             <Icons.Shield size={11} color={Colors.accent} />
             <Text style={styles.heroBadgeText}>{activeTxns.length} active</Text>
