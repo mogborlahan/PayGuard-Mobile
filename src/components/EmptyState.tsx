@@ -52,6 +52,9 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     paddingHorizontal: Spacing['2xl'],
     borderRadius: Radius.lg,
-  },
-  buttonText: {color: '#fff', fontWeight: '600', fontSize: FontSize.lg},
+  
+    justifyContent: 'center',
+    alignItems: 'center',},
+  buttonText: {color: '#fff', fontWeight: '600', fontSize: FontSize.lg,
+    textAlign: 'center',},
 });

@@ -1,7 +1,7 @@
 import React, {createContext, useContext, useState, useEffect, useCallback} from 'react';
 import {SecureStorage} from '../utils/storage';
 import {authApi} from '../api/auth';
-import {getApiClient, resetApiClient} from '../api/client';
+import {resetApiClient} from '../api/client';
 import {RegisterResponse, UserInfo, UserRole} from '../types';
 
 const ADMIN_ROLES = ['Admin', 'SuperAdmin', 'SupportAgent'];
@@ -17,7 +17,7 @@ interface AuthContextType {
   isBlockedAsAdmin: boolean;
   activeRole: UserRole;
   login: (emailOrUsername: string, password: string) => Promise<string | null>;
-  registerNin: (nin: string, consentToNinVerification?: boolean) => Promise<RegisterResponse | string>;
+  registerNin: (nin: string, consentToNinVerification?: boolean, contractVersion?: string) => Promise<RegisterResponse | string>;
   setEmail: (registrationToken: string, email: string) => Promise<string | null>;
   verifyEmail: (email: string, otp: string) => Promise<string | null>;
   setPhone: (registrationToken: string, phone: string) => Promise<string | null>;
@@ -132,7 +132,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         firstName: res.firstName, lastName: res.lastName,
         roles: res.roles,
       })) {
-        return 'Admin accounts cannot access this app. Please use the Admin Web Portal (http://localhost:5002/admin) instead.';
+        return 'Admin accounts cannot access this app. Please use the Admin Web Portal instead.';
       }
       await persistAuthData(res);
       return null;
@@ -141,10 +141,15 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     }
   };
 
-  const registerNin = async (nin: string, consentToNinVerification?: boolean): Promise<RegisterResponse | string> => {
+  const registerNin = async (nin: string, consentToNinVerification?: boolean, contractVersion?: string): Promise<RegisterResponse | string> => {
     try {
       const deviceId = await SecureStorage.getOrCreateDeviceId();
-      const res = await authApi.registerNin({nin, deviceId, consentToNinVerification: consentToNinVerification ?? false});
+      const res = await authApi.registerNin({
+        nin,
+        deviceId,
+        consentToNinVerification: consentToNinVerification ?? false,
+        contractVersion,
+      });
       return res;
     } catch (err: any) {
       return err?.response?.data?.error || err?.message || 'Registration failed';
@@ -195,7 +200,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         firstName: res.firstName, lastName: res.lastName,
         roles: res.roles,
       })) {
-        return 'Admin accounts cannot access this app. Please use the Admin Web Portal (http://localhost:5002/admin) instead.';
+        return 'Admin accounts cannot access this app. Please use the Admin Web Portal instead.';
       }
       await persistAuthData(res);
       return null;

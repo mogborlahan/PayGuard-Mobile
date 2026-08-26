@@ -445,12 +445,17 @@ export default function PaymentLinksScreen({navigation}: any) {
                   <Text style={styles.linkFooterText}>{formatDate(link.createdAt)}</Text>
                 </View>
                 <View style={styles.linkActions}>
-                  <TouchableOpacity style={styles.actionBtn} onPress={() => {
-                    const url = link.shareUrl || link.id;
-                    Alert.alert('Link', url);
-                  }}>
-                    <Icons.Eye size={12} color={Colors.accent} />
-                    <Text style={styles.actionBtnText}>View</Text>
+                  <TouchableOpacity
+                    style={[styles.actionBtn, link.status === 'Cancelled' && styles.actionBtnDisabled]}
+                    onPress={() => {
+                      if (link.status === 'Cancelled') return;
+                      const url = link.shareUrl || link.id;
+                      Alert.alert('Link', url);
+                    }}
+                    disabled={link.status === 'Cancelled'}
+                    accessibilityState={{disabled: link.status === 'Cancelled'}}>
+                    <Icons.Eye size={12} color={link.status === 'Cancelled' ? Colors.dark.textMuted : Colors.accent} />
+                    <Text style={[styles.actionBtnText, link.status === 'Cancelled' && styles.actionBtnTextDisabled]}>View</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={styles.actionBtn} onPress={() => handleShare(link.shareUrl || link.id, parsed.text)}>
                     <Icons.Share size={12} color={Colors.accent} />
@@ -485,8 +490,10 @@ const styles = StyleSheet.create({
   title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.dark.text},
   subtitle: {fontSize: FontSize.sm, color: Colors.dark.textMuted, marginTop: 2, lineHeight: 18},
   headerGenerateBtn: {flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: Colors.accent,
-    borderRadius: Radius.pill, paddingHorizontal: Spacing.md, paddingVertical: 8, marginTop: 2},
-  headerGenerateBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.xs},
+    borderRadius: Radius.pill, paddingHorizontal: Spacing.md, paddingVertical: 8, marginTop: 2,
+    justifyContent: 'center',},
+  headerGenerateBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.xs,
+    textAlign: 'center',},
 
   // Stats
   statsGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.lg},
@@ -527,8 +534,12 @@ const styles = StyleSheet.create({
   // Link actions
   linkActions: {flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.sm, paddingTop: Spacing.sm,
     borderTopWidth: 1, borderTopColor: Colors.dark.border},
-  actionBtn: {flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 8, minHeight: 48},
-  actionBtnText: {fontSize: FontSize.xs, color: Colors.accent, fontWeight: '500'},
+  actionBtn: {flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 8, minHeight: 48,
+    justifyContent: 'center',},
+  actionBtnDisabled: {opacity: 0.45},
+  actionBtnTextDisabled: {color: Colors.dark.textMuted},
+  actionBtnText: {fontSize: FontSize.xs, color: Colors.accent, fontWeight: '500',
+    textAlign: 'center',},
 
   // Buyer view
   buyerCard: {alignItems: 'center', gap: Spacing.md, padding: Spacing['2xl'], marginTop: '10%'},
@@ -551,8 +562,11 @@ const styles = StyleSheet.create({
   verifyBtn: {alignSelf: 'stretch', justifyContent: 'center'},
   primaryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
   outlineBtn: {borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl,
-    borderWidth: 1, borderColor: Colors.dark.border},
-  outlineBtnText: {color: Colors.dark.textMuted, fontWeight: '600', fontSize: FontSize.md},
+    borderWidth: 1, borderColor: Colors.dark.border,
+    justifyContent: 'center',
+    alignItems: 'center',},
+  outlineBtnText: {color: Colors.dark.textMuted, fontWeight: '600', fontSize: FontSize.md,
+    textAlign: 'center',},
 
   // Item-details modal
   modalOverlay: {flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center', padding: Spacing.xl},

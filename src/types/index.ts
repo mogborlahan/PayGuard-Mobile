@@ -37,6 +37,20 @@ export interface RegisterStep1Request {
   nin: string;
   deviceId?: string;
   consentToNinVerification?: boolean;
+  contractVersion?: string;
+}
+
+export interface ConsentContractSection {
+  heading: string;
+  body: string;
+}
+
+export interface ConsentContractResponse {
+  title: string;
+  version: string;
+  effectiveDate: string;
+  faceMatchMinimumPercent: number;
+  sections: ConsentContractSection[];
 }
 
 export interface RegisterStep2SetEmail {
@@ -84,7 +98,8 @@ export interface ForgotPasswordRequest {
 
 export interface ResetPasswordRequest {
   email: string;
-  code: string;
+  // Wire key is `resetCode` (matches the backend DTO) — sending `code` 400s.
+  resetCode: string;
   newPassword: string;
 }
 
@@ -128,6 +143,13 @@ export interface TransactionResult {
   sellerTrustScore?: number;
   riderName?: string;
   riderPhone?: string;
+  // Server-computed capability flags — clients never hardcode status lists.
+  isTerminal?: boolean;
+  canCancel?: boolean;
+  canDispute?: boolean;
+  canFund?: boolean;
+  canRelease?: boolean;
+  canDispatch?: boolean;
 }
 
 export interface TransactionEvent {
@@ -146,6 +168,9 @@ export interface TransactionDetail extends TransactionResult {
   cancelledAt?: string;
   refundedAt?: string;
   disputeId?: string;
+  payoutTransferRef?: string;
+  payoutSettledAt?: string;
+  payoutFailedReason?: string;
   events: TransactionEvent[];
   // Enriched fields from backend
   sellerName?: string;
@@ -468,7 +493,8 @@ export type RootStackParamList = {
 
 export type AuthStackParamList = {
   Login: {returnUrl?: string} | undefined;
-  Register: undefined;
+  AcceptanceContract: undefined;
+  Register: {contractAccepted?: boolean; startFresh?: boolean; contractVersion?: string} | undefined;
   ForgotPassword: undefined;
   ResetPassword: {email: string} | undefined;
   NotFound: undefined;

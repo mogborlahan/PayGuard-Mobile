@@ -85,9 +85,12 @@ export default function ProfileScreen({navigation}: any) {
   // rawKycStatus stays empty when the status genuinely hasn't loaded yet, so the
   // backend-escrow-ID fallback below only applies then — parity with the web app.
   // kycStatusText keeps the 'Incomplete' display fallback for the status card.
-  const rawKycStatus = kycStatus?.kycStatus || user?.kycStatus || '';
-  const kycStatusText = rawKycStatus || 'Incomplete';
-  const isVerified = rawKycStatus === 'Verified';
+  const rawKycStatus = kycStatus?.kycStatus || kycStatus?.kYCStatus || kycStatus?.KYCStatus || user?.kycStatus || '';
+  const hasVerifiedComponents =
+    (kycStatus?.bvnVerified === true && !!(kycStatus?.bankName && kycStatus?.bankAccountNumber)) ||
+    !!(kycStatus?.escrowId || kycStatus?.buyerEscrowId || user?.kycEscrowId || user?.buyerEscrowId);
+  const kycStatusText = rawKycStatus === 'Verified' || hasVerifiedComponents ? 'Verified' : (rawKycStatus || 'Incomplete');
+  const isVerified = kycStatusText === 'Verified';
 
   // §EscrowId disclosure: Escrow IDs are only shown once verification is complete
   // (BVN verified + payout bank account). Backend withholds them until then;
@@ -516,8 +519,10 @@ const styles = StyleSheet.create({
   escrowActions: {flexDirection: 'row', gap: Spacing.sm},
   escrowActionBtn: {flexDirection: 'row', alignItems: 'center', gap: 4,
     backgroundColor: Colors.dark.bg, borderRadius: Radius.md, paddingVertical: 6, paddingHorizontal: Spacing.md,
-    borderWidth: 1, borderColor: Colors.dark.border},
-  escrowActionText: {fontSize: FontSize.xs, color: Colors.accent, fontWeight: '600'},
+    borderWidth: 1, borderColor: Colors.dark.border,
+    justifyContent: 'center',},
+  escrowActionText: {fontSize: FontSize.xs, color: Colors.accent, fontWeight: '600',
+    textAlign: 'center',},
   rotateBtn: {borderColor: Colors.warningLight},
   escrowEmpty: {alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.lg},
   escrowEmptyText: {fontSize: FontSize.md, color: Colors.dark.textMuted, fontWeight: '600'},
@@ -543,8 +548,10 @@ const styles = StyleSheet.create({
   actionSection: {gap: Spacing.sm, marginBottom: Spacing.lg},
   actionBtn: {flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.dark.surface,
     borderRadius: Radius.xl, borderWidth: 1, borderColor: Colors.dark.border,
-    padding: Spacing.lg, gap: Spacing.md},
-  actionBtnText: {flex: 1, fontSize: FontSize.md, color: Colors.dark.text, fontWeight: '500'},
+    padding: Spacing.lg, gap: Spacing.md,
+    justifyContent: 'center',},
+  actionBtnText: {flex: 1, fontSize: FontSize.md, color: Colors.dark.text, fontWeight: '500',
+    textAlign: 'center',},
 
   // Security
   securityBanner: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
@@ -564,9 +571,12 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg, padding: Spacing.md, color: Colors.dark.text, fontSize: FontSize.md},
   modalActions: {flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.lg},
   modalCancelBtn: {flex: 1, backgroundColor: Colors.dark.surfaceHover, borderRadius: Radius.lg,
-    padding: Spacing.md, alignItems: 'center'},
-  modalCancelText: {color: Colors.dark.textMuted, fontWeight: '600'},
+    padding: Spacing.md, alignItems: 'center',
+    justifyContent: 'center',},
+  modalCancelText: {color: Colors.dark.textMuted, fontWeight: '600',
+    textAlign: 'center',},
   modalDoneBtn: {flex: 1, backgroundColor: Colors.accent, borderRadius: Radius.lg,
     padding: Spacing.md, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6},
-  modalDoneText: {color: '#000', fontWeight: '700'},
+  modalDoneText: {color: '#000', fontWeight: '700',
+    textAlign: 'center',},
 });

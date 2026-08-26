@@ -65,6 +65,9 @@ const styles = StyleSheet.create({
     borderRadius: Radius.sm,
     borderWidth: 1,
     borderColor: Colors.warning,
-  },
-  retryText: {fontSize: FontSize.xs, color: Colors.warning, fontWeight: '600'},
+  
+    justifyContent: 'center',
+    alignItems: 'center',},
+  retryText: {fontSize: FontSize.xs, color: Colors.warning, fontWeight: '600',
+    textAlign: 'center',},
 });

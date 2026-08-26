@@ -17,6 +17,7 @@ export const Colors = {
   danger: '#f87171',
   dangerLight: 'rgba(248, 113, 113, 0.10)',
   dangerBtn: '#ef4444',
+  dangerDeep: '#dc2626',
   info: '#60a5fa',
   infoLight: 'rgba(96, 165, 250, 0.10)',
   infoBtn: '#3b82f6',
@@ -123,6 +124,13 @@ export const Shadow = {
   },
 } as const;
 
+
+/** Minimum recommended touch target is 44dp (Android/iOS). Compact controls
+ * (28-32dp min-height) rely on this hitSlop so the effective tap area stays
+ * >= 44dp: 28dp + 8 + 8 = 44dp, 32dp + 8 + 8 = 48dp */
+export const TouchSlop = {
+  compact: {top: 8, bottom: 8, left: 4, right: 4},
+} as const;
 /** The shape of a theme palette (light or dark) */
 export type ThemeTokens = typeof Colors.light;
 /** @deprecated Use ThemeTokens instead */

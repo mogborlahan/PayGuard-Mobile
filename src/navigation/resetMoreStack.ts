@@ -25,8 +25,12 @@ export function resetMoreStackTo(navigation: any, screen: string) {
       }),
       target: moreKey,
     });
-  } else {
-    // Fallback: if the More stack isn't initialized yet, just navigate there.
-    navigation?.navigate('More', {screen});
   }
+  // ALWAYS land on the target screen. If the More stack was already mounted
+  // the key-targeted reset above positions it (and this becomes a no-op); but
+  // when the tab is still lazily mounting, the reset can be silently dropped
+  // because the stack's action listener isn't registered yet — so the nested
+  // NAVIGATE below guarantees the screen opens. v7 applies the pending nested
+  // navigation when the stack mounts.
+  navigation?.navigate('More', {screen});
 }

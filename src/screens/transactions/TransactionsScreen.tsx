@@ -6,12 +6,12 @@ import {
 import {escrowApi} from '../../api/escrow';
 import {TransactionResult, SubmitDispatchRequest} from '../../types';
 import {Icons} from '../../icons';
-import {Colors, Spacing, FontSize, Radius} from '../../theme';
+import {Colors, Spacing, FontSize, Radius, TouchSlop} from '../../theme';
 import StatusBadge from '../../components/StatusBadge';
 import SkeletonLoader from '../../components/SkeletonLoader';
 import EmptyState from '../../components/EmptyState';
 import TransactionTimelineModal from '../../components/TransactionTimelineModal';
-import {parseDescription} from '../../utils/transaction';
+import {parseDescription, sameUser, isRefundedTxn} from '../../utils/transaction';
 import {useAuth} from '../../context/AuthContext';
 import {useToast} from '../../context/ToastContext';
 
@@ -27,7 +27,7 @@ function fmtDate(d?: string) {
 function shortId(id?: string) { return id ? `${id.substring(0, 8)}...` : '-'; }
 
 export default function TransactionsScreen({navigation}: any) {
-  const {activeRole} = useAuth();
+  const {activeRole, user} = useAuth();
   const toast = useToast();
   const isBuyer = activeRole === 'Buyer';
 
@@ -46,16 +46,27 @@ export default function TransactionsScreen({navigation}: any) {
   const [riderName, setRiderName] = useState('');
   const [riderPhone, setRiderPhone] = useState('');
   const [pickupStation, setPickupStation] = useState('');
+  const [pickupStationAddress, setPickupStationAddress] = useState('');
+  const [courierName, setCourierName] = useState('');
+  const [courierTrackingCode, setCourierTrackingCode] = useState('');
   const [handoffPhotoUrl, setHandoffPhotoUrl] = useState('');
   const [informalAck, setInformalAck] = useState(false);
   const [dispatching, setDispatching] = useState(false);
   const [dispatchError, setDispatchError] = useState('');
   const dispatchTypes = ['InformalRider', 'FormalCourier', 'BusPark'];
+  // High-value threshold (matches DeliveryService.HighValueThreshold = ₦500k):
+  // amounts at or above it REQUIRE a formal courier with tracking.
+  const isHighValue = (dispatchTxn?.amount || 0) >= 500000;
+  const photoRequired = dispatchType !== 'FormalCourier';
+  // Informal riders and bus-park drop-offs have no tracking — the seller must see a
+  // warning and consent before the Submit Dispatch button becomes active.
+  const isInformalOrBus = dispatchType === 'InformalRider' || dispatchType === 'BusPark';
 
   const loadData = useCallback(async () => {
-    const role = isBuyer ? 'buyer' : 'seller';
     try {
-      const data = await escrowApi.list({role});
+      // The web transaction view returns both sides of the user's account. Do the
+      // same here; the row renderer below derives buyer/seller actions per record.
+      const data = await escrowApi.list();
       if (mountedRef.current) {
         setTxns(
           (Array.isArray(data) ? data : []).sort((a: any, b: any) =>
@@ -65,7 +76,7 @@ export default function TransactionsScreen({navigation}: any) {
     } catch {
       if (mountedRef.current) setTxns([]);
     }
-  }, [isBuyer]);
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -87,13 +98,24 @@ export default function TransactionsScreen({navigation}: any) {
   // ── Dispatch handlers ────────────────────────────────────────────
   const openDispatchModal = (txn: TransactionResult) => {
     setDispatchTxn(txn);
-    setDispatchType('InformalRider');
+    // High-value escrows must use a formal courier — default to it when applicable.
+    setDispatchType((txn.amount || 0) >= 500000 ? 'FormalCourier' : 'InformalRider');
     setRiderName('');
     setRiderPhone('');
     setPickupStation('');
+    setPickupStationAddress('');
+    setCourierName('');
+    setCourierTrackingCode('');
     setHandoffPhotoUrl('');
     setInformalAck(false);
     setDispatchError('');
+  };
+
+  const changeDispatchType = (dt: string) => {
+    // High-value escrows (₦500k+) cannot switch off formal courier.
+    if (isHighValue && dt !== 'FormalCourier') return;
+    setDispatchType(dt);
+    setInformalAck(false); // consent is per-method; re-request on switch
   };
 
   const closeDispatchModal = () => {
@@ -106,10 +128,31 @@ export default function TransactionsScreen({navigation}: any) {
     txn.status === 'InProgress' ||
     dispatchedIds.has(txn.id);
 
+  // Refunded transactions are terminal and archived: they keep NO action buttons,
+  // and the row's "View" affordance is replaced by a disabled "Refunded" tag (the
+  // refund status is visible on the badge; the detail screen is no longer reachable).
+  // displayStatus covers the internal payout states (PayoutInitiated/Settled/Failed)
+  // whose headline still reads "Refunded" — see the shared isRefundedTxn util.
   const handleSubmitDispatch = async () => {
     if (!dispatchTxn) return;
     if (!riderName.trim() || !riderPhone.trim()) {
       setDispatchError('Rider name and phone are required');
+      return;
+    }
+    if (isHighValue && dispatchType !== 'FormalCourier') {
+      setDispatchError('High-value transactions (₦500,000+) require a formal courier with a tracking code');
+      return;
+    }
+    if (dispatchType === 'FormalCourier' && !courierTrackingCode.trim()) {
+      setDispatchError('Tracking code is required for formal courier dispatch');
+      return;
+    }
+    if (photoRequired && !handoffPhotoUrl.trim()) {
+      setDispatchError('Handoff photo is required for informal / bus-park dispatch');
+      return;
+    }
+    if (isInformalOrBus && !informalAck) {
+      setDispatchError('Please read and confirm the informal dispatch warning before submitting.');
       return;
     }
     setDispatching(true);
@@ -120,8 +163,11 @@ export default function TransactionsScreen({navigation}: any) {
         riderOrBusName: riderName.trim(),
         riderOrBusPhone: riderPhone.trim(),
         pickupStationName: pickupStation.trim() || undefined,
+        pickupStationAddress: pickupStationAddress.trim() || undefined,
+        formalCourierName: courierName.trim() || undefined,
+        formalCourierTrackingCode: courierTrackingCode.trim() || undefined,
         handoffPhotoUrl: handoffPhotoUrl.trim() || undefined,
-        informalAcknowledged: informalAck || dispatchType !== 'InformalRider',
+        informalAcknowledged: informalAck || !isInformalOrBus,
       };
       await escrowApi.submitDispatch(dispatchTxn.id, req);
       toast.show('Item dispatched!', 'success');
@@ -157,9 +203,16 @@ export default function TransactionsScreen({navigation}: any) {
 
   if (loading) return <SkeletonLoader />;
 
+  // Keep only rows belonging to this account. Never infer "seller" merely because
+  // the buyer comparison failed while profile hydration is still in flight.
+  const visibleTxns = filtered.filter(t =>
+    sameUser(t.buyerId, user?.userId) || sameUser(t.sellerId, user?.userId),
+  );
+
+  // Item name only — strips the [Category] prefix and the " — " detailed description.
   const itemOf = (t: TransactionResult) => {
     const p = parseDescription(t.description);
-    return p.text || shortId(t.id);
+    return p.name || shortId(t.id);
   };
 
   return (
@@ -169,7 +222,7 @@ export default function TransactionsScreen({navigation}: any) {
       <View style={styles.header}>
         <View style={styles.headerTitleRow}>
           <Icons.Transactions size={24} color={Colors.dark.text} />
-          <Text style={styles.title}>{isBuyer ? 'Purchases' : 'Sales'}</Text>
+          <Text style={styles.title}>Transactions</Text>
         </View>
         {!isBuyer && (
           <TouchableOpacity style={styles.newBtn}
@@ -180,29 +233,21 @@ export default function TransactionsScreen({navigation}: any) {
         )}
       </View>
 
-      <Text style={styles.subtitle}>
-        {isBuyer
-          ? 'Transactions you have accepted'
-          : 'Transactions you initiated and the buyer accepted'}
-      </Text>
+      <Text style={styles.subtitle}>All your purchases and sales</Text>
 
-      {isBuyer && (
-        <Text style={styles.buyerHint}>
-          Escrow creation is available to sellers only. Accept a seller's payment link to start a protected transaction.
-        </Text>
-      )}
+
 
       <View style={styles.searchBar}>
         <Icons.Search size={16} color={Colors.dark.textMuted} />
         <TextInput style={styles.searchInput} value={search} onChangeText={setSearch}
-          placeholder={isBuyer ? 'Search items or sellers...' : 'Search by reference or item...'}
+          placeholder="Search by reference, item, or counterparty..."
           placeholderTextColor={Colors.dark.textMuted} />
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs}>
         {TABS.map(tab => (
           <TouchableOpacity key={tab} style={[styles.tab, activeTab === tab && styles.tabActive]}
-            onPress={() => setActiveTab(tab)} hitSlop={{top: 2, bottom: 2, left: 4, right: 4}}>
+            onPress={() => setActiveTab(tab)} hitSlop={TouchSlop.compact}>
             <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
               {tab === 'InProgress' ? 'In Progress' : tab}
             </Text>
@@ -210,45 +255,54 @@ export default function TransactionsScreen({navigation}: any) {
         ))}
       </ScrollView>
 
-      {filtered.length === 0 ? (
-        <EmptyState icon="" title={isBuyer ? 'No purchases yet' : 'No sales yet'}
-          message={isBuyer
-            ? 'Accept a seller payment link to see your purchases here.'
-            : 'When a buyer accepts your payment link, the transaction appears here.'} />
-      ) : isBuyer ? (
-        // ── Buyer view: item | seller | date | status | amount ─────
-        filtered.map(txn => (
-          <View key={txn.id} style={styles.buyerCard}>
-            <TouchableOpacity onPress={() => openDetail(txn.id)} activeOpacity={0.8}>
-              <View style={styles.buyerRow}>
-                <View style={styles.buyerMain}>
-                  <Text style={styles.buyerItem} numberOfLines={1}>{itemOf(txn)}</Text>
-                  <View style={styles.buyerMetaRow}>
-                    <Icons.Users size={11} color={Colors.dark.textMuted} />
-                    <Text style={styles.buyerSeller} numberOfLines={1}>
-                      {txn.sellerName || shortId(txn.sellerId)}
-                    </Text>
-                    <Text style={styles.buyerDate}> · {fmtDate(txn.createdAt)}</Text>
+      {visibleTxns.length === 0 ? (
+        <EmptyState icon="" title="No transactions yet"
+          message="Your purchases and sales will appear here." />
+      ) : (
+        <>
+          {/* Render each row from the role the current user has in that transaction.
+              A dual-role account can have buyer and seller transactions at the same time. */}
+          {visibleTxns.map(txn => {
+          const isBuyerOfTxn = sameUser(txn.buyerId, user?.userId);
+          const refunded = isRefundedTxn(txn);
+          const dispatched = isDispatched(txn);
+          const isSellerOfTxn = sameUser(txn.sellerId, user?.userId);
+          const canDispatch = txn.status === 'Funded' && !dispatched && isSellerOfTxn;
+          return isBuyerOfTxn ? (
+            <View key={txn.id} style={styles.buyerCard}>
+              <TouchableOpacity onPress={refunded ? undefined : () => openDetail(txn.id)}
+                activeOpacity={0.8} disabled={refunded}>
+                <View style={styles.buyerRow}>
+                  <View style={styles.buyerMain}>
+                    <Text style={styles.buyerItem} numberOfLines={1}>{itemOf(txn)}</Text>
+                    <View style={styles.buyerMetaRow}>
+                      <Icons.Users size={11} color={Colors.dark.textMuted} />
+                      <Text style={styles.buyerSeller} numberOfLines={1}>
+                        {txn.sellerName || shortId(txn.sellerId)}
+                      </Text>
+                      <Text style={styles.buyerDate}> · {fmtDate(txn.createdAt)}</Text>
+                    </View>
+                  </View>
+                  <View style={styles.buyerRight}>
+                    <StatusBadge status={txn.displayStatus || txn.status} size="sm" />
+                    <Text style={styles.buyerAmount}>{fmtMoney(txn.amount, txn.currency)}</Text>
                   </View>
                 </View>
-                <View style={styles.buyerRight}>
-                  <StatusBadge status={txn.displayStatus || txn.status} size="sm" />
-                  <Text style={styles.buyerAmount}>{fmtMoney(txn.amount, txn.currency)}</Text>
+              </TouchableOpacity>
+              {refunded ? (
+                <View style={[styles.refundedTag, {alignSelf: 'flex-end', marginTop: Spacing.sm}]}>
+                  <Text style={styles.refundedTagText}>Refunded — no further action</Text>
                 </View>
-              </View>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.timelineQuickBtn} onPress={() => setTimelineTxnId(txn.id)}>
-              <Icons.Clock size={12} color={Colors.accent} />
-              <Text style={styles.timelineQuickText}>Status & Timeline</Text>
-            </TouchableOpacity>
-          </View>
-        ))
-      ) : (
-        // ── Seller view: reference | item | amount | status | rider | buyer | created | completed ──
-        filtered.map(txn => {
-          const dispatched = isDispatched(txn);
-          const canDispatch = txn.status === 'Funded' && !dispatched;
-          return (
+              ) : (
+                <TouchableOpacity style={styles.timelineQuickBtn} hitSlop={TouchSlop.compact}
+                  onPress={() => setTimelineTxnId(txn.id)}>
+                  <Icons.Clock size={12} color={Colors.accent} />
+                  <Text style={styles.timelineQuickText}>Status & Timeline</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          ) : (
+          /* ── Seller row: reference | item | amount | status | rider | buyer | created | completed ── */
             <View key={txn.id} style={styles.sellerCard}>
               <View style={styles.sellerHead}>
                 <Text style={styles.sellerRef} numberOfLines={1}>{txn.reference || shortId(txn.id)}</Text>
@@ -286,6 +340,14 @@ export default function TransactionsScreen({navigation}: any) {
               </View>
 
               <View style={styles.sellerActions}>
+                {refunded ? (
+                  // Refunded = archived: single disabled "Refunded" tag, no actions.
+                  <View style={[styles.refundedBtn, {flex: 1}]}>
+                    <Icons.CheckCircle size={14} color={Colors.dark.textMuted} />
+                    <Text style={styles.refundedBtnText}> Refunded</Text>
+                  </View>
+                ) : (
+                  <>
                 <TouchableOpacity style={styles.viewBtn} onPress={() => openDetail(txn.id)} activeOpacity={0.85}>
                   <Icons.Eye size={14} color={Colors.accent} />
                   <Text style={styles.viewBtnText}> View</Text>
@@ -307,10 +369,13 @@ export default function TransactionsScreen({navigation}: any) {
                     <Text style={styles.dispatchedBtnText}> Dispatched</Text>
                   </View>
                 ) : null}
+                  </>
+                )}
               </View>
             </View>
           );
-        })
+        })}
+        </>
       )}
 
       {/* ── Status + timeline modal (both parties) ────────────────── */}
@@ -344,7 +409,7 @@ export default function TransactionsScreen({navigation}: any) {
               {dispatchTypes.map(dt => (
                 <TouchableOpacity key={dt}
                   style={[styles.dispatchTypeBtn, dispatchType === dt && styles.dispatchTypeActive]}
-                  onPress={() => setDispatchType(dt)}>
+                  onPress={() => changeDispatchType(dt)}>
                   <Text style={[styles.dispatchTypeText, dispatchType === dt && styles.dispatchTypeTextActive]}>
                     {dt === 'InformalRider' ? 'Rider' : dt === 'FormalCourier' ? 'Courier' : 'Bus Park'}
                   </Text>
@@ -356,20 +421,60 @@ export default function TransactionsScreen({navigation}: any) {
               placeholder="Rider / Bus name *" placeholderTextColor={Colors.dark.textMuted} />
             <TextInput style={styles.input} value={riderPhone} onChangeText={setRiderPhone}
               placeholder="Rider phone *" keyboardType="phone-pad" placeholderTextColor={Colors.dark.textMuted} />
-            <TextInput style={styles.input} value={pickupStation} onChangeText={setPickupStation}
-              placeholder="Pickup station (optional)" placeholderTextColor={Colors.dark.textMuted} />
+            {dispatchType === 'BusPark' && (
+              <>
+                <TextInput style={styles.input} value={pickupStation} onChangeText={setPickupStation}
+                  placeholder="Pickup station name" placeholderTextColor={Colors.dark.textMuted} />
+                <TextInput style={styles.input} value={pickupStationAddress} onChangeText={setPickupStationAddress}
+                  placeholder="Pickup station address" placeholderTextColor={Colors.dark.textMuted} />
+              </>
+            )}
+            {dispatchType === 'FormalCourier' && (
+              <>
+                <TextInput style={styles.input} value={courierName} onChangeText={setCourierName}
+                  placeholder="Courier name (e.g. GIG, DHL)" placeholderTextColor={Colors.dark.textMuted} />
+                <TextInput style={styles.input} value={courierTrackingCode} onChangeText={setCourierTrackingCode}
+                  placeholder="Tracking code *" placeholderTextColor={Colors.dark.textMuted} />
+              </>
+            )}
+            {dispatchType !== 'BusPark' && dispatchType !== 'FormalCourier' && (
+              <TextInput style={styles.input} value={pickupStation} onChangeText={setPickupStation}
+                placeholder="Pickup station (optional)" placeholderTextColor={Colors.dark.textMuted} />
+            )}
             <TextInput style={styles.input} value={handoffPhotoUrl} onChangeText={setHandoffPhotoUrl}
-              placeholder="Handoff photo URL (optional)" placeholderTextColor={Colors.dark.textMuted} />
+              placeholder={photoRequired ? 'Handoff photo URL *' : 'Handoff photo URL (optional)'}
+              placeholderTextColor={Colors.dark.textMuted} />
 
-            {dispatchType === 'InformalRider' && (
-              <TouchableOpacity style={styles.ackRow} onPress={() => setInformalAck(!informalAck)}>
-                <View style={[styles.ackCheckbox, informalAck && styles.ackCheckboxActive]}>
-                  {informalAck ? <Text style={styles.ackCheckmark}>✓</Text> : null}
-                </View>
-                <Text style={styles.ackLabel}>
-                  I confirm this is an informal rider (no formal tracking)
+            {isHighValue && dispatchType !== 'FormalCourier' && (
+              <View style={styles.informalWarning}>
+                <Text style={styles.informalWarningTitle}>⚠ High-value escrow</Text>
+                <Text style={styles.informalWarningText}>
+                  ₦500,000+ escrows must use a formal courier with a tracking code.
                 </Text>
-              </TouchableOpacity>
+              </View>
+            )}
+
+            {isInformalOrBus && (
+              <>
+                <View style={styles.informalWarning}>
+                  <Text style={styles.informalWarningTitle}>
+                    ⚠ {dispatchType === 'BusPark' ? 'Bus-park drop-off' : 'Informal rider'} — no formal tracking
+                  </Text>
+                  <Text style={styles.informalWarningText}>
+                    There is no courier tracking for this dispatch method. You accept the risk that
+                    delivery status is only verifiable through the buyer's confirmation, and PayGuard
+                    may not be able to trace the item if it goes missing.
+                  </Text>
+                </View>
+                <TouchableOpacity style={styles.ackRow} onPress={() => setInformalAck(!informalAck)}>
+                  <View style={[styles.ackCheckbox, informalAck && styles.ackCheckboxActive]}>
+                    {informalAck ? <Text style={styles.ackCheckmark}>✓</Text> : null}
+                  </View>
+                  <Text style={styles.ackLabel}>
+                    I understand and accept the risk of dispatching without formal tracking
+                  </Text>
+                </TouchableOpacity>
+              </>
             )}
 
             {dispatchError ? (
@@ -382,7 +487,7 @@ export default function TransactionsScreen({navigation}: any) {
                 <Text style={styles.cancelText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.submitBtn} onPress={handleSubmitDispatch}
-                disabled={dispatching || !riderName.trim() || !riderPhone.trim()}>
+                disabled={dispatching || !riderName.trim() || !riderPhone.trim() || (isInformalOrBus && !informalAck)}>
                 {dispatching
                   ? <ActivityIndicator color="#000" size="small" />
                   : <Text style={styles.submitText}>Submit Dispatch</Text>}
@@ -411,17 +516,22 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
     lineHeight: 16,
   },
-  newBtn: {flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.accent, borderRadius: Radius.sm, paddingVertical: 6, paddingHorizontal: Spacing.md, minHeight: 48},
-  newBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.sm},
+  newBtn: {flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.accent, borderRadius: Radius.sm, paddingVertical: 6, paddingHorizontal: Spacing.md, minHeight: 48,
+    justifyContent: 'center',},
+  newBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.sm,
+    textAlign: 'center',},
   searchBar: {flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.dark.bgSecondary,
     borderWidth: 1.5, borderColor: Colors.dark.border, borderRadius: Radius.lg,
     paddingHorizontal: Spacing.md, marginBottom: Spacing.md},
   searchInput: {flex: 1, paddingVertical: Spacing.md, color: Colors.dark.text, fontSize: FontSize.md, marginLeft: Spacing.sm},
   tabs: {marginBottom: Spacing.lg},
-  tab: {paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, minHeight: 44, borderRadius: Radius.pill,
-    borderWidth: 1.5, borderColor: Colors.dark.border, marginRight: Spacing.sm},
+  tab: {paddingHorizontal: Spacing.lg, paddingVertical: Spacing.xs, minHeight: 32, borderRadius: Radius.pill,
+    borderWidth: 1.5, borderColor: Colors.dark.border, marginRight: Spacing.sm,
+    justifyContent: 'center',
+    alignItems: 'center',},
   tabActive: {backgroundColor: Colors.accent, borderColor: Colors.accent},
-  tabText: {fontSize: FontSize.sm, fontWeight: '500', color: Colors.dark.textSecondary},
+  tabText: {fontSize: FontSize.sm, fontWeight: '500', color: Colors.dark.textSecondary,
+    textAlign: 'center',},
   tabTextActive: {color: Colors.dark.textInverse},
 
   // Buyer card
@@ -451,18 +561,36 @@ const styles = StyleSheet.create({
   viewBtn: {flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center',
     borderRadius: Radius.lg, borderWidth: 1.5, borderColor: Colors.accent,
     backgroundColor: Colors.accentLight, padding: Spacing.md, minHeight: 48},
-  viewBtnText: {color: Colors.accent, fontWeight: '700', fontSize: FontSize.md},
+  viewBtnText: {color: Colors.accent, fontWeight: '700', fontSize: FontSize.md,
+    textAlign: 'center',},
   timelineBtn: {flexDirection: 'row', justifyContent: 'center', alignItems: 'center',
     borderRadius: Radius.lg, borderWidth: 1, borderColor: Colors.dark.border,
     backgroundColor: Colors.dark.bgSecondary, paddingHorizontal: Spacing.md, minHeight: 48},
-  timelineBtnText: {color: Colors.accent, fontWeight: '600', fontSize: FontSize.sm},
-  timelineQuickBtn: {flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end', marginTop: Spacing.sm, paddingVertical: 8, minHeight: 48},
-  timelineQuickText: {fontSize: FontSize.xs, color: Colors.accent, fontWeight: '600'},
+  timelineBtnText: {color: Colors.accent, fontWeight: '600', fontSize: FontSize.sm,
+    textAlign: 'center',},
+  timelineQuickBtn: {flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end', marginTop: Spacing.xs, paddingVertical: 3, minHeight: 28,
+    justifyContent: 'center',},
+  timelineQuickText: {fontSize: FontSize.xs, color: Colors.accent, fontWeight: '600',
+    textAlign: 'center',},
   dispatchBtn: {flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center',
     backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.md, minHeight: 48},
-  dispatchBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
+  dispatchBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md,
+    textAlign: 'center',},
   dispatchedBtn: {backgroundColor: Colors.dark.bgSecondary, borderWidth: 1.5, borderColor: Colors.dark.border, opacity: 0.6},
   dispatchedBtnText: {color: Colors.dark.textMuted, fontWeight: '700', fontSize: FontSize.md},
+
+  // Refunded (archived) tag — replaces the action row for refunded transactions
+  refundedBtn: {flexDirection: 'row', justifyContent: 'center', alignItems: 'center',
+    borderRadius: Radius.lg, borderWidth: 1.5, borderColor: Colors.dark.border,
+    backgroundColor: Colors.dark.bgSecondary, padding: Spacing.md, minHeight: 48, opacity: 0.6},
+  refundedBtnText: {color: Colors.dark.textMuted, fontWeight: '700', fontSize: FontSize.md,
+    textAlign: 'center',},
+  refundedTag: {flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.dark.bgSecondary,
+    borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.pill,
+    paddingHorizontal: Spacing.md, paddingVertical: 4, minHeight: 28, opacity: 0.7,
+    justifyContent: 'center',},
+  refundedTagText: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontWeight: '600',
+    textAlign: 'center',},
 
   // Dispatch modal
   modalOverlay: {flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center', padding: Spacing.xl},
@@ -474,9 +602,11 @@ const styles = StyleSheet.create({
   modalItem: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginBottom: Spacing.lg},
   dispatchTypeRow: {flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.md},
   dispatchTypeBtn: {flex: 1, paddingVertical: Spacing.sm, alignItems: 'center', borderRadius: Radius.md,
-    borderWidth: 1.5, borderColor: Colors.dark.border, backgroundColor: Colors.dark.bgSecondary},
+    borderWidth: 1.5, borderColor: Colors.dark.border, backgroundColor: Colors.dark.bgSecondary,
+    justifyContent: 'center',},
   dispatchTypeActive: {borderColor: Colors.accent, backgroundColor: Colors.accentLight},
-  dispatchTypeText: {fontSize: FontSize.xs, fontWeight: '600', color: Colors.dark.textSecondary},
+  dispatchTypeText: {fontSize: FontSize.xs, fontWeight: '600', color: Colors.dark.textSecondary,
+    textAlign: 'center',},
   dispatchTypeTextActive: {color: Colors.accent},
   input: {backgroundColor: Colors.dark.bgSecondary, borderWidth: 1.5, borderColor: Colors.dark.border,
     borderRadius: Radius.lg, padding: Spacing.md, color: Colors.dark.text, fontSize: FontSize.md, marginBottom: Spacing.md},
@@ -486,11 +616,16 @@ const styles = StyleSheet.create({
   ackCheckboxActive: {borderColor: Colors.accent, backgroundColor: Colors.accent},
   ackCheckmark: {fontSize: 12, color: '#000', fontWeight: '700'},
   ackLabel: {flex: 1, fontSize: FontSize.xs, color: Colors.dark.textSecondary, lineHeight: 16},
+  informalWarning: {backgroundColor: Colors.warningLight, borderWidth: 1, borderColor: Colors.warning, borderRadius: Radius.md, padding: Spacing.md, marginBottom: Spacing.sm},
+  informalWarningTitle: {fontSize: FontSize.xs, color: Colors.warning, fontWeight: '700', marginBottom: 4},
+  informalWarningText: {fontSize: FontSize.xs, color: Colors.dark.textSecondary, lineHeight: 16},
   errorBox: {backgroundColor: Colors.dangerLight, borderRadius: Radius.md, padding: Spacing.md, marginBottom: Spacing.md},
   errorText: {color: Colors.danger, fontSize: FontSize.sm},
   modalActions: {flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.sm},
   cancelBtn: {flex: 1, backgroundColor: Colors.dark.bgSecondary, borderRadius: Radius.lg, padding: Spacing.md, alignItems: 'center', justifyContent: 'center', minHeight: 48},
-  cancelText: {color: Colors.dark.textSecondary, fontWeight: '600'},
+  cancelText: {color: Colors.dark.textSecondary, fontWeight: '600',
+    textAlign: 'center',},
   submitBtn: {flex: 1, backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.md, alignItems: 'center', justifyContent: 'center', minHeight: 48},
-  submitText: {color: '#000', fontWeight: '700'},
+  submitText: {color: '#000', fontWeight: '700',
+    textAlign: 'center',},
 });

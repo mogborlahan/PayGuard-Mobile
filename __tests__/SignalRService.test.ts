@@ -26,6 +26,7 @@ jest.mock('@microsoft/signalr', () => {
     HubConnectionBuilder: jest.fn().mockImplementation(() => ({
       withUrl: jest.fn().mockReturnThis(),
       withAutomaticReconnect: jest.fn().mockReturnThis(),
+      withServerTimeout: jest.fn().mockReturnThis(),
       configureLogging: jest.fn().mockReturnThis(),
       build: jest.fn().mockImplementation(() => ({
         state: mockShared.hubState,
@@ -44,15 +45,15 @@ jest.mock('@microsoft/signalr', () => {
       })),
     })),
     HubConnectionState,
+    HttpTransportType: {WebSockets: 1, ServerSentEvents: 2, LongPolling: 4},
     LogLevel: {Warning: 4, Information: 3},
   };
 });
 
-// ── Mock SecureStorage ─────────────────────────────────────────
-jest.mock('../src/utils/storage', () => ({
-  SecureStorage: {
-    getApiBaseUrl: jest.fn().mockResolvedValue('http://localhost:5001'),
-  },
+// ── Mock SecureStorage (no longer needed by the service itself) ──
+// The service always uses the Dev Tunnel base URL from utils/network.
+jest.mock('../src/utils/network', () => ({
+  getDefaultBaseUrl: jest.fn(() => 'https://zrm0cckl-5105.uks1.devtunnels.ms'),
 }));
 
 // ── Re-import the mocked module for type access ────────────────
@@ -75,13 +76,14 @@ describe('SignalRService', () => {
   });
 
   // ── Init ───────────────────────────────────────────────────────
-  it('initializes base URL from storage', async () => {
+  it('initializes base URL and uses Long Polling through the Dev Tunnel', async () => {
     await signalrService.init();
     await signalrService.startTransactionConnection();
     const HubBuilder = signalr.HubConnectionBuilder as jest.Mock;
     const instance = HubBuilder.mock.results[0]?.value;
     expect(instance.withUrl).toHaveBeenCalledWith(
-      'http://localhost:5001/hubs/transaction',
+      'https://zrm0cckl-5105.uks1.devtunnels.ms/hubs/transaction',
+      {transport: signalr.HttpTransportType.LongPolling},
     );
   });
 
@@ -163,9 +165,10 @@ describe('SignalRService', () => {
     const instance = HubBuilder.mock.results[0]?.value;
     // Second call is for notification hub
     expect(instance.withUrl).toHaveBeenCalledWith(
-      'http://localhost:5001/hubs/notification',
+      'https://zrm0cckl-5105.uks1.devtunnels.ms/hubs/notification',
       expect.objectContaining({
         accessTokenFactory: expect.any(Function),
+        transport: signalr.HttpTransportType.LongPolling,
       }),
     );
     expect(mockShared.start).toHaveBeenCalled();

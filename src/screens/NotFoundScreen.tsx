@@ -99,10 +99,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing['5xl'],
     alignItems: 'center',
     minWidth: 200,
-  },
+  
+    justifyContent: 'center',},
   homeBtnText: {
     color: '#000',
     fontWeight: '700',
     fontSize: FontSize.xl,
-  },
+  
+    textAlign: 'center',},
 });

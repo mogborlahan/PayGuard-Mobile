@@ -185,9 +185,11 @@ const styles = StyleSheet.create({
   toggleBtn: {
     backgroundColor: '#0d1117', borderRadius: Radius.lg, borderWidth: 1, borderColor: '#1e2a45',
     padding: Spacing.md, alignItems: 'center',
-  },
+  
+    justifyContent: 'center',},
   toggleActive: {borderColor: Colors.accent, backgroundColor: Colors.accentLight},
-  toggleText: {color: Colors.dark.text, fontWeight: '600', fontSize: FontSize.md},
+  toggleText: {color: Colors.dark.text, fontWeight: '600', fontSize: FontSize.md,
+    textAlign: 'center',},
   hint: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: Spacing.sm, textAlign: 'center'},
   resultsContainer: {flex: 1, padding: Spacing.lg},
   resultLine: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, fontFamily: 'monospace', paddingVertical: 2},
@@ -195,6 +197,8 @@ const styles = StyleSheet.create({
   button: {
     backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.lg,
     alignItems: 'center', margin: Spacing.lg,
-  },
-  buttonText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl},
+  
+    justifyContent: 'center',},
+  buttonText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl,
+    textAlign: 'center',},
 });

@@ -128,7 +128,9 @@ const styles = StyleSheet.create({
   settingLabel: {fontSize: FontSize.md, color: Colors.dark.text},
   settingValue: {fontSize: FontSize.sm, color: Colors.dark.textMuted},
   logoutBtn: {borderWidth: 1.5, borderColor: Colors.danger, borderRadius: Radius.lg,
-    padding: Spacing.lg, alignItems: 'center', marginBottom: Spacing.xl, marginTop: Spacing.lg},
-  logoutText: {color: Colors.danger, fontWeight: '700', fontSize: FontSize.xl},
+    padding: Spacing.lg, alignItems: 'center', marginBottom: Spacing.xl, marginTop: Spacing.lg,
+    justifyContent: 'center',},
+  logoutText: {color: Colors.danger, fontWeight: '700', fontSize: FontSize.xl,
+    textAlign: 'center',},
   version: {textAlign: 'center', fontSize: FontSize.xs, color: Colors.dark.textMuted, marginBottom: Spacing['2xl']},
 });

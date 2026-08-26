@@ -8,10 +8,10 @@ import {escrowApi} from '../../api/escrow';
 import {trustScoreApi, scoreAppealApi} from '../../api/trustScore';
 import {paymentLinkApi} from '../../api/paymentLink';
 import {TransactionResult, TrustScoreSelfViewResponse} from '../../types';
-import {Colors, Spacing, FontSize, Radius} from '../../theme';
+import {Colors, Spacing, FontSize, Radius, TouchSlop} from '../../theme';
 import {Icons} from '../../icons';
 import {resetMoreStackTo} from '../../navigation/resetMoreStack';
-import {progressFor} from '../../utils/transaction';
+import {progressFor, parseDescription, sameUser} from '../../utils/transaction';
 import StatusBadge from '../../components/StatusBadge';
 import SkeletonLoader from '../../components/SkeletonLoader';
 import EmptyState from '../../components/EmptyState';
@@ -60,9 +60,15 @@ export default function DashboardScreen({navigation}: any) {
   useEffect(() => {
     mountedRef.current = true;
     (async () => {
-      try { await loadData(); } finally { if (mountedRef.current) setLoading(false); }
-      // Pull the freshest profile so KYC status / escrow IDs show correctly
-      await refreshProfile();
+      try {
+        await loadData();
+        // Pull the freshest profile BEFORE the first paint so a verified user's KYC
+        // status is never rendered as "Incomplete" — the login response carries no
+        // kycStatus, so painting first would flash the "Complete KYC" banner.
+        await refreshProfile();
+      } finally {
+        if (mountedRef.current) setLoading(false);
+      }
     })();
     return () => { mountedRef.current = false; };
   }, [loadData, refreshProfile]);
@@ -163,29 +169,63 @@ export default function DashboardScreen({navigation}: any) {
   if (loading) return <SkeletonLoader />;
 
   const txns = Array.isArray(recentTxns) ? recentTxns : [];
-  const activeTxns = txns.filter(t => !['Released', 'Cancelled', 'Refunded', 'Closed'].includes(t.status));
+  // Terminal filtering is computed by the backend (IsTerminal) — a funded transaction
+  // that was cancelled and refunded enters an internal payout state while the refund
+  // lands and must drop out of "Active Transactions". The local list is only a
+  // fallback for older API responses that predate the flag.
+  const terminalStatuses = ['Released', 'Cancelled', 'Refunded', 'Closed'];
+  const payoutStatuses = ['PayoutInitiated', 'PayoutSettled', 'PayoutFailed'];
+  const isTerminalTxn = (t: TransactionResult) =>
+    t.isTerminal !== undefined
+      ? t.isTerminal
+      : terminalStatuses.includes(t.status) ||
+        terminalStatuses.includes(t.displayStatus || '') ||
+        payoutStatuses.includes(t.status);
+  const activeTxns = txns.filter(t => !isTerminalTxn(t));
   // Only count funds actually held in escrow — never pre-funding statuses
   // (AwaitingFunding / BuyerAccepted / AwaitingBuyerAccept) for either party.
   const fundsInEscrow = txns
     .filter(t => ['Funded', 'InProgress', 'Delivered', 'Disputed'].includes(t.status))
     .reduce((s, t) => s + (t.amount || 0), 0);
+  // Pending Escrow = created-but-unfunded escrows (awaiting the buyer's deposit).
+  const pendingEscrow = txns
+    .filter(t => ['Created', 'AwaitingFunding'].includes(t.status))
+    .reduce((s, t) => s + (t.amount || 0), 0);
   const isBuyer = activeRole === 'Buyer';
   const trustScore = user?.trustScore || 0;
   const tier = tierMeta(trustScore);
-  const kycStatus = user?.kycStatus || 'Incomplete';
+  // A user is verified when the profile says so OR their Escrow IDs are present
+  // (IDs are only minted when BVN + payout bank account complete — see backend
+  // TryCompleteKycFromComponents). The ID fallback guarantees a verified user is
+  // never nagged to "Complete KYC" while kycStatus is stale or still loading.
+  const isKycVerified = user?.kycStatus === 'Verified' || !!user?.kycEscrowId || !!user?.buyerEscrowId;
+  const kycStatus = isKycVerified ? 'Verified' : (user?.kycStatus || 'Incomplete');
   const trendIcon = trustScore >= 50 ? Icons.TrendingUp : Icons.TrendingDown;
   const initials = ((user?.firstName?.[0] || '') + (user?.lastName?.[0] || '')).toUpperCase() || 'U';
 
   function shortId(id: string) { return id ? `${id.substring(0, 8)}...` : '-'; }
+  // Item name only — strips the [Category] prefix and the " — " detailed description.
+  function itemNameOf(t: TransactionResult): string {
+    const name = parseDescription(t.description).name;
+    return name === '-' ? shortId(t.reference) : name;
+  }
   function formatDate(d: string) { return d ? new Date(d).toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) : '-'; }
   function formatMoney(amount: number, currency = 'NGN') { return `${currency} ${(amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`; }
+
+  // Per-transaction role is computed with sameUser (case-insensitive GUID
+  // compare — login/JWT casing vs DTO casing can differ), shared with
+  // TransactionDetailScreen so both surfaces agree on who the user is here.
 
   // Primary next action per role + status — the dashboard row CTA answers
   // "what do I do now?" (design-review recommendation). Focus param opens the
   // matching form on the detail screen.
-  function nextActionFor(t: TransactionResult, buyerView: boolean): {label: string; focus?: string} | null {
+  // The role is per-TRANSACTION: the dashboard lists both the user's buyer-side
+  // and seller-side escrows, so a transaction where the user is the SELLER must
+  // never offer a buyer action (e.g. "Confirm Delivery" on their own InProgress
+  // sale) just because the role pill is currently set to Buyer.
+  function nextActionFor(t: TransactionResult, isBuyerOfTxn: boolean): {label: string; focus?: string} | null {
     const s = t.status;
-    if (buyerView) {
+    if (isBuyerOfTxn) {
       if (s === 'AwaitingFunding') return {label: 'Fund Escrow', focus: 'fund'};
       if (s === 'InProgress') return {label: 'Confirm Delivery', focus: 'confirm'};
       if (s === 'Disputed') return {label: 'View Dispute'};
@@ -222,8 +262,8 @@ export default function DashboardScreen({navigation}: any) {
         </TouchableOpacity>
       </View>
 
-      {/* KYC Banner */}
-      {['NotSubmitted', 'Not Submitted', 'Incomplete', undefined].includes(user?.kycStatus) && (
+      {/* KYC Banner — never shown to an already-verified user (kycStatus verified OR escrow IDs present) */}
+      {!isKycVerified && ['NotSubmitted', 'Not Submitted', 'Incomplete', undefined].includes(user?.kycStatus) && (
         <TouchableOpacity style={styles.kycBanner} onPress={() => navigation.navigate('More', {screen: 'Kyc'})} activeOpacity={0.8}>
           <View style={styles.kycBannerIconWrap}><Icons.Shield size={16} color={Colors.warning} /></View>
           <View style={{flex: 1}}>
@@ -246,6 +286,14 @@ export default function DashboardScreen({navigation}: any) {
         </View>
         <Text style={styles.heroAmount}>{formatMoney(fundsInEscrow)}</Text>
         <Text style={styles.heroMicrocopy}>Held securely with our licensed banking partners</Text>
+
+        {/* Pending Escrow strip — created-but-unfunded escrows awaiting deposit */}
+        <View style={styles.pendingEscrowStrip}>
+          <Icons.Clock size={14} color={Colors.warning} />
+          <Text style={styles.pendingEscrowText}>Pending Escrow</Text>
+          <Text style={styles.pendingEscrowValue}>{formatMoney(pendingEscrow)}</Text>
+        </View>
+
         <View style={styles.heroDivider} />
         <View style={styles.heroBottom}>
           <TouchableOpacity style={styles.heroStat} onPress={() => setShowTrustModal(true)} activeOpacity={0.7}>
@@ -286,9 +334,14 @@ export default function DashboardScreen({navigation}: any) {
             </TouchableOpacity>
           </View>
           {activeTxns.map(t => {
-            const otherParty = isBuyer ? (t as any).sellerName : (t as any).buyerName;
-            const partyName = otherParty || shortId(isBuyer ? (t as any).sellerId : (t as any).buyerId);
-            const action = nextActionFor(t, isBuyer);
+            // Per-transaction role: the user may appear as buyer on some rows and
+            // seller on others (the dashboard shows both sides). Deriving the
+            // counterparty + CTA from the activeRole pill would show buyer actions
+            // on the user's own seller transactions and vice versa.
+            const isBuyerOfTxn = sameUser(t.buyerId, user?.userId);
+            const otherParty = isBuyerOfTxn ? (t as any).sellerName : (t as any).buyerName;
+            const partyName = otherParty || shortId(isBuyerOfTxn ? (t as any).sellerId : (t as any).buyerId);
+            const action = nextActionFor(t, isBuyerOfTxn);
             const txnProgress = progressFor(t.status);
             const openDetail = (focusAction?: string) =>
               navigation.navigate('Transactions', {screen: 'TransactionDetail', params: {id: t.id, focusAction}});
@@ -299,17 +352,25 @@ export default function DashboardScreen({navigation}: any) {
                   <Icons.Transactions size={16} color={Colors.info} />
                 </View>
                 <View style={{flex: 1}}>
-                  <Text style={styles.txnItemName} numberOfLines={1}>{t.description || shortId(t.reference)}</Text>
+                  <Text style={styles.txnItemName} numberOfLines={1}>{itemNameOf(t)}</Text>
                   <Text style={styles.txnParty}>{partyName} · {formatDate(t.createdAt)}</Text>
                 </View>
                 <View style={{alignItems: 'flex-end', gap: 4}}>
                   <Text style={styles.txnAmountCell}>{formatMoney(t.amount)}</Text>
-                  <StatusBadge status={t.status} size="sm" />
+                  <StatusBadge status={t.displayStatus || t.status} size="sm" />
                   {action && (
                     <TouchableOpacity
                       style={styles.txnCta}
+                      hitSlop={TouchSlop.compact}
                       activeOpacity={0.8}
-                      onPress={() => openDetail(action.focus)}>
+                      onPress={(e: any) => {
+                        // Nested touchable: stop the event bubbling to the
+                        // row's own onPress, which opens the detail WITHOUT
+                        // the focus param (that left 'Start Delivery' just
+                        // showing the detail page and no dispatch form).
+                        e?.stopPropagation?.();
+                        openDetail(action.focus);
+                      }}>
                       <Text style={styles.txnCtaText}>{action.label}</Text>
                       <Icons.ChevronRight size={12} color="#000" />
                     </TouchableOpacity>
@@ -613,10 +674,12 @@ const styles = StyleSheet.create({
   avatarText: {color: '#000', fontWeight: '800', fontSize: 18},
   greeting: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
   userName: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.dark.text},
-  rolePill: {flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: Spacing.md, paddingVertical: 6, minHeight: 44, borderRadius: Radius.pill, borderWidth: 1.5},
+  rolePill: {flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: Spacing.md, paddingVertical: 6, minHeight: 44, borderRadius: Radius.pill, borderWidth: 1.5,
+    justifyContent: 'center',},
   rolePillBuyer: {borderColor: 'rgba(96,165,250,0.4)', backgroundColor: 'rgba(96,165,250,0.10)'},
   rolePillSeller: {borderColor: 'rgba(34,197,94,0.4)', backgroundColor: 'rgba(34,197,94,0.10)'},
-  rolePillText: {fontSize: FontSize.sm, fontWeight: '700'},
+  rolePillText: {fontSize: FontSize.sm, fontWeight: '700',
+    textAlign: 'center',},
 
   // KYC banner
   kycBanner: {flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.warningLight, borderWidth: 1, borderColor: 'rgba(245,158,11,0.2)', borderRadius: Radius.lg, padding: Spacing.md, marginBottom: Spacing.lg, gap: Spacing.sm},
@@ -631,6 +694,9 @@ const styles = StyleSheet.create({
   heroLabel: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5},
   heroBadge: {flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: Colors.accentLight, borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4},
   heroBadgeText: {fontSize: FontSize.xs, color: Colors.accent, fontWeight: '700'},
+  pendingEscrowStrip: {flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(212,175,55,0.08)', borderRadius: Radius.md, paddingHorizontal: 12, paddingVertical: 8, marginBottom: Spacing.lg},
+  pendingEscrowText: {flex: 1, fontSize: FontSize.xs, color: Colors.dark.textSecondary, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5},
+  pendingEscrowValue: {fontSize: FontSize.md, fontWeight: '700', color: Colors.warning},
   heroAmount: {fontSize: 32, fontWeight: '800', color: Colors.dark.text, letterSpacing: -0.5, marginBottom: 2},
   heroMicrocopy: {fontSize: 11, color: Colors.dark.textMuted, marginBottom: Spacing.lg},
   heroDivider: {height: 1, backgroundColor: Colors.dark.border, marginBottom: Spacing.lg},
@@ -659,7 +725,7 @@ const styles = StyleSheet.create({
   txnParty: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 1},
   txnAmountCell: {fontSize: FontSize.sm, fontWeight: '700', color: Colors.dark.text},
   txnCta: {flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: Colors.accent,
-    borderRadius: Radius.pill, paddingHorizontal: 14, paddingVertical: 8, minHeight: 48, marginTop: 2},
+    borderRadius: Radius.pill, paddingHorizontal: 12, paddingVertical: 4, minHeight: 30, marginTop: 2},
   txnCtaText: {color: '#000', fontSize: 12, fontWeight: '700'},
   txnProgressTrack: {position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, backgroundColor: Colors.dark.bgSecondary},
   txnProgressFill: {height: '100%', backgroundColor: Colors.accent, borderRadius: 1},
@@ -672,10 +738,13 @@ const styles = StyleSheet.create({
   modalSection: {marginTop: Spacing.lg},
   modalSectionTitle: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.dark.textSecondary, marginBottom: Spacing.sm},
   modalActions: {flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.lg},
-  modalCancelBtn: {flex: 1, backgroundColor: Colors.dark.bgSecondary, borderRadius: Radius.lg, padding: Spacing.md, alignItems: 'center'},
-  modalCancelText: {color: Colors.dark.textSecondary, fontWeight: '600'},
+  modalCancelBtn: {flex: 1, backgroundColor: Colors.dark.bgSecondary, borderRadius: Radius.lg, padding: Spacing.md, alignItems: 'center',
+    justifyContent: 'center',},
+  modalCancelText: {color: Colors.dark.textSecondary, fontWeight: '600',
+    textAlign: 'center',},
   modalDoneBtn: {flex: 1, backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.md, alignItems: 'center', justifyContent: 'center'},
-  modalDoneText: {color: '#000', fontWeight: '700'},
+  modalDoneText: {color: '#000', fontWeight: '700',
+    textAlign: 'center',},
   input: {backgroundColor: Colors.dark.bg, borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.lg, padding: Spacing.md, color: Colors.dark.text, fontSize: FontSize.md, minHeight: 100, textAlignVertical: 'top'},
   trustGrid: {flexDirection: 'row', gap: Spacing.md, marginBottom: Spacing.md},
   trustCard: {flex: 1, backgroundColor: Colors.dark.bg, borderRadius: Radius.lg, padding: Spacing.md, borderWidth: 1, borderColor: Colors.dark.border},

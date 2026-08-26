@@ -67,10 +67,10 @@ function ToastContainer({toasts, onDismiss}: {toasts: Toast[]; onDismiss: (id: s
   if (toasts.length === 0) return null;
 
   const typeConfig: Record<ToastType, {icon: string; bg: string; border: string}> = {
-    success: {icon: '', bg: 'rgba(63,185,80,0.15)', border: 'rgba(63,185,80,0.3)'},
-    error: {icon: '', bg: 'rgba(248,81,73,0.15)', border: 'rgba(248,81,73,0.3)'},
-    warning: {icon: '', bg: 'rgba(210,153,34,0.15)', border: 'rgba(210,153,34,0.3)'},
-    info: {icon: '', bg: 'rgba(88,166,255,0.15)', border: 'rgba(88,166,255,0.3)'},
+    success: {icon: '✅', bg: 'rgba(63,185,80,0.15)', border: 'rgba(63,185,80,0.3)'},
+    error: {icon: '❌', bg: 'rgba(248,81,73,0.15)', border: 'rgba(248,81,73,0.3)'},
+    warning: {icon: '⚠️', bg: 'rgba(210,153,34,0.15)', border: 'rgba(210,153,34,0.3)'},
+    info: {icon: 'ℹ️', bg: 'rgba(88,166,255,0.15)', border: 'rgba(88,166,255,0.3)'},
   };
 
   return (

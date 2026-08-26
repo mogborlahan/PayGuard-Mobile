@@ -32,7 +32,7 @@ export default function ForgotPasswordScreen({navigation}: any) {
           <Text style={styles.sentIcon}>✓</Text>
           <Text style={styles.sentTitle}>Check Your Email</Text>
           <Text style={styles.sentMessage}>
-            A password reset code has been sent to {email}.{'\n'}Use it to set a new password.
+            A password reset code has been sent to {email}.{'\n'}Enter the reset code from the email and choose a new password.
           </Text>
           <TouchableOpacity style={styles.button} onPress={() => navigation.navigate('ResetPassword', {email})} activeOpacity={0.8}>
             <Text style={styles.buttonText}>Enter Reset Code</Text>
@@ -100,7 +100,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center', marginTop: Spacing.sm,
   },
   buttonDisabled: {opacity: 0.5},
-  buttonText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl},
+  buttonText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl,
+    textAlign: 'center',},
   link: {color: Colors.accent, textAlign: 'center', marginTop: Spacing.xl, fontWeight: '500'},
   sentContainer: {flex: 1, justifyContent: 'center', alignItems: 'center', padding: Spacing.xl, backgroundColor: '#000'},
   sentIcon: {fontSize: 48, color: Colors.success, marginBottom: Spacing.lg},

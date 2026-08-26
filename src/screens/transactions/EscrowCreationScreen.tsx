@@ -25,7 +25,10 @@ interface ResolvedSeller {
 
 export default function EscrowCreationScreen({navigation}: any) {
   const {user, activeRole} = useAuth();
-  const isKycVerified = user?.kycStatus === 'Verified';
+  // Verified when the profile says so OR the Escrow IDs are present (IDs are only
+  // minted when BVN + bank account complete). The ID fallback prevents a verified
+  // seller from being locked out of escrow creation while kycStatus is stale.
+  const isKycVerified = user?.kycStatus === 'Verified' || !!user?.kycEscrowId || !!user?.buyerEscrowId;
 
   // Escrow creation is restricted to sellers only — buyers accept payment links instead.
   const isSeller = activeRole === 'Seller';
@@ -392,8 +395,10 @@ const styles = StyleSheet.create({
   resolveBtn: {
     backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: 12,
     alignItems: 'center', marginTop: 12,
-  },
-  resolveBtnText: {color: '#000', fontSize: 14, fontWeight: '600'},
+  
+    justifyContent: 'center',},
+  resolveBtnText: {color: '#000', fontSize: 14, fontWeight: '600',
+    textAlign: 'center',},
 
   sellerInfo: {
     flexDirection: 'row', alignItems: 'center',
@@ -415,8 +420,10 @@ const styles = StyleSheet.create({
   createBtn: {
     backgroundColor: Colors.success, borderRadius: Radius.xl, paddingVertical: 16,
     alignItems: 'center', marginTop: 20,
-  },
-  createBtnText: {color: '#FFF', fontSize: 16, fontWeight: '700'},
+  
+    justifyContent: 'center',},
+  createBtnText: {color: '#FFF', fontSize: 16, fontWeight: '700',
+    textAlign: 'center',},
 
   infoBox: {
     flexDirection: 'row', backgroundColor: Colors.accentLight, borderRadius: Radius.lg,
@@ -438,8 +445,11 @@ const styles = StyleSheet.create({
   kycBlockBtn: {
     backgroundColor: Colors.warning, borderRadius: Radius.lg,
     paddingVertical: Spacing.md, paddingHorizontal: Spacing['3xl'],
-  },
-  kycBlockBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
+  
+    justifyContent: 'center',
+    alignItems: 'center',},
+  kycBlockBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md,
+    textAlign: 'center',},
 
   // Seller-only restriction view
   restrictedWrap: {

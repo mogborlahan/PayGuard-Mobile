@@ -2,9 +2,9 @@ import {
   HubConnectionBuilder,
   HubConnection,
   HubConnectionState,
+  HttpTransportType,
   LogLevel,
 } from '@microsoft/signalr';
-import {SecureStorage} from '../utils/storage';
 import {getDefaultBaseUrl} from '../utils/network';
 
 export type TransactionUpdateHandler = (transactionId: string, newStatus: string) => void;
@@ -15,7 +15,11 @@ class SignalRServiceClass {
   private transactionHub: HubConnection | null = null;
   private notificationHub: HubConnection | null = null;
   private baseUrl: string = getDefaultBaseUrl();
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectTimers: {
+    transaction: ReturnType<typeof setTimeout> | null;
+    notification: ReturnType<typeof setTimeout> | null;
+  } = {transaction: null, notification: null};
+  private stopping = new Set<'transaction' | 'notification'>();
 
   // Event listeners
   public onTransactionStatusChanged: TransactionUpdateHandler | null = null;
@@ -35,20 +39,36 @@ class SignalRServiceClass {
   }
 
   async init(): Promise<void> {
-    const storedUrl = await SecureStorage.getApiBaseUrl();
-    this.baseUrl = storedUrl || getDefaultBaseUrl();
+    // All traffic routes through the persistent Dev Tunnel (see utils/network).
+    this.baseUrl = getDefaultBaseUrl();
   }
 
   //  Transaction Hub 
   async startTransactionConnection(): Promise<void> {
     if (this.transactionHub?.state === HubConnectionState.Connected) return;
     if (this.transactionHub) {
-      await this.transactionHub.stop();
+      this.stopping.add('transaction');
+      try {
+        await this.transactionHub.stop();
+      } finally {
+        this.stopping.delete('transaction');
+      }
     }
 
     this.transactionHub = new HubConnectionBuilder()
-      .withUrl(`${this.baseUrl}/hubs/transaction`)
+      .withUrl(`${this.baseUrl}/hubs/transaction`, {
+        // The Microsoft Dev Tunnel currently negotiates WebSockets but rejects
+        // the upgraded socket. Native mobile clients use Long Polling so the
+        // connection stays reliable through the tunnel/proxy.
+        transport: HttpTransportType.LongPolling,
+      })
       .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
+      // Default server timeout is 30s. Over the Dev Tunnel a slow/queued frame can
+      // trip it even while the socket is healthy, spamming console errors like
+      // "Server timeout elapsed without receiving a message from the server".
+      // 60s = 4× the 15s keep-alive, per SignalR guidance, and the onclose
+      // reconnection below still recovers a genuinely dead socket.
+      .withServerTimeout(60000)
       .configureLogging(LogLevel.Warning)
       .build();
 
@@ -67,7 +87,7 @@ class SignalRServiceClass {
 
     this.transactionHub.onclose(() => {
       this.onTransactionDisconnected?.();
-      this.scheduleReconnect('transaction');
+      if (!this.stopping.has('transaction')) this.scheduleReconnect('transaction');
     });
 
     try {
@@ -98,14 +118,22 @@ class SignalRServiceClass {
   async startNotificationConnection(accessToken: string, userId: string): Promise<void> {
     if (this.notificationHub?.state === HubConnectionState.Connected) return;
     if (this.notificationHub) {
-      await this.notificationHub.stop();
+      this.stopping.add('notification');
+      try {
+        await this.notificationHub.stop();
+      } finally {
+        this.stopping.delete('notification');
+      }
     }
 
     this.notificationHub = new HubConnectionBuilder()
       .withUrl(`${this.baseUrl}/hubs/notification`, {
         accessTokenFactory: () => accessToken,
+        transport: HttpTransportType.LongPolling,
       })
       .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
+      // Same 60s server timeout as the transaction hub — see note above.
+      .withServerTimeout(60000)
       .configureLogging(LogLevel.Warning)
       .build();
 
@@ -120,7 +148,7 @@ class SignalRServiceClass {
 
     this.notificationHub.onclose(() => {
       this.onNotificationDisconnected?.();
-      this.scheduleReconnect('notification', accessToken, userId);
+      if (!this.stopping.has('notification')) this.scheduleReconnect('notification', accessToken, userId);
     });
 
     try {
@@ -146,8 +174,10 @@ class SignalRServiceClass {
     accessToken?: string,
     userId?: string,
   ): void {
-    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-    this.reconnectTimer = setTimeout(async () => {
+    const existingTimer = this.reconnectTimers[type];
+    if (existingTimer) clearTimeout(existingTimer);
+    this.reconnectTimers[type] = setTimeout(async () => {
+      this.reconnectTimers[type] = null;
       try {
         if (type === 'transaction') {
           await this.startTransactionConnection();
@@ -162,9 +192,12 @@ class SignalRServiceClass {
 
   //  Cleanup 
   async dispose(): Promise<void> {
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
+    this.stopping.add('transaction');
+    this.stopping.add('notification');
+    for (const type of ['transaction', 'notification'] as const) {
+      const timer = this.reconnectTimers[type];
+      if (timer) clearTimeout(timer);
+      this.reconnectTimers[type] = null;
     }
     if (this.transactionHub) {
       await this.transactionHub.stop();
@@ -181,6 +214,8 @@ class SignalRServiceClass {
     this.onTransactionDisconnected = null;
     this.onNotificationConnected = null;
     this.onNotificationDisconnected = null;
+    this.stopping.delete('transaction');
+    this.stopping.delete('notification');
   }
 }
 

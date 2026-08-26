@@ -8,7 +8,7 @@ import {useToast} from '../../context/ToastContext';
 import {escrowApi} from '../../api/escrow';
 import {paymentLinkApi} from '../../api/paymentLink';
 import {Icons} from '../../icons';
-import {Colors, Spacing, FontSize, Radius} from '../../theme';
+import {Colors, Spacing, FontSize, Radius, TouchSlop} from '../../theme';
 
 const CATEGORIES = ['Electronics','Fashion','Services','Vehicles','RealEstate','Food','Other'];
 const INSPECTION_OPTIONS = [
@@ -34,6 +34,11 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
   const [verifiedBuyer, setVerifiedBuyer] = useState<{
     id: string; firstName: string; lastName: string; trustBand: string; trustScore: number;
   } | null>(null);
+  // The buyer's 9-character public Escrow ID (no hyphens). Kept separately from
+  // verifiedBuyer.id — the resolve endpoint returns the buyer's internal GUID there,
+  // but the create-link endpoint requires the public Escrow ID (backend validates
+  // exactly 9 chars + checksum, which a GUID fails with 400).
+  const [buyerPublicId, setBuyerPublicId] = useState('');
 
   // Step 2: Create link form
   const [title, setTitle] = useState('');
@@ -78,6 +83,8 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
     try {
       const res = await escrowApi.resolveEscrowId(id);
       setVerifiedBuyer(res);
+      // Strip hyphens — backend expects exactly 9 chars (no hyphens).
+      setBuyerPublicId(id.replace(/-/g, '').trim().toUpperCase());
       toast.success('Buyer verified!');
     } catch (err: any) {
       Alert.alert('Not Found', 'Buyer not found. Double-check the EscrowID and try again.');
@@ -110,7 +117,7 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
         inspectionWindowHours: inspection,
         deliveryFee: deliveryNum,
         imageUrls: imageUrls.filter(Boolean),
-        buyerPublicId: verifiedBuyer.id,
+        buyerPublicId,
       } as any);
       setCreatedUrl(result.shareUrl);
       setShowCopyModal(true);
@@ -120,7 +127,7 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
     } finally {
       setSubmitting(false);
     }
-  }, [verifiedBuyer, title, detailedDesc, category, priceNum, qtyNum, deliveryNum, inspection, imageUrls, toast]);
+  }, [verifiedBuyer, buyerPublicId, title, detailedDesc, category, priceNum, qtyNum, deliveryNum, inspection, imageUrls, toast]);
 
   const addImageUrl = () => {
     const url = imageInput.trim();
@@ -364,7 +371,8 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
               <Text style={styles.inputLabel}>Category</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 {CATEGORIES.map(c => (
-                  <TouchableOpacity key={c} style={[styles.chip, category === c && styles.chipActive]} onPress={() => setCategory(c)}>
+                  <TouchableOpacity key={c} style={[styles.chip, category === c && styles.chipActive]}
+                    onPress={() => setCategory(c)} hitSlop={TouchSlop.compact}>
                     <Text style={[styles.chipText, category === c && styles.chipTextActive]}>{c}</Text>
                   </TouchableOpacity>
                 ))}
@@ -387,7 +395,7 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
                 {INSPECTION_OPTIONS.map(opt => (
                   <TouchableOpacity key={opt.value}
                     style={[styles.chip, inspection === opt.value && styles.chipActive]}
-                    onPress={() => setInspection(opt.value)}>
+                    onPress={() => setInspection(opt.value)} hitSlop={TouchSlop.compact}>
                     <Text style={[styles.chipText, inspection === opt.value && styles.chipTextActive]}>{opt.label}</Text>
                   </TouchableOpacity>
                 ))}
@@ -536,10 +544,13 @@ const styles = StyleSheet.create({
   // Form
   row: {flexDirection: 'row', gap: Spacing.md},
   inputHintTag: {fontWeight: '400', fontSize: 11, color: Colors.dark.textMuted},
-  chip: {paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, borderRadius: Radius.pill,
-    borderWidth: 1, borderColor: Colors.dark.border, marginRight: Spacing.sm, marginTop: 4},
+  chip: {paddingHorizontal: Spacing.lg, paddingVertical: Spacing.xs, minHeight: 32, borderRadius: Radius.pill,
+    borderWidth: 1.5, borderColor: Colors.dark.border, marginRight: Spacing.sm, marginTop: 4,
+    justifyContent: 'center',
+    alignItems: 'center',},
   chipActive: {backgroundColor: Colors.accentLight, borderColor: Colors.accent},
-  chipText: {fontSize: FontSize.sm, color: Colors.dark.textSecondary},
+  chipText: {fontSize: FontSize.sm, color: Colors.dark.textSecondary,
+    textAlign: 'center',},
   chipTextActive: {color: Colors.accent, fontWeight: '600'},
   textarea: {minHeight: 80, textAlignVertical: 'top'},
   inputHint: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: -4, marginBottom: Spacing.sm},
@@ -575,11 +586,15 @@ const styles = StyleSheet.create({
   // Actions
   actions: {flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.lg},
   primaryBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.xl, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start'},
-  primaryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
+    paddingHorizontal: Spacing.xl, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start',
+    justifyContent: 'center',},
+  primaryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md,
+    textAlign: 'center',},
   outlineBtn: {borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl,
-    flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: Colors.dark.border},
-  outlineBtnText: {color: Colors.dark.textMuted, fontWeight: '600', fontSize: FontSize.md},
+    flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: Colors.dark.border,
+    justifyContent: 'center',},
+  outlineBtnText: {color: Colors.dark.textMuted, fontWeight: '600', fontSize: FontSize.md,
+    textAlign: 'center',},
   submitBtn: {alignSelf: 'stretch', justifyContent: 'center', marginTop: Spacing.md},
 
   // Success/Done
@@ -594,11 +609,16 @@ const styles = StyleSheet.create({
   urlText: {fontSize: FontSize.xs, color: Colors.accent, fontFamily: 'monospace'},
   successActions: {flexDirection: 'row', gap: Spacing.md, flexWrap: 'wrap', justifyContent: 'center'},
   copyBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.xl, flexDirection: 'row', alignItems: 'center', gap: 6},
-  copyBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
+    paddingHorizontal: Spacing.xl, flexDirection: 'row', alignItems: 'center', gap: 6,
+    justifyContent: 'center',},
+  copyBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md,
+    textAlign: 'center',},
   doneBtn: {borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl,
-    borderWidth: 1, borderColor: Colors.dark.border},
-  doneBtnText: {color: Colors.dark.textMuted, fontWeight: '600', fontSize: FontSize.md},
+    borderWidth: 1, borderColor: Colors.dark.border,
+    justifyContent: 'center',
+    alignItems: 'center',},
+  doneBtnText: {color: Colors.dark.textMuted, fontWeight: '600', fontSize: FontSize.md,
+    textAlign: 'center',},
 
   // KYC / Role guard
   centerCard: {alignItems: 'center', gap: Spacing.md, padding: Spacing['2xl'], marginTop: '30%'},

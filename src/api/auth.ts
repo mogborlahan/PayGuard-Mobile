@@ -14,6 +14,7 @@ import {
   StepUpVerifyRequest,
   ChangePasswordRequest,
   UserRole,
+  ConsentContractResponse,
 } from '../types';
 
 export const authApi = {
@@ -22,6 +23,12 @@ export const authApi = {
     const payload: any = {login, password};
     if (deviceId) payload.deviceId = deviceId;
     const {data} = await client.post('/api/v1/auth/login', payload);
+    return data;
+  },
+
+  async getCurrentConsent(): Promise<ConsentContractResponse> {
+    const client = await getApiClient();
+    const {data} = await client.get('/api/v1/consent/current');
     return data;
   },
 
@@ -80,13 +87,24 @@ export const authApi = {
   async getProfile(): Promise<UserInfo> {
     const client = await getApiClient();
     const {data} = await client.get('/api/v1/auth/profile');
-    // Normalize field names: the backend exposes the seller ID as `escrowId`
-    // but the mobile UserInfo type/dashboard use `kycEscrowId`. Map it once here
-    // so refreshProfile/restoreSession never leave the dashboard's KYC tile stale.
+    // Normalize field names to the mobile UserInfo contract. The backend profile
+    // serializes the user id as `id` (UserProfileResult.Id), but every role check
+    // across the app (DashboardScreen per-transaction CTA, TransactionDetailScreen
+    // buyer/seller view) compares `user.userId` against transaction buyerId/sellerId.
+    // Login/refresh responses carry `userId`, but restoreSession and refreshProfile
+    // build the user object from THIS response — so without this mapping a cold-start
+    // or profile refresh would leave user.userId undefined and silently flip every
+    // transaction to the wrong role. Map it once here; also map the seller escrow id
+    // (`escrowId` -> `kycEscrowId`) so the dashboard KYC tile never goes stale.
     return {
       ...data,
+      userId: data?.userId || data?.id || undefined,
       kycEscrowId: data?.kycEscrowId || data?.escrowId || undefined,
       buyerEscrowId: data?.buyerEscrowId || undefined,
+      // The backend serializes UserProfileResult.KYCStatus as `kycStatus`, but map
+      // defensively against any casing the API could emit (kYCStatus/KYCStatus) so
+      // a verified user is never rendered "Incomplete" because of a field-name drift.
+      kycStatus: data?.kycStatus || data?.kYCStatus || data?.KYCStatus || undefined,
     };
   },
 
@@ -104,7 +122,8 @@ export const authApi = {
 
   async resetPassword(email: string, code: string, newPassword: string): Promise<{message: string}> {
     const client = await getApiClient();
-    const {data} = await client.post('/api/v1/auth/reset-password', {email, code, newPassword});
+    // The DTO binds `resetCode` (not `code`) — sending `code` silently 400s on validation.
+    const {data} = await client.post('/api/v1/auth/reset-password', {email, resetCode: code, newPassword});
     return data;
   },
 

@@ -18,8 +18,8 @@ export default function ResetPasswordScreen({navigation, route}: any) {
   const [loading, setLoading] = useState(false);
 
   const handleReset = async () => {
-    if (!code.trim()) { toast.show('Enter the reset code', 'warning'); return; }
-    if (!newPassword || newPassword.length < 8) { toast.show('Password must be at least 8 characters', 'warning'); return; }
+    if (!code.trim()) { toast.show('Paste the reset code from your email', 'warning'); return; }
+    if (!newPassword || newPassword.length < 12) { toast.show('Password must be at least 12 characters with uppercase, lowercase, digit, and special character', 'warning'); return; }
     if (newPassword !== confirmPassword) { toast.show('Passwords do not match', 'warning'); return; }
     setLoading(true);
     const err = await resetPassword(email, code.trim(), newPassword);
@@ -37,11 +37,13 @@ export default function ResetPasswordScreen({navigation, route}: any) {
         </TouchableOpacity>
         <View style={styles.brand}>
           <Text style={styles.title}>Reset Password</Text>
-          <Text style={styles.subtitle}>Enter the code sent to {email || 'your email'}</Text>
+          <Text style={styles.subtitle}>Enter the reset code from the email sent to {email || 'your email'} and choose a new password</Text>
         </View>
         <View style={styles.form}>
           <Text style={styles.label}>Reset Code</Text>
-          <TextInput style={styles.input} value={code} onChangeText={setCode} placeholder="000000" placeholderTextColor={Colors.dark.textMuted} keyboardType="number-pad" maxLength={6} />
+          {/* The reset code is the full token from the email (NOT a 6-digit PIN) —
+              keep it a free-text field so pasting the emailed code works. */}
+          <TextInput style={styles.input} value={code} onChangeText={setCode} placeholder="Paste the code from your email" placeholderTextColor={Colors.dark.textMuted} autoCapitalize="none" autoCorrect={false} textContentType="oneTimeCode" />
           <Text style={styles.label}>New Password</Text>
           <TextInput style={styles.input} value={newPassword} onChangeText={setNewPassword} placeholder="Min 8 characters" placeholderTextColor={Colors.dark.textMuted} secureTextEntry />
           <Text style={styles.label}>Confirm Password</Text>
@@ -76,6 +78,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center', marginTop: Spacing.sm,
   },
   buttonDisabled: {opacity: 0.5},
-  buttonText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl},
+  buttonText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl,
+    textAlign: 'center',},
   link: {color: Colors.accent, textAlign: 'center', marginTop: Spacing.xl, fontWeight: '500'},
 });

@@ -1,4 +1,42 @@
 {
-  "name": "PayGuardMobile",
-  "displayName": "PayGuardMobile"
+  "expo": {
+    "name": "PayGuardMobile",
+    "slug": "payguard-mobile",
+    "version": "0.0.2",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.payguardmobile"
+    },
+    "android": {
+      "package": "com.payguardmobile"
+    },
+    "plugins": [
+      "expo-dev-client",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/Comfortaa-Regular.ttf",
+            "./assets/fonts/Comfortaa-Medium.ttf",
+            "./assets/fonts/Comfortaa-Bold.ttf",
+            "./assets/fonts/JetBrainsMono-Regular.ttf",
+            "./assets/fonts/JetBrainsMono-Medium.ttf",
+            "./assets/fonts/JetBrainsMono-Bold.ttf",
+            "./assets/fonts/Ubuntu-Regular.ttf",
+            "./assets/fonts/Ubuntu-Medium.ttf",
+            "./assets/fonts/Ubuntu-Bold.ttf"
+          ]
+        }
+      ],
+      "expo-asset"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "952dbed1-df0a-4fce-be40-f7c4421a050f"
+      }
+    },
+    "owner": "payguard"
+  }
 }

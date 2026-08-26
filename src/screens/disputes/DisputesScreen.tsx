@@ -6,7 +6,7 @@ import {
 import {disputeApi} from '../../api/dispute';
 import {DisputeResult} from '../../types';
 import {Icons} from '../../icons';
-import {Colors, Spacing, FontSize, Radius} from '../../theme';
+import {Colors, Spacing, FontSize, Radius, TouchSlop} from '../../theme';
 import StatusBadge from '../../components/StatusBadge';
 import SkeletonLoader from '../../components/SkeletonLoader';
 import EmptyState from '../../components/EmptyState';
@@ -98,7 +98,7 @@ export default function DisputesScreen({navigation}: any) {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabs}>
           {['All', 'Open', 'UnderReview', 'Resolved', 'Dismissed'].map(tab => (
             <TouchableOpacity key={tab} style={[styles.tab, filter === tab && styles.tabActive]}
-              onPress={() => setFilter(tab)} hitSlop={{top: 2, bottom: 2, left: 4, right: 4}}>
+              onPress={() => setFilter(tab)} hitSlop={TouchSlop.compact}>
               <Text style={[styles.tabText, filter === tab && styles.tabTextActive]}>{tab}</Text>
             </TouchableOpacity>
           ))}
@@ -244,10 +244,13 @@ const styles = StyleSheet.create({
   title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.dark.text},
   hintText: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontStyle: 'italic', marginBottom: Spacing.md, paddingLeft: 4},
   tabs: {marginBottom: Spacing.lg},
-  tab: {paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, minHeight: 44, borderRadius: Radius.pill,
-    borderWidth: 1.5, borderColor: Colors.dark.border, marginRight: Spacing.sm},
+  tab: {paddingHorizontal: Spacing.lg, paddingVertical: Spacing.xs, minHeight: 32, borderRadius: Radius.pill,
+    borderWidth: 1.5, borderColor: Colors.dark.border, marginRight: Spacing.sm,
+    justifyContent: 'center',
+    alignItems: 'center',},
   tabActive: {backgroundColor: Colors.accent, borderColor: Colors.accent},
-  tabText: {fontSize: FontSize.sm, fontWeight: '500', color: Colors.dark.textSecondary},
+  tabText: {fontSize: FontSize.sm, fontWeight: '500', color: Colors.dark.textSecondary,
+    textAlign: 'center',},
   tabTextActive: {color: Colors.dark.textInverse},
   card: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
     borderRadius: Radius.xl, padding: Spacing.lg, marginBottom: Spacing.md},
@@ -265,8 +268,10 @@ const styles = StyleSheet.create({
   errorBanner: {backgroundColor: Colors.dangerLight, borderWidth: 1, borderColor: Colors.danger,
     borderRadius: Radius.lg, padding: Spacing.lg, marginBottom: Spacing.lg, alignItems: 'center'},
   errorText: {color: Colors.danger, fontSize: FontSize.md, textAlign: 'center', fontWeight: '500', marginBottom: Spacing.md, lineHeight: 22},
-  retryBtn: {flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.danger, borderRadius: Radius.pill, paddingHorizontal: Spacing.xl, paddingVertical: Spacing.sm, minHeight: 48},
-  retryBtnText: {color: '#fff', fontWeight: '700', fontSize: FontSize.sm},
+  retryBtn: {flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.danger, borderRadius: Radius.pill, paddingHorizontal: Spacing.xl, paddingVertical: Spacing.sm, minHeight: 48,
+    justifyContent: 'center',},
+  retryBtnText: {color: '#fff', fontWeight: '700', fontSize: FontSize.sm,
+    textAlign: 'center',},
   modalOverlay: {
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'flex-end',
@@ -315,10 +320,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.md,
     marginTop: Spacing.md, marginBottom: Spacing.md,
   },
-  fullDetailBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
+  fullDetailBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md,
+    textAlign: 'center',},
   modalCloseBtn: {
     borderWidth: 1.5, borderColor: Colors.dark.border, borderRadius: Radius.lg,
     padding: Spacing.md, alignItems: 'center', marginTop: Spacing.sm,
-  },
-  modalCloseBtnText: {color: Colors.dark.textSecondary, fontWeight: '600', fontSize: FontSize.md},
+    justifyContent: 'center',},
+  modalCloseBtnText: {color: Colors.dark.textSecondary, fontWeight: '600', fontSize: FontSize.md,
+    textAlign: 'center',},
 });

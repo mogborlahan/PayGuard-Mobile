@@ -1,0 +1,187 @@
+import React, {useEffect, useState} from 'react';
+import {
+  ActivityIndicator,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import {authApi} from '../../api/auth';
+import {ConsentContractResponse} from '../../types';
+import {Colors, FontSize, Radius, Spacing} from '../../theme';
+
+export default function AcceptanceContractScreen({navigation}: any) {
+  const [contract, setContract] = useState<ConsentContractResponse | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [hasReachedEnd, setHasReachedEnd] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    authApi.getCurrentConsent()
+      .then(current => {
+        if (!mounted) return;
+        setContract(current);
+      })
+      .catch(() => {
+        if (mounted) setLoadError('We could not load the current contract. Please try again.');
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const {contentOffset, contentSize, layoutMeasurement} = event.nativeEvent;
+    const distanceFromBottom = contentSize.height - (contentOffset.y + layoutMeasurement.height);
+    if (contract && distanceFromBottom <= 24) setHasReachedEnd(true);
+  };
+
+  const canContinue = !!contract && hasReachedEnd;
+
+  return (
+    <View style={styles.container}>
+      <ScrollView
+        testID="acceptance-contract-scroll"
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator
+        scrollEventThrottle={16}
+        onScroll={handleScroll}>
+        <View style={styles.brandMark}>
+          <Text style={styles.brandMarkText}>PG</Text>
+        </View>
+        {contract ? (
+          <>
+            <Text style={styles.eyebrow}>BEFORE YOU START · {contract.version}</Text>
+            <Text style={styles.title}>{contract.title}</Text>
+            <Text style={styles.intro}>
+              PayGuard protects eligible transactions with escrow controls. Please read this contract before creating an account.
+            </Text>
+
+            <View style={styles.notice}>
+              <Text style={styles.noticeTitle}>Your identity is part of the service</Text>
+              <Text style={styles.noticeBody}>
+                Account creation requires identity verification. We will not let you continue until you have reviewed the terms below.
+              </Text>
+            </View>
+
+            {contract.sections.map(section => (
+              <View style={styles.section} key={section.heading}>
+                <Text style={styles.sectionTitle}>{section.heading}</Text>
+                <Text style={styles.sectionBody}>{section.body}</Text>
+              </View>
+            ))}
+
+            <View style={styles.endMarker}>
+              <Text style={styles.endMarkerText}>END OF CONTRACT</Text>
+              <Text style={styles.endMarkerHint}>You have reached the end. You can now continue to registration.</Text>
+            </View>
+          </>
+        ) : (
+          <View style={styles.loadingState}>
+            {loadError ? <Text style={styles.errorText}>{loadError}</Text> : <ActivityIndicator color={Colors.accent} />}
+          </View>
+        )}
+      </ScrollView>
+
+      <View style={styles.footer}>
+        {!contract && !loadError && <Text style={styles.scrollHint}>Loading the current contract…</Text>}
+        {contract && !hasReachedEnd && (
+          <Text style={styles.scrollHint}>Scroll to the end to activate Agree and Continue</Text>
+        )}
+        {loadError && <Text style={styles.scrollHint}>{loadError}</Text>}
+        <TouchableOpacity
+          testID="acceptance-contract-continue"
+          style={[styles.button, !canContinue && styles.buttonDisabled]}
+          disabled={!canContinue}
+          accessibilityRole="button"
+          accessibilityState={{disabled: !canContinue}}
+          accessibilityLabel="Agree and Continue"
+          onPress={() => navigation.replace('Register', {
+            contractAccepted: true,
+            startFresh: true,
+            contractVersion: contract?.version,
+          })}
+          activeOpacity={0.8}>
+          <Text style={styles.buttonText}>Agree and Continue</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          testID="acceptance-contract-back"
+          style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel="Not now"
+          onPress={() => navigation.goBack()}
+          activeOpacity={0.8}>
+          <Text style={styles.backText}>Not now</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {flex: 1, backgroundColor: '#000'},
+  scroll: {flex: 1},
+  content: {padding: Spacing.xl, paddingBottom: Spacing['3xl']},
+  brandMark: {
+    width: 42,
+    height: 42,
+    borderRadius: Radius.sm,
+    backgroundColor: Colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.xl,
+  },
+  brandMarkText: {color: '#000', fontSize: FontSize['2xl'], fontWeight: '800'},
+  eyebrow: {color: Colors.accent, fontSize: FontSize.xs, fontWeight: '700', letterSpacing: 1.2},
+  title: {color: Colors.dark.text, fontSize: FontSize['4xl'], fontWeight: '700', lineHeight: 31, marginTop: Spacing.sm},
+  intro: {color: Colors.dark.textSecondary, fontSize: FontSize.md, lineHeight: 21, marginTop: Spacing.md},
+  notice: {
+    backgroundColor: Colors.accentLight,
+    borderWidth: 1,
+    borderColor: 'rgba(212,175,55,0.35)',
+    borderRadius: Radius.lg,
+    padding: Spacing.lg,
+    marginTop: Spacing.xl,
+  },
+  noticeTitle: {color: Colors.accent, fontSize: FontSize.md, fontWeight: '700', marginBottom: Spacing.xs},
+  noticeBody: {color: Colors.dark.textSecondary, fontSize: FontSize.sm, lineHeight: 19},
+  section: {marginTop: Spacing.xl},
+  sectionTitle: {color: Colors.dark.text, fontSize: FontSize.lg, fontWeight: '700', marginBottom: Spacing.sm},
+  sectionBody: {color: Colors.dark.textSecondary, fontSize: FontSize.sm, lineHeight: 21},
+  endMarker: {
+    borderTopWidth: 1,
+    borderTopColor: Colors.dark.border,
+    marginTop: Spacing['3xl'],
+    paddingTop: Spacing.xl,
+    alignItems: 'center',
+  },
+  endMarkerText: {color: Colors.success, fontSize: FontSize.xs, fontWeight: '700', letterSpacing: 1},
+  endMarkerHint: {color: Colors.dark.textMuted, fontSize: FontSize.xs, textAlign: 'center', marginTop: Spacing.sm},
+  loadingState: {minHeight: 260, alignItems: 'center', justifyContent: 'center'},
+  errorText: {color: Colors.danger, fontSize: FontSize.md, textAlign: 'center', lineHeight: 21},
+  footer: {
+    backgroundColor: Colors.dark.surface,
+    borderTopWidth: 1,
+    borderTopColor: Colors.dark.border,
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.lg,
+  },
+  scrollHint: {color: Colors.warning, fontSize: FontSize.xs, textAlign: 'center', marginBottom: Spacing.sm},
+  button: {
+    backgroundColor: Colors.accent,
+    borderRadius: Radius.lg,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.lg,
+  },
+  buttonDisabled: {opacity: 0.45},
+  buttonText: {color: '#000', fontSize: FontSize.lg, fontWeight: '700'},
+  backButton: {minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: Spacing.xs},
+  backText: {color: Colors.dark.textSecondary, fontSize: FontSize.sm},
+});

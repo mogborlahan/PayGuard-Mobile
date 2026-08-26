@@ -1,15 +1,25 @@
-import React, {useState} from 'react';
+import React, {useState, useEffect} from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
   KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, Image,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useAuth} from '../../context/AuthContext';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
 
 type Step = 'nin' | 'ninConfirm' | 'email' | 'otp' | 'phone' | 'phoneOtp' | 'credentials' | 'done';
 
-export default function RegisterScreen({navigation}: any) {
+export default function RegisterScreen({navigation, route}: any) {
   const {registerNin, setEmail, verifyEmail, setPhone, verifyPhone, setupCredentials} = useAuth();
+  const contractVersion = route?.params?.contractVersion;
+  const contractAccepted = route?.params?.contractAccepted === true && typeof contractVersion === 'string' && contractVersion.length > 0;
+  const startFresh = route?.params?.startFresh === true;
+
+  // Keep the contract as a real gate even if this route is opened directly (for
+  // example through a deep link), rather than relying only on LoginScreen.
+  useEffect(() => {
+    if (!contractAccepted) navigation.replace('AcceptanceContract');
+  }, [contractAccepted, navigation]);
 
   const [step, setStep] = useState<Step>('nin');
   const [loading, setLoading] = useState(false);
@@ -18,6 +28,7 @@ export default function RegisterScreen({navigation}: any) {
   // Form fields
   const [nin, setNin] = useState('');
   const [consent, setConsent] = useState(false);
+  const ninIsValid = /^\d{11}$/.test(nin.trim());
   const [ninIdentity, setNinIdentity] = useState<{firstName?: string; lastName?: string; photoUrl?: string} | null>(null);
   const [email, setEmailField] = useState('');
   const [otp, setOtp] = useState('');
@@ -28,6 +39,57 @@ export default function RegisterScreen({navigation}: any) {
 
   // Stored across steps
   const [registrationToken, setRegistrationToken] = useState('');
+
+  // Registration progress persistence — matches the web app's sessionStorage resume
+  // (pg_reg_state). The password is intentionally never persisted. Until the saved
+  // state has been restored, the save effect stays dormant so a fresh render can't
+  // clobber in-flight progress with empty fields.
+  const REG_STORAGE_KEY = 'pg_reg_state';
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const raw = startFresh ? null : await AsyncStorage.getItem(REG_STORAGE_KEY);
+        if (startFresh) await AsyncStorage.removeItem(REG_STORAGE_KEY);
+        if (raw) {
+          const saved = JSON.parse(raw);
+          if (saved?.registrationToken) {
+            setRegistrationToken(saved.registrationToken);
+            if (saved.step) setStep(saved.step as Step);
+            if (saved.nin) setNin(saved.nin);
+            if (saved.email) setEmailField(saved.email);
+            if (saved.phone) setPhoneField(saved.phone);
+            if (saved.ninIdentity) setNinIdentity(saved.ninIdentity);
+          }
+        }
+      } catch { /* corrupted/absent saved state — start fresh */ }
+      setHydrated(true);
+    })();
+  }, [startFresh]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    AsyncStorage.setItem(REG_STORAGE_KEY, JSON.stringify({
+      registrationToken, step, nin, email, phone, ninIdentity,
+    })).catch(() => {});
+  }, [hydrated, registrationToken, step, nin, email, phone, ninIdentity]);
+
+  const clearProgress = () => AsyncStorage.removeItem(REG_STORAGE_KEY).catch(() => {});
+
+  const startOver = () => {
+    clearProgress();
+    setRegistrationToken('');
+    setNinIdentity(null);
+    setEmailField('');
+    setOtp('');
+    setPhoneField('');
+    setPhoneOtp('');
+    setUsername('');
+    setPassword('');
+    setError(null);
+    setStep('nin');
+  };
 
   const handleRegisterNin = async () => {
     if (!nin.trim() || nin.trim().length !== 11) {
@@ -40,7 +102,7 @@ export default function RegisterScreen({navigation}: any) {
     }
     setLoading(true);
     setError(null);
-    const result = await registerNin(nin.trim(), true);
+    const result = await registerNin(nin.trim(), true, contractVersion);
     setLoading(false);
     if (typeof result === 'string') {
       setError(result);
@@ -129,8 +191,8 @@ export default function RegisterScreen({navigation}: any) {
       setError('Username is required');
       return;
     }
-    if (!password.trim() || password.length < 8) {
-      setError('Password must be at least 8 characters');
+    if (!password.trim() || password.length < 12) {
+      setError('Password must be at least 12 characters with uppercase, lowercase, digit, and special character');
       return;
     }
     setLoading(true);
@@ -140,6 +202,7 @@ export default function RegisterScreen({navigation}: any) {
     if (err) {
       setError(err);
     } else {
+      clearProgress();
       setStep('done');
     }
   };
@@ -163,7 +226,8 @@ export default function RegisterScreen({navigation}: any) {
                 placeholder="11-digit NIN" placeholderTextColor={Colors.dark.textMuted}
                 keyboardType="number-pad" maxLength={11} />
             </View>
-            <TouchableOpacity style={styles.consentBox} onPress={() => setConsent(!consent)} activeOpacity={0.7}>
+            <TouchableOpacity style={styles.consentBox} onPress={() => setConsent(!consent)} activeOpacity={0.7}
+              accessibilityRole="checkbox" accessibilityLabel="Authorize NIN verification" accessibilityState={{checked: consent}}>
               <View style={[styles.checkbox, consent && styles.checkboxChecked]}>
                 {consent && <Text style={styles.checkboxMark}>✓</Text>}
               </View>
@@ -171,8 +235,20 @@ export default function RegisterScreen({navigation}: any) {
                 I authorize PayGuard to verify my NIN with NIMC to retrieve my name and photograph for identity verification.
               </Text>
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]}
-              onPress={handleRegisterNin} disabled={loading} activeOpacity={0.8}>
+            {(!ninIsValid || !consent) && (
+              <Text style={styles.consentHint}>
+                {!ninIsValid ? 'Enter your 11-digit NIN' : 'Tick the box above to authorize NIN verification and continue'}
+              </Text>
+            )}
+            <TouchableOpacity
+              style={[styles.button, (!ninIsValid || !consent || loading) && styles.buttonDisabled]}
+              onPress={handleRegisterNin}
+              disabled={!ninIsValid || !consent || loading}
+              accessibilityRole="button"
+              accessibilityState={{disabled: !ninIsValid || !consent || loading}}
+              accessibilityLabel="Continue with NIN verification"
+              testID="register-nin-continue"
+              activeOpacity={0.8}>
               {loading ? <ActivityIndicator color="#000" size="small" /> :
                 <Text style={styles.buttonText}>Continue</Text>}
             </TouchableOpacity>
@@ -230,6 +306,9 @@ export default function RegisterScreen({navigation}: any) {
               {loading ? <ActivityIndicator color="#000" size="small" /> :
                 <Text style={styles.buttonText}>Send Verification Code</Text>}
             </TouchableOpacity>
+            <TouchableOpacity onPress={startOver} activeOpacity={0.7}>
+              <Text style={[styles.link, styles.linkMuted]}>Start over</Text>
+            </TouchableOpacity>
           </>
         );
 
@@ -248,6 +327,12 @@ export default function RegisterScreen({navigation}: any) {
               onPress={handleVerifyEmail} disabled={loading} activeOpacity={0.8}>
               {loading ? <ActivityIndicator color="#000" size="small" /> :
                 <Text style={styles.buttonText}>Verify Email</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => {setOtp(''); setError(null); setStep('email');}} activeOpacity={0.7}>
+              <Text style={styles.link}>← Change email</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={startOver} activeOpacity={0.7}>
+              <Text style={[styles.link, styles.linkMuted]}>Start over</Text>
             </TouchableOpacity>
           </>
         );
@@ -269,6 +354,9 @@ export default function RegisterScreen({navigation}: any) {
               {loading ? <ActivityIndicator color="#000" size="small" /> :
                 <Text style={styles.buttonText}>Send Voice OTP</Text>}
             </TouchableOpacity>
+            <TouchableOpacity onPress={startOver} activeOpacity={0.7}>
+              <Text style={[styles.link, styles.linkMuted]}>Start over</Text>
+            </TouchableOpacity>
           </>
         );
 
@@ -287,6 +375,12 @@ export default function RegisterScreen({navigation}: any) {
               onPress={handleVerifyPhone} disabled={loading} activeOpacity={0.8}>
               {loading ? <ActivityIndicator color="#000" size="small" /> :
                 <Text style={styles.buttonText}>Verify Phone</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => {setPhoneOtp(''); setError(null); setStep('phone');}} activeOpacity={0.7}>
+              <Text style={styles.link}>← Change phone number</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={startOver} activeOpacity={0.7}>
+              <Text style={[styles.link, styles.linkMuted]}>Start over</Text>
             </TouchableOpacity>
           </>
         );
@@ -314,6 +408,9 @@ export default function RegisterScreen({navigation}: any) {
               {loading ? <ActivityIndicator color="#000" size="small" /> :
                 <Text style={styles.buttonText}>Create Account</Text>}
             </TouchableOpacity>
+            <TouchableOpacity onPress={startOver} activeOpacity={0.7}>
+              <Text style={[styles.link, styles.linkMuted]}>Start over</Text>
+            </TouchableOpacity>
           </>
         );
 
@@ -331,6 +428,8 @@ export default function RegisterScreen({navigation}: any) {
         );
     }
   };
+
+  if (!contractAccepted) return null;
 
   return (
     <KeyboardAvoidingView
@@ -373,6 +472,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg, padding: Spacing.md, color: '#e6edf3',
     fontSize: FontSize.lg, minHeight: 48},
   hint: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 4},
+  consentHint: {fontSize: FontSize.xs, color: Colors.dark.textMuted, textAlign: 'center', marginTop: -6},
   consentBox: {flexDirection: 'row', alignItems: 'flex-start', gap: 10,
     backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
     borderRadius: Radius.md, padding: Spacing.md},
@@ -393,12 +493,15 @@ const styles = StyleSheet.create({
   confirmActions: {flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.md},
   confirmBtn: {flex: 1},
   buttonSecondary: {backgroundColor: 'transparent', borderWidth: 1.5, borderColor: Colors.dark.border},
-  buttonSecondaryText: {color: Colors.dark.text, fontWeight: '700', fontSize: FontSize.xl},
+  buttonSecondaryText: {color: Colors.dark.text, fontWeight: '700', fontSize: FontSize.xl,
+    textAlign: 'center',},
   button: {backgroundColor: Colors.accent, borderRadius: Radius.lg,
     padding: Spacing.lg, alignItems: 'center', minHeight: 48, justifyContent: 'center', marginTop: Spacing.sm},
   buttonDisabled: {opacity: 0.5},
-  buttonText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl},
+  buttonText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl,
+    textAlign: 'center',},
   doneContainer: {alignItems: 'center', paddingVertical: Spacing['2xl']},
   doneIcon: {fontSize: 48, marginBottom: Spacing.lg},
   link: {color: Colors.accent, textAlign: 'center', marginTop: Spacing.xl, fontWeight: '500'},
+  linkMuted: {color: Colors.dark.textMuted},
 });

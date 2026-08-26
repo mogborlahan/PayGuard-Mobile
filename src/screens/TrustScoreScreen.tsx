@@ -558,12 +558,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing['3xl'],
     paddingVertical: Spacing.md,
     borderRadius: Radius.pill,
-  },
+  
+    justifyContent: 'center',
+    alignItems: 'center',},
   retryBtnText: {
     color: '#000',
     fontWeight: '700',
     fontSize: FontSize.md,
-  },
+  
+    textAlign: 'center',},
 
   // ── Two-Axis Cards ─────────────────────────────────────────────────
   axisRow: {
@@ -841,12 +844,14 @@ const styles = StyleSheet.create({
     borderRadius: Radius.pill,
     paddingHorizontal: Spacing.lg,
     paddingVertical: 4,
-  },
+  
+    alignItems: 'center',},
   appealBtnText: {
     fontSize: FontSize.sm,
     fontWeight: '700',
     color: '#60a5fa',
-  },
+  
+    textAlign: 'center',},
 
   // ── Appeal modal ────────────────────────────────────────────────
   modalOverlay: {
@@ -918,7 +923,8 @@ const styles = StyleSheet.create({
   modalDoneText: {
     color: '#000',
     fontWeight: '700',
-  },
+  
+    textAlign: 'center',},
 
   // ── Empty / placeholder ─────────────────────────────────────────────
   emptyCard: {

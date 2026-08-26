@@ -12,7 +12,11 @@ export const kycApi = {
   async getStatus(): Promise<any> {
     const client = await getApiClient();
     const {data} = await client.get('/api/v1/kyc/verification-status');
-    return data;
+    // Keep the mobile contract stable even if a proxy or serializer emits a
+    // different casing for KYCStatus. The web/API response is camelCase, but
+    // this boundary should never let a verified account become "Incomplete".
+    const kycStatus = data?.kycStatus || data?.kYCStatus || data?.KYCStatus;
+    return data ? {...data, kycStatus} : data;
   },
 
   async getDocuments(): Promise<any[]> {
@@ -63,14 +67,22 @@ export const kycApi = {
   /** Verify BVN (basic). Returns updated KYC status. */
   async verifyBvn(bvnNumber: string): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post('/api/v1/kyc/verify-bvn', {bvnNumber});
+    // Explicit authorization: the UI only enables the button after the consent box is ticked.
+    const {data} = await client.post('/api/v1/kyc/verify-bvn', {
+      bvnNumber,
+      consentToBvnVerification: true,
+    });
     return data;
   },
 
   /** Verify BVN + Face Match in a single combined call. */
   async verifyBvnWithFace(bvnNumber: string, selfieUrl: string): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post('/api/v1/kyc/verify-bvn-with-face', {bvnNumber, selfieUrl});
+    const {data} = await client.post('/api/v1/kyc/verify-bvn-with-face', {
+      bvnNumber,
+      selfieUrl,
+      consentToBvnVerification: true,
+    });
     return data;
   },
 
@@ -79,10 +91,12 @@ export const kycApi = {
   /** Set up payout bank account. Name must match verified BVN/NIN. */
   async setBankAccount(bankName: string, accountNumber: string, accountName?: string): Promise<any> {
     const client = await getApiClient();
+    // Explicit authorization: linking a payout account is consent-gated in the UI.
     const {data} = await client.post('/api/v1/kyc/bank-account', {
       bankName,
       accountNumber,
       accountName: accountName || null,
+      consentToBankVerification: true,
     });
     return data;
   },

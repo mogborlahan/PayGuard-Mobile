@@ -1,4 +1,5 @@
 import AsyncStorageLib from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 
 const KEYS = {
   AUTH_TOKEN: '@payguard/auth_token',
@@ -12,30 +13,32 @@ const KEYS = {
 } as const;
 
 export const SecureStorage = {
-  //  Auth tokens 
+  // ── Auth tokens (encrypted via expo-secure-store) ──────────────
+  // expo-secure-store uses iOS Keychain / Android EncryptedSharedPreferences,
+  // making tokens unreadable even on rooted/jailbroken devices.
   async getAuthToken(): Promise<string | null> {
-    return AsyncStorageLib.getItem(KEYS.AUTH_TOKEN);
+    return SecureStore.getItemAsync(KEYS.AUTH_TOKEN);
   },
   async setAuthToken(token: string): Promise<void> {
-    await AsyncStorageLib.setItem(KEYS.AUTH_TOKEN, token);
+    await SecureStore.setItemAsync(KEYS.AUTH_TOKEN, token);
   },
   async getRefreshToken(): Promise<string | null> {
-    return AsyncStorageLib.getItem(KEYS.REFRESH_TOKEN);
+    return SecureStore.getItemAsync(KEYS.REFRESH_TOKEN);
   },
   async setRefreshToken(token: string): Promise<void> {
-    await AsyncStorageLib.setItem(KEYS.REFRESH_TOKEN, token);
+    await SecureStore.setItemAsync(KEYS.REFRESH_TOKEN, token);
   },
 
-  //  User info 
+  // ── User info (encrypted — contains PII) ──────────────────────
   async getUserInfo(): Promise<any | null> {
-    const data = await AsyncStorageLib.getItem(KEYS.USER_INFO);
+    const data = await SecureStore.getItemAsync(KEYS.USER_INFO);
     return data ? JSON.parse(data) : null;
   },
   async setUserInfo(user: any): Promise<void> {
-    await AsyncStorageLib.setItem(KEYS.USER_INFO, JSON.stringify(user));
+    await SecureStore.setItemAsync(KEYS.USER_INFO, JSON.stringify(user));
   },
 
-  //  Preferences 
+  // ── Preferences (plain AsyncStorage — non-sensitive) ───────────
   async getApiBaseUrl(): Promise<string | null> {
     return AsyncStorageLib.getItem(KEYS.API_BASE_URL);
   },
@@ -49,26 +52,26 @@ export const SecureStorage = {
     await AsyncStorageLib.setItem(KEYS.THEME, theme);
   },
 
-  //  Active Role 
+  // ── Active Role (encrypted — affects authorization) ────────────
   async getActiveRole(): Promise<'Buyer' | 'Seller' | null> {
-    return (await AsyncStorageLib.getItem(KEYS.ACTIVE_ROLE)) as 'Buyer' | 'Seller' | null;
+    return (await SecureStore.getItemAsync(KEYS.ACTIVE_ROLE)) as 'Buyer' | 'Seller' | null;
   },
   async setActiveRole(role: 'Buyer' | 'Seller'): Promise<void> {
-    await AsyncStorageLib.setItem(KEYS.ACTIVE_ROLE, role);
+    await SecureStore.setItemAsync(KEYS.ACTIVE_ROLE, role);
   },
 
-  //  Registration Token (for multi-step registration persistence)
+  // ── Registration Token (encrypted — multi-step registration) ───
   async getRegToken(): Promise<string | null> {
-    return AsyncStorageLib.getItem(KEYS.REG_TOKEN);
+    return SecureStore.getItemAsync(KEYS.REG_TOKEN);
   },
   async setRegToken(token: string): Promise<void> {
-    await AsyncStorageLib.setItem(KEYS.REG_TOKEN, token);
+    await SecureStore.setItemAsync(KEYS.REG_TOKEN, token);
   },
   async clearRegToken(): Promise<void> {
-    await AsyncStorageLib.removeItem(KEYS.REG_TOKEN);
+    await SecureStore.deleteItemAsync(KEYS.REG_TOKEN);
   },
 
-  //  Device ID (persistent unique identifier for this device)
+  // ── Device ID (plain AsyncStorage — non-sensitive identifier) ──
   async getOrCreateDeviceId(): Promise<string> {
     let id = await AsyncStorageLib.getItem(KEYS.DEVICE_ID);
     if (!id) {
@@ -78,20 +81,20 @@ export const SecureStorage = {
     return id;
   },
 
-  //  Clear all auth data 
+  // ── Clear all auth data ────────────────────────────────────────
   // Preserves DEVICE_ID plus device-level prefs (API_BASE_URL, THEME) so the backend
   // device binding (AuthService: "bound to another device") still matches on the next
   // login — wiping the device id on logout made re-login impossible from the same device.
   async clearAll(): Promise<void> {
-    const authKeys: string[] = [
+    const secureKeys: string[] = [
       KEYS.AUTH_TOKEN,
       KEYS.REFRESH_TOKEN,
       KEYS.USER_INFO,
       KEYS.ACTIVE_ROLE,
       KEYS.REG_TOKEN,
     ];
-    for (const key of authKeys) {
-      await AsyncStorageLib.removeItem(key);
+    for (const key of secureKeys) {
+      await SecureStore.deleteItemAsync(key);
     }
   },
 };

@@ -1,17 +1,11 @@
 import React, {useState} from 'react';
-import {View, Text, StyleSheet, TouchableOpacity, Linking, ActivityIndicator} from 'react-native';
+import {View, Text, StyleSheet, TouchableOpacity, ActivityIndicator} from 'react-native';
 import {useAuth} from '../../context/AuthContext';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
-
-const ADMIN_PORTAL_URL = 'http://localhost:5002/admin';
 
 export default function AdminBlockedScreen() {
   const {user, logout} = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
-
-  const handleOpenPortal = () => {
-    Linking.openURL(ADMIN_PORTAL_URL).catch(() => {});
-  };
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -49,14 +43,11 @@ export default function AdminBlockedScreen() {
           </View>
         </View>
 
-        {/* Admin Portal Button */}
-        <TouchableOpacity style={styles.portalBtn} onPress={handleOpenPortal} activeOpacity={0.8}>
-          <Text style={styles.portalBtnIcon}></Text>
-          <View style={styles.portalBtnText}>
-            <Text style={styles.portalBtnTitle}>Open Admin Portal</Text>
-            <Text style={styles.portalBtnUrl}>{ADMIN_PORTAL_URL}</Text>
-          </View>
-        </TouchableOpacity>
+        {/* Admin Portal Note */}
+        <View style={styles.portalBtn}>
+          <Text style={styles.portalBtnTitle}>Admin Web Portal</Text>
+          <Text style={styles.portalBtnUrl}>Available on desktop browsers</Text>
+        </View>
 
         <Text style={styles.orText}> or </Text>
 
@@ -165,23 +156,20 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     width: '100%',
     gap: Spacing.md,
-  },
-  portalBtnIcon: {
-    fontSize: 24,
-  },
-  portalBtnText: {
-    flex: 1,
-  },
+  
+    justifyContent: 'center',},
   portalBtnTitle: {
     fontSize: FontSize.lg,
     fontWeight: '700',
     color: Colors.accent,
-  },
+  
+    textAlign: 'center',},
   portalBtnUrl: {
     fontSize: FontSize.xs,
     color: Colors.dark.textMuted,
     marginTop: 2,
-  },
+  
+    textAlign: 'center',},
   orText: {
     fontSize: FontSize.sm,
     color: Colors.dark.textMuted,
@@ -195,10 +183,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing['4xl'],
     alignItems: 'center',
     minWidth: 200,
-  },
+  
+    justifyContent: 'center',},
   logoutText: {
     color: Colors.danger,
     fontWeight: '700',
     fontSize: FontSize.xl,
-  },
+  
+    textAlign: 'center',},
 });

@@ -59,15 +59,17 @@ export default function PaymentScreen({route, navigation}: any) {
       try {
         const detail = await escrowApi.getDetail(params.transactionId);
         if (!mountedRef.current) return;
-        if (detail?.status === 'Funded' || detail?.status === 'InProgress' ||
-            detail?.status === 'Delivered' || detail?.status === 'Released' ||
-            detail?.status === 'Cancelled' || detail?.status === 'Refunded' || detail?.status === 'Disputed') {
+        // A cancelled/refunded transaction may surface in an internal payout state;
+        // the headline displayStatus still reads "Refunded"/"Cancelled" and must
+        // stop the poll (the escrow is no longer waiting on funding).
+        const effStatus = detail?.displayStatus || detail?.status;
+        if (['Funded', 'InProgress', 'Delivered', 'Released',
+             'Cancelled', 'Refunded', 'Disputed'].includes(effStatus)) {
           if (pollRef.current) clearInterval(pollRef.current);
           pollRef.current = null;
           setPolling(false);
           setPollTimedOut(false);
-          if (detail.status === 'Funded' || detail.status === 'InProgress' ||
-              detail.status === 'Delivered' || detail.status === 'Released') {
+          if (['Funded', 'InProgress', 'Delivered', 'Released'].includes(effStatus)) {
             setFunded(true);
             toast.show('Payment confirmed! Funds secured in escrow.', 'success');
           }
@@ -411,14 +413,17 @@ const styles = StyleSheet.create({
 
   primaryBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
     alignItems: 'center', justifyContent: 'center', minHeight: 48},
-  primaryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
+  primaryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md,
+    textAlign: 'center',},
   btnDisabled: {opacity: 0.6},
   secondaryBtn: {borderWidth: 1.5, borderColor: Colors.accent, borderRadius: Radius.lg,
     paddingVertical: Spacing.md, alignItems: 'center', justifyContent: 'center', minHeight: 48,
     backgroundColor: Colors.accentLight},
-  secondaryBtnText: {color: Colors.accent, fontWeight: '700', fontSize: FontSize.md},
+  secondaryBtnText: {color: Colors.accent, fontWeight: '700', fontSize: FontSize.md,
+    textAlign: 'center',},
   ghostBtn: {alignItems: 'center', paddingVertical: Spacing.xs, minHeight: 48, justifyContent: 'center'},
-  ghostBtnText: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
+  ghostBtnText: {fontSize: FontSize.xs, color: Colors.dark.textMuted,
+    textAlign: 'center',},
 
   vaBox: {backgroundColor: Colors.dark.bgSecondary, borderRadius: Radius.lg, borderWidth: 1,
     borderColor: Colors.dark.border, padding: Spacing.md, gap: 6},
@@ -427,7 +432,8 @@ const styles = StyleSheet.create({
   vaValue: {fontSize: FontSize.sm, color: Colors.dark.text, fontWeight: '600'},
   copyBtn: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingVertical: Spacing.sm, marginTop: Spacing.xs},
-  copyBtnText: {fontSize: FontSize.sm, color: Colors.accent, fontWeight: '600'},
+  copyBtnText: {fontSize: FontSize.sm, color: Colors.accent, fontWeight: '600',
+    textAlign: 'center',},
 
   pollingBanner: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.sm,
     backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
@@ -437,7 +443,8 @@ const styles = StyleSheet.create({
   mockBtn: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingVertical: Spacing.sm, minHeight: 48, marginTop: Spacing.lg, borderWidth: 1, borderStyle: 'dashed',
     borderColor: Colors.dark.border, borderRadius: Radius.lg},
-  mockBtnText: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontWeight: '600'},
+  mockBtnText: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontWeight: '600',
+    textAlign: 'center',},
 
   timeoutCard: {backgroundColor: Colors.dangerLight, borderWidth: 1, borderColor: Colors.danger,
     borderRadius: Radius.xl, padding: Spacing.lg, marginTop: Spacing.lg, gap: Spacing.xs,
@@ -450,7 +457,8 @@ const styles = StyleSheet.create({
   retryBtn: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
     minHeight: 48, alignSelf: 'stretch'},
-  retryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
+  retryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md,
+    textAlign: 'center',},
 
   successCard: {alignItems: 'center', gap: Spacing.md, paddingVertical: '20%'},
   successIcon: {width: 72, height: 72, borderRadius: 36, backgroundColor: Colors.successLight,
@@ -458,9 +466,13 @@ const styles = StyleSheet.create({
   successTitle: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.success, textAlign: 'center'},
   successDesc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, textAlign: 'center', lineHeight: 20},
   timelineBtn: {flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.accent,
-    borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl},
-  timelineBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
+    borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl,
+    justifyContent: 'center',},
+  timelineBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md,
+    textAlign: 'center',},
   outlineBtn: {borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl,
-    borderWidth: 1, borderColor: Colors.dark.border, alignSelf: 'stretch', alignItems: 'center'},
-  outlineBtnText: {color: Colors.dark.textMuted, fontWeight: '600', fontSize: FontSize.md},
+    borderWidth: 1, borderColor: Colors.dark.border, alignSelf: 'stretch', alignItems: 'center',
+    justifyContent: 'center',},
+  outlineBtnText: {color: Colors.dark.textMuted, fontWeight: '600', fontSize: FontSize.md,
+    textAlign: 'center',},
 });

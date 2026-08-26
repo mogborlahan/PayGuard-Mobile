@@ -1,97 +1,122 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# PayGuard Mobile — Expo App
 
-# Getting Started
+Escrow mobile client for buyers and sellers, built with **Expo (SDK 57)** on React Native 0.86.
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
-
-## Step 1: Start Metro
-
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
-
-To start the Metro dev server, run the following command from the root of your React Native project:
+## Quick start
 
 ```sh
-# Using npm
-npm start
-
-# OR using Yarn
-yarn start
+npm install          # install Expo SDK dependencies
+npx expo start       # start the Expo dev server (Metro on :8081)
 ```
 
-## Step 2: Build and run your app
+- **Android emulator (dev build):** `npm run android` → runs `expo run:android`, which generates the native project (CNG) and builds/installs a development client on the running emulator.
+- **Physical iPhone 13 Pro Max:** scan the QR code shown by `expo start` with the **Expo Go** app (App Store), or press `i` for an iOS simulator build.
+- **Physical Android device:** install **Expo Go** from the Play Store and scan the QR code (device and PC must be on the same network), or use a dev build.
 
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
+> **Native folders:** `ios/` and `android/` are **not** kept in version control. Expo's Continuous Native Generation (CNG) regenerates them on demand via `npx expo prebuild` (run automatically by `expo run:android` / `expo run:ios`).
 
-### Android
+## API connectivity (Dev Tunnel)
+
+All mobile traffic is routed through a single HTTPS **Microsoft Dev Tunnel** URL:
+
+```
+https://zrm0cckl-5105.uks1.devtunnels.ms
+```
+
+This forwards to the ASP.NET Core backend (`localhost:5105`) on the dev machine and is used uniformly on iOS and Android — see `src/utils/network.ts` (`API_BASE_URL`). No `localhost`, `10.0.2.2`, or cleartext HTTP configuration is needed because the tunnel is HTTPS on both platforms.
+
+### Running the tunnel (Windows)
+
+The `devtunnel` CLI is a **global** tool (`winget install Microsoft.devtunnel`) — it is not tied to any project folder and can be run from anywhere. One-time setup:
 
 ```sh
-# Using npm
-npm run android
-
-# OR using Yarn
-yarn android
+winget install Microsoft.devtunnel   # install the Dev Tunnels CLI (global)
+devtunnel user login                 # sign in with a Microsoft / GitHub account
 ```
 
-### iOS
-
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
-
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
+Create a **persistent** tunnel, add port 5105 to it, then host it (the CLI refuses to add ports while hosting an existing tunnel — add the port first):
 
 ```sh
-bundle install
+devtunnel create -a                          # one-time: persistent tunnel with anonymous access
+devtunnel port create -p 5105 --protocol http
+devtunnel host giant-cat-qw024c4.uks1       # keep this terminal running
 ```
 
-Then, and every time you update your native dependencies, run:
+The `Hosting port 5105 at https://...` line in the output is the base URL the app uses. If you ever create a fresh tunnel, the URL changes — see below for how to point the app at it.
+
+> **Note:** the URL subdomain (`zrm0cckl`) is **not** the tunnel name (`giant-cat-qw024c4`) — Dev Tunnels uses a routing subdomain. That's normal, and the URL stays **stable** as long as you host the same persistent tunnel.
+
+> **Important:** `devtunnel host -p 5105` *without* a tunnel ID creates a **temporary** tunnel with a new URL on every run — always create a persistent tunnel and host **by ID**.
+
+### Base URL configuration
+
+`API_BASE_URL` in `src/utils/network.ts` defaults to the Dev Tunnel URL above. It can be overridden per environment with the `EXPO_PUBLIC_API_BASE_URL` env var (see `.env.example`), which Expo inlines at bundle time — set it in `.env` for `expo start`, or in an `eas.json` build-profile `env` block / EAS env for cloud builds.
+
+## Fonts
+
+Bundled fonts (Comfortaa, JetBrains Mono, Ubuntu) are loaded at startup in `App.tsx` via `expo-font` and registered for native builds through the `expo-font` config plugin in `app.json`.
+
+## Scripts
+
+| Command          | Description                                    |
+| ---------------- | ---------------------------------------------- |
+| `npm start`      | `expo start` (Metro dev server)                |
+| `npm run android`| `expo run:android` (dev client on emulator)    |
+| `npm run ios`    | `expo start` (QR/Expo Go / iOS)                |
+| `npm test`       | Jest (jest-expo preset)                        |
+| `npm run lint`   | ESLint                                         |
+| `npm run typecheck` | `tsc --noEmit`                              |
+
+## EAS Build & Submit (iOS without a Mac)
+
+EAS builds native binaries **in the cloud** (Apple infrastructure), so an iPhone app can be built from this Windows PC — no Mac required. Configuration lives in `eas.json` with three build profiles: **development** (dev client), **preview** (internal/Ad-Hoc install), and **production** (store).
+
+### One-time setup
 
 ```sh
-bundle exec pod install
+npx eas-cli login                 # sign in with your Expo account
+npx eas-cli init                  # links this project to EAS (adds expo.extra.eas.projectId to app.json)
+
+# iOS only: register your physical iPhone (required once per device)
+npx eas-cli device:create         # follow the prompt — opens a profile on your phone in Safari
 ```
 
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
+> **Prerequisites**
+> - An **Apple Developer Program** membership ($99/year) is required to sign any build that runs on a physical iPhone (development/Ad-Hoc/App Store).
+> - An **Expo account** (free) for EAS Build and the dev client.
+> - **Commit your changes** first — EAS Build uploads the project from git and will prompt (or fail in CI) if the working tree is dirty.
+
+### Build the development client for your iPhone
 
 ```sh
-# Using npm
-npm run ios
-
-# OR using Yarn
-yarn ios
+npx eas-cli build --platform ios --profile development
 ```
 
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
+When the cloud build finishes, scan the QR code with your iPhone camera to install the dev client. Then run Metro on this PC and connect the phone to it:
 
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
+```sh
+npx expo start --dev-client
+```
 
-## Step 3: Modify your app
+> **Networking:** the phone loads the JS bundle from Metro on **port 8081**, so it must be on the **same Wi-Fi as this PC**. API traffic goes through the Dev Tunnel (port 5105) as usual. If the phone can't reach the PC's LAN, tunnel Metro as well (`devtunnel host -p 8081`) and point the dev client at it via `EXPO_PACKAGER_PROXY_URL`.
 
-Now that you have successfully run the app, let's make changes!
+### Other profiles
 
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
+```sh
+npx eas-cli build --platform ios --profile preview    # Ad-Hoc .ipa to share with your iPhone
+npx eas-cli build --platform android --profile preview # shareable .apk (also handy for physical Androids)
+npx eas-cli build --platform android --profile production
+```
 
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
+### Submit to stores
 
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
+Fill in the placeholder Apple IDs in `eas.json` (`appleId`, `appleTeamId`, `ascAppId`) and add your Google Play service account JSON (path set via `serviceAccountKeyPath`), then:
 
-## Congratulations! :tada:
+```sh
+npx eas-cli build --profile production     # store-distribution build (required for submission)
+npx eas-cli submit --profile production    # uploads to App Store Connect / Google Play
+```
 
-You've successfully run and modified your React Native App. :partying_face:
+After submission, the iOS build appears in **TestFlight** automatically (and the App Store once approved). Note: Ad-Hoc **preview** builds cannot be submitted to TestFlight — only store-distribution (`production`) builds can.
 
-### Now what?
-
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
-
-# Troubleshooting
-
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
-
-# Learn More
-
-To learn more about React Native, take a look at the following resources:
-
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+> **Heads-up:** builds embed the API URL from `API_BASE_URL` in `src/utils/network.ts` (defaults to the Dev Tunnel). That's fine for on-device testing, but set `EXPO_PUBLIC_API_BASE_URL` to your real backend URL in the production profile's `env` block before any App Store submission.

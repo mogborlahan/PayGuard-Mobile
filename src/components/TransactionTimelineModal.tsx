@@ -106,8 +106,14 @@ export default function TransactionTimelineModal({visible, transactionId, onClos
   };
 
   const renderTimeline = (txn: TransactionDetail) => {
-    const currentIdx = statusOrder.indexOf(txn.status);
-    const isTerminal = txn.status === 'Cancelled' || txn.status === 'Refunded' || txn.status === 'Disputed';
+    // Refunded transactions may surface in an internal payout state; the headline
+    // displayStatus still reads "Refunded" and must drive the terminal timeline state.
+    // Once cancelled/refunded the flow is over — the terminal marker is GRAY and
+    // inert (red is reserved for an actually disputed transaction).
+    const effStatus = txn.displayStatus || txn.status;
+    const currentIdx = statusOrder.indexOf(effStatus);
+    const isTerminal = effStatus === 'Cancelled' || effStatus === 'Refunded' || effStatus === 'Disputed';
+    const terminalColor = effStatus === 'Disputed' ? Colors.danger : Colors.dark.textMuted;
 
     return (
       <View style={styles.timelineWrap}>
@@ -145,15 +151,15 @@ export default function TransactionTimelineModal({visible, transactionId, onClos
 
         {isTerminal ? (
           <View style={styles.stageRow}>
-            <View style={[styles.stageDot, styles.terminalDot]}>
+            <View style={[styles.stageDot, styles.terminalDot, {backgroundColor: terminalColor, borderColor: terminalColor}]}>
               <View style={styles.terminalDotInner} />
             </View>
             <View style={styles.stageBody}>
-              <Text style={[styles.stageTitle, {color: Colors.danger}]}>
-                {txn.status === 'Disputed' ? 'Disputed' : txn.status}
+              <Text style={[styles.stageTitle, {color: terminalColor}]}>
+                {effStatus === 'Disputed' ? 'Disputed' : effStatus}
               </Text>
               <Text style={styles.stageDesc}>
-                {txn.status === 'Disputed' ? 'A dispute has been opened' : 'Transaction ' + txn.status.toLowerCase()}
+                {effStatus === 'Disputed' ? 'A dispute has been opened' : 'Transaction ' + effStatus.toLowerCase()}
               </Text>
             </View>
           </View>
@@ -188,7 +194,7 @@ export default function TransactionTimelineModal({visible, transactionId, onClos
             <ScrollView showsVerticalScrollIndicator={false}>
               <View style={styles.summaryRow}>
                 <Text style={styles.reference} numberOfLines={1}>{detail.reference}</Text>
-                <StatusBadge status={detail.status} />
+                <StatusBadge status={detail.displayStatus || detail.status} />
               </View>
               <Text style={styles.amount}>
                 {detail.amount.toLocaleString()} <Text style={styles.currency}>{detail.currency}</Text>
@@ -257,6 +263,8 @@ const styles = StyleSheet.create({
   closeBtn: {
     backgroundColor: Colors.dark.bgSecondary, borderRadius: Radius.lg,
     padding: Spacing.md, alignItems: 'center', marginTop: Spacing.sm,
-  },
-  closeBtnText: {color: Colors.dark.textSecondary, fontWeight: '600', fontSize: FontSize.md},
+  
+    justifyContent: 'center',},
+  closeBtnText: {color: Colors.dark.textSecondary, fontWeight: '600', fontSize: FontSize.md,
+    textAlign: 'center',},
 });

@@ -44,6 +44,7 @@ const makeAuthResponse = (overrides: any = {}) => ({
   roles: overrides.roles || regularUser.roles || [],
   username: overrides.username || null,
   deviceId: overrides.deviceId || null,
+  activeRole: overrides.activeRole || undefined,
 });
 
 function TestHarness() {
@@ -54,6 +55,7 @@ function TestHarness() {
       <Text testID="isLoading">{String(ctx.isLoading)}</Text>
       <Text testID="isBlockedAsAdmin">{String(ctx.isBlockedAsAdmin)}</Text>
       <Text testID="userId">{ctx.user?.userId || 'none'}</Text>
+      <Text testID="activeRole">{ctx.activeRole}</Text>
     </View>
   );
 }
@@ -74,6 +76,7 @@ function createTestTree() {
 const mockLogin = jest.fn();
 const mockRegisterNin = jest.fn();
 const mockSetupCredentials = jest.fn();
+const mockSwitchRole = jest.fn();
 const mockRefresh = jest.fn();
 const mockRevoke = jest.fn();
 const mockGetProfile = jest.fn();
@@ -83,6 +86,7 @@ jest.mock('../src/api/auth', () => ({
     login: (...args: any[]) => mockLogin(...args),
     registerNin: (...args: any[]) => mockRegisterNin(...args),
     setupCredentials: (...args: any[]) => mockSetupCredentials(...args),
+    switchRole: (...args: any[]) => mockSwitchRole(...args),
     refresh: (...args: any[]) => mockRefresh(...args),
     revoke: (...args: any[]) => mockRevoke(...args),
     getProfile: (...args: any[]) => mockGetProfile(...args),
@@ -96,6 +100,10 @@ const mockSetRefreshToken = jest.fn();
 const mockSetUserInfo = jest.fn();
 const mockClearAll = jest.fn();
 
+const mockGetOrCreateDeviceId = jest.fn();
+const mockGetActiveRole = jest.fn();
+const mockSetActiveRole = jest.fn();
+
 jest.mock('../src/utils/storage', () => ({
   SecureStorage: {
     getAuthToken: (...args: any[]) => mockGetAuthToken(...args),
@@ -104,6 +112,9 @@ jest.mock('../src/utils/storage', () => ({
     setRefreshToken: (...args: any[]) => mockSetRefreshToken(...args),
     setUserInfo: (...args: any[]) => mockSetUserInfo(...args),
     clearAll: (...args: any[]) => mockClearAll(...args),
+    getOrCreateDeviceId: (...args: any[]) => mockGetOrCreateDeviceId(...args),
+    getActiveRole: (...args: any[]) => mockGetActiveRole(...args),
+    setActiveRole: (...args: any[]) => mockSetActiveRole(...args),
   },
 }));
 
@@ -123,6 +134,9 @@ describe('AuthContext — Admin Blocking', () => {
     mockSetAuthToken.mockResolvedValue(undefined);
     mockSetRefreshToken.mockResolvedValue(undefined);
     mockSetUserInfo.mockResolvedValue(undefined);
+    mockGetOrCreateDeviceId.mockResolvedValue('test-device-id');
+    mockGetActiveRole.mockResolvedValue(null);
+    mockSetActiveRole.mockResolvedValue(undefined);
   });
 
   describe('login()', () => {
@@ -460,6 +474,139 @@ describe('AuthContext — Admin Blocking', () => {
 
       expect(isLoading.props.children).toBe('false');
       expect(isLoggedIn.props.children).toBe('false');
+    });
+  });
+
+  describe('Role switching & refresh', () => {
+    it('login defaults to Buyer and persists the backend activeRole', async () => {
+      mockLogin.mockResolvedValue(makeAuthResponse({
+        userId: regularUser.userId,
+        email: regularUser.email,
+        roles: ['Buyer', 'Seller'],
+        activeRole: 'Buyer',
+      }));
+
+      let loginError: string | null = '';
+      ReactTestRenderer.act(() => {
+        const TestLogin = () => {
+          const {login} = useAuth();
+          React.useEffect(() => {
+            (async () => {
+              loginError = await login('buyer@example.com', 'password');
+            })();
+          }, []);
+          return null;
+        };
+        ReactTestRenderer.create(
+          <AuthProvider>
+            <TestLogin />
+          </AuthProvider>,
+        );
+      });
+
+      await ReactTestRenderer.act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(loginError).toBeNull();
+      expect(mockSetActiveRole).toHaveBeenCalledWith('Buyer');
+      expect(mockSetUserInfo).toHaveBeenCalledWith(expect.objectContaining({
+        activeRole: 'Buyer',
+      }));
+    });
+
+    it('switchRole() persists the Seller role and re-minted tokens', async () => {
+      mockLogin.mockResolvedValue(makeAuthResponse({
+        userId: regularUser.userId,
+        email: regularUser.email,
+        roles: ['Buyer', 'Seller'],
+        activeRole: 'Buyer',
+      }));
+      mockSwitchRole.mockResolvedValue({
+        accessToken: 'seller-token',
+        refreshToken: 'seller-refresh',
+        activeRole: 'Seller',
+      });
+
+      let switchError: string | null = null;
+      ReactTestRenderer.act(() => {
+        const TestSwitch = () => {
+          const {login, switchRole} = useAuth();
+          React.useEffect(() => {
+            (async () => {
+              await login('buyer@example.com', 'password');
+              switchError = await switchRole();
+            })();
+          }, []);
+          return null;
+        };
+        ReactTestRenderer.create(
+          <AuthProvider>
+            <TestSwitch />
+          </AuthProvider>,
+        );
+      });
+
+      await ReactTestRenderer.act(async () => {
+        await Promise.resolve();
+      });
+      // The effect runs before the re-render propagates the new role to the closure,
+      // so assert on the side effects (tokens + stored role) rather than the capture.
+      expect(switchError).toBeNull();
+      expect(mockSwitchRole).toHaveBeenCalledWith('Seller');
+      expect(mockSetAuthToken).toHaveBeenCalledWith('seller-token');
+      expect(mockSetRefreshToken).toHaveBeenCalledWith('seller-refresh');
+      expect(mockSetActiveRole).toHaveBeenCalledWith('Seller');
+    });
+
+    it('restoreSession keeps the stored Seller role after a refresh (backend mints session.ActiveRole)', async () => {
+      // Seller-view session: token expired, stored role is Seller.
+      mockGetAuthToken.mockResolvedValue('expired-token');
+      mockGetActiveRole.mockResolvedValue('Seller');
+      mockGetProfile.mockRejectedValue(new Error('Token expired'));
+      mockGetRefreshToken.mockResolvedValue('valid-refresh');
+      mockRefresh.mockResolvedValue(makeAuthResponse({
+        roles: ['Buyer', 'Seller'],
+        accessToken: 'new-seller-token',
+        refreshToken: 'new-seller-refresh',
+        activeRole: 'Seller',
+      }));
+
+      const tree = createTestTree();
+
+      await ReactTestRenderer.act(async () => {
+        await Promise.resolve();
+      });
+
+      const activeRole = tree.root.findByProps({testID: 'activeRole'});
+      const isLoggedIn = tree.root.findByProps({testID: 'isLoggedIn'});
+
+      expect(activeRole.props.children).toBe('Seller');
+      expect(isLoggedIn.props.children).toBe('true');
+      expect(mockSetAuthToken).toHaveBeenCalledWith('new-seller-token');
+      expect(mockSetRefreshToken).toHaveBeenCalledWith('new-seller-refresh');
+    });
+
+    it('restoreSession keeps Buyer when the stored role is unset (new-session fallback)', async () => {
+      mockGetAuthToken.mockResolvedValue('expired-token');
+      mockGetActiveRole.mockResolvedValue(null);
+      mockGetProfile.mockRejectedValue(new Error('Token expired'));
+      mockGetRefreshToken.mockResolvedValue('valid-refresh');
+      mockRefresh.mockResolvedValue(makeAuthResponse({
+        roles: ['Buyer', 'Seller'],
+        accessToken: 'new-buyer-token',
+        refreshToken: 'new-buyer-refresh',
+        activeRole: 'Buyer',
+      }));
+
+      const tree = createTestTree();
+
+      await ReactTestRenderer.act(async () => {
+        await Promise.resolve();
+      });
+
+      const activeRole = tree.root.findByProps({testID: 'activeRole'});
+      expect(activeRole.props.children).toBe('Buyer');
     });
   });
 });

@@ -4,13 +4,21 @@ import {Colors, Radius, FontSize} from '../theme';
 import {Icons, IconName} from '../icons';
 
 interface Props {
-  status: string;
+  /**
+   * Raw status key ('AwaitingFunding'). Optional because API payloads can
+   * occasionally omit the field (e.g. a status-less delivery/return record) —
+   * the badge must never crash on a missing value, or it blanks the whole
+   * screen.
+   */
+  status?: string | null;
   size?: 'sm' | 'md';
 }
 
 // Humanized labels — raw status keys ('AwaitingFunding') become readable
-// ('Awaiting Funding'). Unknown statuses fall back to the raw value.
-function humanize(status: string): string {
+// ('Awaiting Funding'). Unknown statuses fall back to the raw value, and a
+// missing/empty status renders a neutral 'Unknown' chip instead of crashing.
+function humanize(status: string | null | undefined): string {
+  if (!status) return 'Unknown';
   return status
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/^./, c => c.toUpperCase());
@@ -25,7 +33,7 @@ function humanize(status: string): string {
 // The icon dot pairs with color so statuses never rely on color alone.
 type StatusConfig = {bg: string; text: string; icon: IconName};
 
-const getConfig = (s: string): StatusConfig => {
+const getConfig = (s: string | null | undefined): StatusConfig => {
   switch (s) {
     case 'Pending':
     case 'AwaitingFunding':
@@ -34,8 +42,28 @@ const getConfig = (s: string): StatusConfig => {
       // Funds secured in escrow — locked up
       return {bg: Colors.infoLight, text: Colors.info, icon: 'Lock'};
     case 'InProgress':
-      // Item dispatched / in transit
+    case 'Dispatched':
+      // Item dispatched / in transit (Dispatched is the backend displayStatus
+      // headline for any funded/in-progress txn with an active delivery record)
       return {bg: Colors.infoLight, text: Colors.info, icon: 'Send'};
+    case 'DispatchPinIssued':
+    case 'DispatchCallInProgress':
+    case 'DeliveryCallInProgress':
+    case 'RiderArrived':
+      // IVR delivery sub-states — awaiting the rider/code step
+      return {bg: Colors.warningLight, text: Colors.warning, icon: 'Clock'};
+    case 'InTransit':
+    case 'DispatchConfirmed':
+      // Rider picked up / on the way
+      return {bg: Colors.infoLight, text: Colors.info, icon: 'Send'};
+    case 'DeliveryConfirmed':
+      // Code verified — awaiting the buyer's "Package Received" tap
+      return {bg: Colors.successLight, text: Colors.success, icon: 'CheckCircle'};
+    case 'DispatchLocked':
+    case 'DeliveryLocked':
+    case 'DeliveryOverdue':
+      // Delivery problems — needs attention
+      return {bg: Colors.dangerLight, text: Colors.danger, icon: 'AlertTriangle'};
     case 'Delivered':
       // Delivered = item arrived, buyer must confirm/release — awaiting user action,
       // so it pairs Clock (amber) rather than a checkmark which reads as "completed".

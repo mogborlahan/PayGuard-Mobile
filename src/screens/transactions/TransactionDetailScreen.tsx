@@ -1,5 +1,5 @@
 import React, {useState, useEffect, useRef} from 'react';
-import {View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Modal} from 'react-native';
+import {View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Modal, Alert} from 'react-native';
 import {escrowApi} from '../../api/escrow';
 import {
   TransactionDetail, TransactionEvent, PaymentReceiptResult, SubmitDispatchRequest,
@@ -10,7 +10,7 @@ import StatusBadge from '../../components/StatusBadge';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import DeadlineTimer from '../../components/DeadlineTimer';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
-import {parseDescription, progressFor} from '../../utils/transaction';
+import {parseDescription, progressFor, sameUser, isRefundedTxn} from '../../utils/transaction';
 import {useAuth} from '../../context/AuthContext';
 
 const stageDefs = [
@@ -50,7 +50,9 @@ function getStageDesc(key: string, isCompleted: boolean, isActive: boolean) {
 }
 
 export default function TransactionDetailScreen({route, navigation}: any) {
-  const {id, focusAction} = route.params;
+  // Defensive: a missing route/params must never crash the screen (would
+  // blank the whole app) — show the not-found state instead.
+  const {id, focusAction} = route?.params ?? ({} as any);
   const {user} = useAuth();
   const [detail, setDetail] = useState<TransactionDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -58,7 +60,12 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [settlementRef, setSettlementRef] = useState('');
+  const [releasePassword, setReleasePassword] = useState('');
+  const [disputePassword, setDisputePassword] = useState('');
   const [cancelReason, setCancelReason] = useState('');
+  // True once the buyer/seller taps Cancel — while a cancellation is being processed the
+  // dispute action must be inert (a cancelled transaction can never be disputed).
+  const [cancelRequested, setCancelRequested] = useState(false);
   const [receipt, setReceipt] = useState<PaymentReceiptResult | null>(null);
   const [receiptLoading, setReceiptLoading] = useState(false);
   const mountedRef = useRef(true);
@@ -69,9 +76,19 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   const [riderName, setRiderName] = useState('');
   const [riderPhone, setRiderPhone] = useState('');
   const [pickupStation, setPickupStation] = useState('');
+  const [pickupStationAddress, setPickupStationAddress] = useState('');
+  const [courierName, setCourierName] = useState('');
+  const [courierTrackingCode, setCourierTrackingCode] = useState('');
   const [handoffPhotoUrl, setHandoffPhotoUrl] = useState('');
   const [informalAck, setInformalAck] = useState(false);
   const dispatchTypes = ['InformalRider', 'FormalCourier', 'BusPark'];
+  // High-value threshold (matches DeliveryService.HighValueThreshold = ₦500k):
+  // amounts at or above it REQUIRE a formal courier with tracking.
+  const isHighValue = (detail?.amount || 0) >= 500000;
+  const photoRequired = dispatchType !== 'FormalCourier';
+  // Informal riders and bus-park drop-offs have no tracking — the seller must see a
+  // warning and consent before the Submit Dispatch button becomes active.
+  const isInformalOrBus = dispatchType === 'InformalRider' || dispatchType === 'BusPark';
 
   // ── Delivery & Return records ──────────────────────────────────────
   const [deliveryRecord, setDeliveryRecord] = useState<DeliveryRecordDetailResult | null>(null);
@@ -129,25 +146,57 @@ export default function TransactionDetailScreen({route, navigation}: any) {
     return () => { mountedRef.current = false; };
   }, [id]);
 
-  const isSeller = detail?.sellerId === user?.userId;
+  // Party comparison must be case-insensitive (sameUser, shared with
+  // DashboardScreen): the same GUID can arrive in different casing from the
+  // login/JWT vs the transaction DTO, and a strict === would silently mark the
+  // seller as a stranger (breaking role-gated buttons and the dashboard CTA
+  // auto-open of the dispatch form).
+  const isSeller = sameUser(detail?.sellerId, user?.userId);
+  const isBuyerView = sameUser(detail?.buyerId, user?.userId);
+  const isRefunded = isRefundedTxn(detail);
+  const refundFailed = isRefunded && !!detail?.payoutFailedReason;
+  const refundTitle = refundFailed
+    ? 'Refund failed'
+    : (isBuyerView ? 'Refunded to your bank account' : 'Refunded to the buyer');
+  const refundBody = refundFailed
+    ? (isBuyerView
+        ? "We could not complete your refund to your registered bank account. Please contact support."
+        : "The buyer's refund could not be completed.")
+    : (isBuyerView
+        ? (detail?.payoutSettledAt
+            ? 'Your refund has been paid out to your registered bank account.'
+            : 'Your refund is being returned to your registered bank account.')
+        : 'The buyer has been refunded for this transaction.');
 
   // Dashboard row CTA focus: open the matching action form ONCE per screen
   // mount (e.g., 'dispatch' opens the seller dispatch form, 'confirm' opens
   // the buyer delivery-PIN form). Non-form actions (fund/release/dispute)
   // already render their buttons inline — no auto-trigger needed.
-  const focusAppliedRef = useRef(false);
+  const focusAppliedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!detail || !focusAction || focusAppliedRef.current) return;
-    if (focusAction === 'dispatch' && detail.status === 'Funded' && isSeller) {
-      setShowDispatchForm(true);
-      focusAppliedRef.current = true;
-    } else if (focusAction === 'confirm' && detail.status === 'InProgress' && !isSeller) {
-      setShowPinForm(true);
-      focusAppliedRef.current = true;
-    }
-  }, [detail, focusAction, isSeller]);
+    if (!detail || !focusAction) return;
+    const key = `${focusAction}:${detail.id}`;
+    if (focusAppliedRef.current === key) return;
 
-  const handleAction = async (action: () => Promise<void>, msg: string) => {
+    // Capability flags are backend-derived; fall back to the status they map
+    // from (Funded => canDispatch, InProgress => buyer confirm) so a stale
+    // bundle/backend that omits the flag still opens the form. The backend
+    // remains the authority on submit (StartDeliveryAsync re-validates).
+    const canDispatch = detail.canDispatch || detail.status === 'Funded';
+    if (focusAction === 'dispatch' && canDispatch && isSeller) {
+      setShowDispatchForm(true);
+      focusAppliedRef.current = key;
+    } else if (focusAction === 'confirm' && detail.status === 'InProgress' && isBuyerView) {
+      // The delivery-code form only opens once the rider-arrival call has announced the
+      // buyer's code (RiderArrived). Before that, the buyer's action is "Rider Arrived".
+      if (deliveryRecord?.status === 'RiderArrived') {
+        setShowPinForm(true);
+        focusAppliedRef.current = key;
+      }
+    }
+  }, [detail, focusAction, isSeller, isBuyerView, deliveryRecord]);
+
+  const handleAction = async (action: () => Promise<void>, msg: string, clear?: () => void) => {
     setBusy(true); setError(''); setSuccess('');
     try {
       await action();
@@ -166,12 +215,35 @@ export default function TransactionDetailScreen({route, navigation}: any) {
       }
     }
     catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Action failed'); }
-    setBusy(false);
+    finally {
+      if (mountedRef.current) {
+        clear?.();
+        setBusy(false);
+      }
+    }
   };
 
   const handleSubmitDispatch = async () => {
     if (!riderName.trim() || !riderPhone.trim()) {
       setError('Rider name and phone are required');
+      return;
+    }
+    // Backend enforces these — fail fast client-side so the user sees WHY (400s
+    // otherwise surface as a bare 'request failed with status code 400').
+    if (isHighValue && dispatchType !== 'FormalCourier') {
+      setError('High-value transactions (₦500,000+) require a formal courier with a tracking code');
+      return;
+    }
+    if (dispatchType === 'FormalCourier' && !courierTrackingCode.trim()) {
+      setError('Tracking code is required for formal courier dispatch');
+      return;
+    }
+    if (photoRequired && !handoffPhotoUrl.trim()) {
+      setError('Handoff photo is required for informal / bus-park dispatch');
+      return;
+    }
+    if (isInformalOrBus && !informalAck) {
+      setError('Please read and confirm the informal dispatch warning before submitting.');
       return;
     }
 
@@ -182,14 +254,18 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         riderOrBusName: riderName.trim(),
         riderOrBusPhone: riderPhone.trim(),
         pickupStationName: pickupStation.trim() || undefined,
+        pickupStationAddress: pickupStationAddress.trim() || undefined,
+        formalCourierName: courierName.trim() || undefined,
+        formalCourierTrackingCode: courierTrackingCode.trim() || undefined,
         handoffPhotoUrl: handoffPhotoUrl.trim() || undefined,
-        informalAcknowledged: informalAck || dispatchType !== 'InformalRider',
+        informalAcknowledged: informalAck || !isInformalOrBus,
       };
 
       const result = await escrowApi.submitDispatch(id, req);
       setSuccess('Delivery dispatched successfully!');
       setShowDispatchForm(false);
-      setRiderName(''); setRiderPhone(''); setPickupStation(''); setHandoffPhotoUrl(''); setInformalAck(false);
+      setRiderName(''); setRiderPhone(''); setPickupStation(''); setPickupStationAddress('');
+      setCourierName(''); setCourierTrackingCode(''); setHandoffPhotoUrl(''); setInformalAck(false);
 
       // Refresh the detail view
       const d = await escrowApi.getDetail(id);
@@ -211,15 +287,6 @@ export default function TransactionDetailScreen({route, navigation}: any) {
     setBusy(false);
   };
 
-  const handleInitiateDeliveryCall = async () => {
-    setBusy(true); setError(''); setSuccess('');
-    try {
-      await escrowApi.initiateDeliveryCall(id);
-      setSuccess('Delivery IVR initiated!');
-    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Call failed'); }
-    setBusy(false);
-  };
-
   const handleStillWaiting = async () => {
     setBusy(true); setError(''); setSuccess('');
     try {
@@ -229,38 +296,144 @@ export default function TransactionDetailScreen({route, navigation}: any) {
     setBusy(false);
   };
 
-  // ── PIN Confirmation ─────────────────────────────────────────────
-  const handleConfirmDeliveryByPin = async () => {
-    if (!deliveryPin || deliveryPin.length !== 6 || !/^[0-9]{6}$/.test(deliveryPin)) {
-      setError('Please enter a valid 6-digit PIN');
+  // ── Rider Arrived (buyer acknowledges rider arrival) ─────────────
+  // The rider calls the buyer for pickup; the buyer taps this to acknowledge
+  // arrival, which places an outbound call to the RIDER announcing the buyer's
+  // 6-digit delivery code. The rider reads that code to the buyer in person, and
+  // the buyer enters it in the app (confirm-delivery) to finalize the handoff.
+  const handleRiderIsHere = async () => {
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      await escrowApi.riderIsHere(id);
+      setSuccess('Rider arrival confirmed! We are calling the rider with your 6-digit delivery code — enter it once the rider reads it to you.');
+      const d = await escrowApi.getDeliveryRecord(id);
+      if (mountedRef.current) setDeliveryRecord(d);
+    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Acknowledge failed'); }
+    setBusy(false);
+  };
+
+  // ── Cancel (guards dispute: a cancelled transaction can never be disputed) ──
+  const handleCancel = async (reason: string) => {
+    setCancelRequested(true);
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      await escrowApi.cancel(id, {reason});
+      setSuccess('Cancelled!');
+      const d = await escrowApi.getDetail(id);
+      if (mountedRef.current) setDetail(d);
+    } catch (e: any) {
+      if (mountedRef.current) setError(e?.response?.data?.error || e?.message || 'Cancel failed');
+      setCancelRequested(false); // allow retry
+    }
+    setBusy(false);
+  };
+
+  // Confirm dialog BEFORE the irreversible cancel is sent — prevents accidental
+  // taps from killing a live escrow. Cancellation is terminal for the money-state
+  // (funded cancels start a refund payout), so the extra step is warranted.
+  const confirmCancel = (reason: string) => {
+    if (!reason.trim()) return;
+    Alert.alert(
+      'Cancel transaction?',
+      'This cannot be undone.' + (reason.trim() ? `\n\nReason: "${reason.trim()}"` : ''),
+      [
+        {text: 'Keep transaction', style: 'cancel'},
+        {text: 'Cancel transaction', style: 'destructive', onPress: () => handleCancel(reason)},
+      ],
+    );
+  };
+
+  // ── Re-send rider code (rider missed the first call / code not heard) ──
+  const handleReAnnounceRiderCode = async () => {
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      await escrowApi.reAnnounceRiderCode(id);
+      setSuccess('We called the rider again with your delivery code.');
+      const d = await escrowApi.getDeliveryRecord(id);
+      if (mountedRef.current) setDeliveryRecord(d);
+    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Re-call failed'); }
+    setBusy(false);
+  };
+
+  // ── Delivery Code Verification (two-step, step 1) ───────────────
+  // Accepts BOTH the legacy 6-digit PIN and the 6-digit rider-announced delivery
+  // code (backend TryConfirmDelivery matches either). Verifying moves the delivery
+  // to DeliveryConfirmed — the escrow is NOT released until the buyer then taps
+  // "Package Received" (handleConfirmDeliveryByPin).
+  const handleVerifyDeliveryCode = async () => {
+    if (!deliveryPin || !/^[0-9]{6}$/.test(deliveryPin)) {
+      setError('Please enter the 6-digit delivery code');
       return;
     }
     setBusy(true); setError(''); setSuccess('');
     try {
-      await escrowApi.confirmDeliveryByPin(id, deliveryPin);
-      setSuccess('Delivery confirmed!');
-      setShowPinForm(false);
-      setDeliveryPin('');
-      const d = await escrowApi.getDetail(id);
-      if (mountedRef.current) setDetail(d);
-    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'PIN confirmation failed'); }
+      const res = await escrowApi.verifyDeliveryCode(id, deliveryPin);
+      if (res?.isMatch) {
+        setSuccess('Code verified! Tap “Package Received” to complete the delivery.');
+        setShowPinForm(false);
+        setDeliveryPin('');
+      } else {
+        setError(res?.message || 'Invalid code.');
+      }
+      const d = await escrowApi.getDeliveryRecord(id);
+      if (mountedRef.current) setDeliveryRecord(d);
+    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Verification failed'); }
     setBusy(false);
   };
 
-  // ── DTMF Mock ────────────────────────────────────────────────────
+  // ── Package Received (two-step, step 2) ─────────────────────────
+  // The code was already verified (delivery → DeliveryConfirmed); this completes the
+  // handoff and releases the escrow. No code is needed — the button only appears
+  // after a successful verification.
+  const handleConfirmDeliveryByPin = async () => {
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      await escrowApi.confirmDeliveryByPin(id, '');
+      setSuccess('Delivery confirmed!');
+      const d = await escrowApi.getDetail(id);
+      if (mountedRef.current) setDetail(d);
+    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Confirmation failed'); }
+    setBusy(false);
+  };
+
+  // ── Dispatch Confirmation (two-step, step 2) ────────────────────
+  // The dispatch code was verified via mockEnterDtmf (delivery → DispatchConfirmed);
+  // this completes the dispatch and moves the item to InTransit.
+  const handleConfirmDispatch = async () => {
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      await escrowApi.confirmDispatch(id);
+      setSuccess('Dispatched! Item is now in transit.');
+      const d = await escrowApi.getDeliveryRecord(id);
+      if (mountedRef.current) setDeliveryRecord(d);
+      const t = await escrowApi.getDetail(id);
+      if (mountedRef.current) setDetail(t);
+    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Dispatch failed'); }
+    setBusy(false);
+  };
+
+  // ── Dispatch Code Entry (mock DTMF) ─────────────────────────────
   const handleSubmitDtmf = async () => {
     if (!dtmfCallSid.trim()) { setError('Call SID is required'); return; }
-    if (!dtmfDigits || dtmfDigits.length !== 4 || !/^[0-9]{4}$/.test(dtmfDigits)) {
-      setError('Please enter a valid 4-digit PIN');
+    if (!dtmfDigits || dtmfDigits.length !== 6 || !/^[0-9]{6}$/.test(dtmfDigits)) {
+      setError('Please enter the 6-digit code announced on the call');
       return;
     }
     setBusy(true); setError(''); setSuccess('');
     try {
       const res = await escrowApi.mockEnterDtmf(dtmfCallSid.trim(), dtmfDigits, dtmfIsDispatchLeg);
-      setSuccess(res?.verified ? 'DTMF verified! PIN correct.' : 'DTMF submitted. PIN incorrect.');
+      if (res?.isMatch) {
+        setSuccess(dtmfIsDispatchLeg
+          ? 'Code verified! Tap “Dispatch” to send the item in transit.'
+          : 'Code verified! Tap “Package Received” to complete the delivery.');
+      } else {
+        setError(res?.message || 'Invalid code.');
+      }
       setShowDtmfForm(false);
       setDtmfCallSid(''); setDtmfDigits('');
-    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'DTMF failed'); }
+      const d = await escrowApi.getDeliveryRecord(id);
+      if (mountedRef.current) setDeliveryRecord(d);
+    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Code entry failed'); }
     setBusy(false);
   };
 
@@ -355,7 +528,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   if (loading) return <LoadingSpinner />;
   if (!detail) return <View style={styles.container}><Text style={styles.notFound}>Transaction not found</Text></View>;
 
-  const progress = progressFor(detail.status);
+  const progress = progressFor(detail.displayStatus || detail.status);
 
   function getEventTime(key: string, txn: TransactionDetail): string | null {
     if (key === 'Created' && txn.createdAt) return new Date(txn.createdAt).toLocaleString();
@@ -371,8 +544,26 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   }
 
   function buildMobileTimeline(txn: TransactionDetail) {
-    const currentIdx = statusOrder.indexOf(txn.status);
-    const isTerminal = txn.status === 'Cancelled' || txn.status === 'Refunded' || txn.status === 'Disputed';
+    // A refunded transaction may arrive in an internal payout state
+    // (PayoutInitiated/Settled/Failed); the headline displayStatus still reads
+    // "Refunded", so the timeline must treat it as the terminal refunded state.
+    // Once cancelled/refunded the flow is over: the terminal marker renders GRAY
+    // (red is reserved for an actually disputed transaction).
+    let effStatus = txn.displayStatus || txn.status;
+    // "Dispatched" is the headline displayStatus for any funded/in-progress
+    // transaction with an active delivery record (backend ComputeDisplayStatus).
+    // It is NOT a stage key in statusOrder — without this normalization the
+    // stage index resolves to -1 and the ENTIRE chain renders gray (no green
+    // completed dots, no gold/yellow active dot). Map it to the InProgress
+    // (Dispatched) stage so the lifecycle colors come back.
+    if (effStatus === 'Dispatched') effStatus = 'InProgress';
+    const currentIdx = statusOrder.indexOf(effStatus);
+    // UnderReview is the post-dispute admin-review pause (money held, flow frozen)
+    // — like Disputed it is NOT in statusOrder, so it must render a terminal-style
+    // marker rather than an empty all-gray chain. Amber (warning) reads as "paused
+    // awaiting admin" (red stays reserved for an actually disputed transaction).
+    const isTerminal = effStatus === 'Cancelled' || effStatus === 'Refunded' || effStatus === 'Disputed' || effStatus === 'UnderReview';
+    const terminalColor = effStatus === 'Disputed' ? Colors.danger : effStatus === 'UnderReview' ? Colors.warning : Colors.dark.textMuted;
 
     return (
       <View style={{position:'relative', paddingLeft: 28}}>
@@ -414,19 +605,19 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           );
         })}
 
-        {(txn.status === 'Cancelled' || txn.status === 'Refunded' || txn.status === 'Disputed') ? (
+        {isTerminal ? (
           <View style={{paddingBottom: 0, position:'relative'}}>
             <View style={{position:'absolute', left: -22, top: 3, width: 12, height: 12, borderRadius: 6,
-              backgroundColor: Colors.danger, borderWidth: 2, borderColor: Colors.danger,
+              backgroundColor: terminalColor, borderWidth: 2, borderColor: terminalColor,
               alignItems:'center', justifyContent:'center'}}>
               <View style={{width:6,height:2,backgroundColor:'#fff',borderRadius:1}} />
             </View>
             <View style={{paddingLeft: 4}}>
-              <Text style={{fontSize: 14, fontWeight: '600', color: Colors.danger}}>
-                {txn.status === 'Disputed' ? 'Disputed' : txn.status}
+              <Text style={{fontSize: 14, fontWeight: '600', color: terminalColor}}>
+                {effStatus === 'Disputed' ? 'Disputed' : effStatus === 'UnderReview' ? 'Under Review' : effStatus}
               </Text>
               <Text style={{fontSize: 12, color: Colors.dark.textMuted, marginTop: 2}}>
-                {txn.status === 'Disputed' ? 'A dispute has been opened' : 'Transaction ' + txn.status.toLowerCase()}
+                {effStatus === 'Disputed' ? 'A dispute has been opened' : effStatus === 'UnderReview' ? 'Dispute under admin review — funds remain held' : 'Transaction ' + effStatus.toLowerCase()}
               </Text>
             </View>
           </View>
@@ -443,10 +634,10 @@ export default function TransactionDetailScreen({route, navigation}: any) {
 
       <View style={styles.headerCard}>
         <View style={styles.headerRow}>
-          <Text style={styles.ref}>{detail.reference}</Text>
-          <StatusBadge status={detail.status} />
+          <Text style={styles.ref}>{detail.reference || '-'}</Text>
+          <StatusBadge status={detail.displayStatus || detail.status} />
         </View>
-        <Text style={styles.amount}>{detail.amount.toLocaleString()} <Text style={styles.currency}>{detail.currency}</Text></Text>
+        <Text style={styles.amount}>{(detail.amount || 0).toLocaleString()} <Text style={styles.currency}>{detail.currency || ''}</Text></Text>
         {detail.description && (() => {
           var p = parseDescription(detail.description);
           return (
@@ -456,7 +647,40 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             </View>
           );
         })()}
+        <View style={styles.progressLine} accessibilityLabel={`Transaction progress ${progress}%`}>
+          <View style={[styles.progressFill, {width: `${progress}%`}, progress >= 100 && {backgroundColor: Colors.success}]} />
+        </View>
       </View>
+
+      {/* Refund banner — funded-cancel refunds must tell the buyer their money is
+          coming back (with the payout transfer reference for tracking), or flag it
+          loudly when the refund payout failed. */}
+      {isRefunded && (
+        <View style={[styles.refundBanner, refundFailed && styles.refundBannerDanger]}>
+          <View style={[styles.refundBannerIcon, refundFailed && styles.refundBannerIconDanger]}>
+            <Icons.Shield size={16} color={refundFailed ? Colors.warning : Colors.success} />
+          </View>
+          <View style={{flex: 1}}>
+            <Text style={[styles.refundBannerTitle, {color: refundFailed ? Colors.warning : Colors.success}]}>
+              {refundTitle}
+            </Text>
+            <Text style={styles.refundBannerText}>
+              {refundBody}
+            </Text>
+            {detail.payoutTransferRef ? (
+              <Text style={styles.refundBannerRef}>Ref: {detail.payoutTransferRef}</Text>
+            ) : null}
+            {refundFailed && detail.payoutFailedReason ? (
+              <Text style={[styles.refundBannerText, {color: Colors.warning}]}>{detail.payoutFailedReason}</Text>
+            ) : null}
+            {detail.refundedAt ? (
+              <Text style={styles.refundBannerText}>
+                Refunded {new Date(detail.refundedAt).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      )}
 
       {/* Deadline Timer — shown for active escrows */}
       {['Funded', 'InProgress', 'Delivered'].includes(detail.status) && (
@@ -468,16 +692,18 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         />
       )}
 
-      <View style={styles.detailCard}>
-        <Text style={styles.sectionTitle}>Details</Text>
+      <View style={styles.detailCard} testID="transaction-details-card">
+        <Text style={styles.sectionTitle}>Details & Delivery</Text>
         {[
-          {l: 'Buyer', v: detail.buyerName || detail.buyerId?.slice(0, 8) + '...'},
-          {l: 'Seller', v: detail.sellerName || detail.sellerId?.slice(0, 8) + '...'},
-          {l: 'Created', v: new Date(detail.createdAt).toLocaleString()},
-          {l: 'Timeline', v: detail.timelineDays + ' days'},
+          {l: 'Buyer', v: detail.buyerName || (detail.buyerId ? detail.buyerId.slice(0, 8) + '...' : '-')},
+          {l: 'Seller', v: detail.sellerName || (detail.sellerId ? detail.sellerId.slice(0, 8) + '...' : '-')},
+          {l: 'Created', v: detail.createdAt ? new Date(detail.createdAt).toLocaleString() : '-'},
+          {l: 'Timeline', v: detail.timelineDays != null ? detail.timelineDays + ' days' : '-'},
           detail.fundedAt ? {l: 'Funded', v: new Date(detail.fundedAt).toLocaleString()} : null,
           detail.deliveredAt ? {l: 'Delivered', v: new Date(detail.deliveredAt).toLocaleString()} : null,
           detail.releasedAt ? {l: 'Released', v: new Date(detail.releasedAt).toLocaleString()} : null,
+          detail.refundedAt ? {l: 'Refunded', v: new Date(detail.refundedAt).toLocaleString()} : null,
+          detail.cancelledAt ? {l: 'Cancelled', v: new Date(detail.cancelledAt).toLocaleString()} : null,
           ...(detail.sellerTrustScore != null ? [{l: 'Seller Trust', v: detail.sellerTrustScore.toFixed(0)}] : []),
           ...(detail.buyerTrustScore != null ? [{l: 'Buyer Trust', v: detail.buyerTrustScore.toFixed(0)}] : []),
         ].filter(Boolean).map((r: any, i) => (
@@ -486,23 +712,57 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             <Text style={styles.detailValue}>{r.v}</Text>
           </View>
         ))}
-        <View style={styles.trustSection}>
-          <Text style={styles.trustBadge}>Active Escrow Value</Text>
-          <Text style={styles.trustBadge}> Immutable Ledger</Text>
-        </View>
+        {deliveryRecord && deliveryRecord!.status && deliveryRecord!.status !== 'AwaitingDispatch' && (
+          <>
+            <View style={styles.detailDivider} />
+            <Text style={styles.subsectionTitle}>Delivery</Text>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Dispatch Type</Text>
+              <Text style={styles.detailValue}>{deliveryRecord!.dispatchType}</Text>
+            </View>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Rider / Bus</Text>
+              <Text style={styles.detailValue}>{deliveryRecord!.riderOrBusName} ({deliveryRecord!.riderOrBusPhone})</Text>
+            </View>
+            {deliveryRecord!.pickupStationName ? <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Pickup Station</Text><Text style={styles.detailValue}>{deliveryRecord!.pickupStationName}</Text>
+            </View> : null}
+            {deliveryRecord!.formalCourierName ? <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Courier</Text><Text style={styles.detailValue}>{deliveryRecord!.formalCourierName} {deliveryRecord!.formalCourierTrackingCode ? `(${deliveryRecord!.formalCourierTrackingCode})` : ''}</Text>
+            </View> : null}
+            {isSeller && deliveryRecord!.status === 'DispatchPinIssued' && deliveryRecord!.sellerPin ? <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Dispatch Code</Text><Text style={[styles.detailValue, styles.codeValue]}>{deliveryRecord!.sellerPin}</Text>
+            </View> : null}
+            {isBuyerView && deliveryRecord!.status === 'RiderArrived' && deliveryRecord!.buyerPin ? <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Delivery Code</Text><Text style={[styles.detailValue, styles.codeValue]}>{deliveryRecord!.buyerPin}</Text>
+            </View> : null}
+            <View style={styles.detailRow}><Text style={styles.detailLabel}>Status</Text><StatusBadge status={deliveryRecord!.status} size="sm" /></View>
+            <View style={styles.detailRow}><Text style={styles.detailLabel}>Dispatched</Text><Text style={styles.detailValue}>{new Date(deliveryRecord!.dispatchedAt!).toLocaleString()}</Text></View>
+            {deliveryRecord!.confirmedAt ? <View style={styles.detailRow}><Text style={styles.detailLabel}>Confirmed</Text><Text style={styles.detailValue}>{new Date(deliveryRecord!.confirmedAt!).toLocaleString()}</Text></View> : null}
+            <View style={styles.detailRow}><Text style={styles.detailLabel}>Waiting Pings</Text><Text style={styles.detailValue}>{deliveryRecord!.stillWaitingPingCount}</Text></View>
+            {deliveryRecord!.handoffPhotoUrl ? <View style={styles.detailRow}><Text style={styles.detailLabel}>Handoff Photo</Text><Text style={[styles.detailValue, {color: Colors.accent}]}>{deliveryRecord!.handoffPhotoUrl}</Text></View> : null}
+          </>
+        )}
+        <View style={styles.detailDivider} />
+        <Text style={styles.subsectionTitle}>Timeline</Text>
+        {buildMobileTimeline(detail)}
       </View>
 
-      {/* Actions */}
+      {/* Actions — refunded transactions are archived: NO action buttons at all.
+          The server capability flags (canFund/canCancel/canDispute/...) are already
+          false for Refunded/payout states, but the delivery/return-record shortcuts
+          are transaction-status-independent — this guard removes every action surface. */}
+      {!isRefunded && (
       <View style={styles.actions}>
         {/* ── Dispatch (Seller only, Funded status) ──────────────── */}
-        {detail.status === 'Funded' && isSeller && !showDispatchForm && (
+        {(detail.canDispatch || detail.status === 'Funded') && isSeller && !showDispatchForm && (
           <TouchableOpacity style={styles.btnPrimary}
             onPress={() => setShowDispatchForm(true)} disabled={busy}>
             {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Start Delivery</Text>}
           </TouchableOpacity>
         )}
 
-        {detail.status === 'Funded' && isSeller && showDispatchForm && (
+        {detail.canDispatch && isSeller && showDispatchForm && (
           <View style={styles.dispatchForm}>
             <Text style={styles.dispatchTitle}>Dispatch Details</Text>
 
@@ -522,25 +782,54 @@ export default function TransactionDetailScreen({route, navigation}: any) {
               placeholder="Rider / Bus name *" placeholderTextColor={Colors.dark.textMuted} />
             <TextInput style={styles.input} value={riderPhone} onChangeText={setRiderPhone}
               placeholder="Rider phone *" keyboardType="phone-pad" placeholderTextColor={Colors.dark.textMuted} />
-            <TextInput style={styles.input} value={pickupStation} onChangeText={setPickupStation}
-              placeholder="Pickup station (optional)" placeholderTextColor={Colors.dark.textMuted} />
+            {dispatchType === 'BusPark' && (
+              <TextInput style={styles.input} value={pickupStation} onChangeText={setPickupStation}
+                placeholder="Pickup station name" placeholderTextColor={Colors.dark.textMuted} />
+            )}
+            {dispatchType === 'FormalCourier' && (
+              <>
+                <TextInput style={styles.input} value={courierName} onChangeText={setCourierName}
+                  placeholder="Courier name (e.g. GIG, DHL)" placeholderTextColor={Colors.dark.textMuted} />
+                <TextInput style={styles.input} value={courierTrackingCode} onChangeText={setCourierTrackingCode}
+                  placeholder="Tracking code *" placeholderTextColor={Colors.dark.textMuted} />
+              </>
+            )}
             <TextInput style={styles.input} value={handoffPhotoUrl} onChangeText={setHandoffPhotoUrl}
-              placeholder="Handoff photo URL (optional)" placeholderTextColor={Colors.dark.textMuted} />
+              placeholder={photoRequired ? 'Handoff photo URL *' : 'Handoff photo URL (optional)'}
+              placeholderTextColor={Colors.dark.textMuted} />
 
-            {dispatchType === 'InformalRider' && (
-              <TouchableOpacity style={styles.ackRow} onPress={() => setInformalAck(!informalAck)}>
-                <View style={[styles.ackCheckbox, informalAck && styles.ackCheckboxActive]}>
-                  {informalAck ? <Text style={styles.ackCheckmark}>✓</Text> : null}
+            {isHighValue && dispatchType !== 'FormalCourier' && (
+              <Text style={styles.dispatchWarning}>
+                ₦500,000+ escrows must use a formal courier with a tracking code.
+              </Text>
+            )}
+
+            {isInformalOrBus && (
+              <>
+                <View style={styles.informalWarning}>
+                  <Text style={styles.informalWarningTitle}>
+                    ⚠ {dispatchType === 'BusPark' ? 'Bus-park drop-off' : 'Informal rider'} — no formal tracking
+                  </Text>
+                  <Text style={styles.informalWarningText}>
+                    There is no courier tracking for this dispatch method. You accept the risk that
+                    delivery status is only verifiable through the buyer's confirmation, and PayGuard
+                    may not be able to trace the item if it goes missing.
+                  </Text>
                 </View>
-                <Text style={styles.ackLabel}>
-                  I confirm this is an informal rider (no formal tracking)
-                </Text>
-              </TouchableOpacity>
+                <TouchableOpacity style={styles.ackRow} onPress={() => setInformalAck(!informalAck)}>
+                  <View style={[styles.ackCheckbox, informalAck && styles.ackCheckboxActive]}>
+                    {informalAck ? <Text style={styles.ackCheckmark}>✓</Text> : null}
+                  </View>
+                  <Text style={styles.ackLabel}>
+                    I understand and accept the risk of dispatching without formal tracking
+                  </Text>
+                </TouchableOpacity>
+              </>
             )}
 
             <View style={styles.dispatchActions}>
               <TouchableOpacity style={styles.btnPrimary} onPress={handleSubmitDispatch}
-                disabled={busy || !riderName.trim() || !riderPhone.trim()}>
+                disabled={busy || !riderName.trim() || !riderPhone.trim() || (isInformalOrBus && !informalAck)}>
                 {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Submit Dispatch</Text>}
               </TouchableOpacity>
               <TouchableOpacity style={styles.btnOutline} onPress={() => setShowDispatchForm(false)}>
@@ -551,87 +840,96 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         )}
 
         {/* ── Fund (Buyer only, AwaitingFunding) ────────────────── */}
-        {detail.status === 'AwaitingFunding' && (
+        {detail.canFund && (
           <TouchableOpacity style={styles.btnPrimary} onPress={() => handleAction(() => escrowApi.fund(id), 'Transaction funded!')} disabled={busy}>
             {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Fund Transaction</Text>}
           </TouchableOpacity>
         )}
 
-        {/* ── Release (Seller, Delivered) ───────────────────────── */}
-        {detail.status === 'Delivered' && (
-          <>
-            <TextInput style={styles.input} value={settlementRef} onChangeText={setSettlementRef}
-              placeholder="Settlement reference..." placeholderTextColor={Colors.dark.textMuted} />
-            <TouchableOpacity style={styles.btnPrimary} onPress={() => handleAction(() => escrowApi.release(id, {settlementReference: settlementRef}), 'Funds released!')} disabled={busy || !settlementRef.trim()}>
-              {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Release Funds</Text>}
-            </TouchableOpacity>
-          </>
-        )}
-
-        {/* ── Cancel (Buyer only, Funded) ──────────────────────── */}
-        {detail.status === 'Funded' && !isSeller && (
+        {/* ── Cancel (Buyer, Funded — refund path) ─────────────── */}
+        {detail.canCancel && isBuyerView && (
           <>
             <TextInput style={styles.input} value={cancelReason} onChangeText={setCancelReason}
-              placeholder="Cancel reason..." placeholderTextColor={Colors.dark.textMuted} />
-            <TouchableOpacity style={styles.btnDanger} onPress={() => handleAction(() => escrowApi.cancel(id, {reason: cancelReason}), 'Cancelled!')} disabled={busy || !cancelReason.trim()}>
+              placeholder="Cancel reason..." autoFocus placeholderTextColor={Colors.dark.textMuted} />
+            <TouchableOpacity style={styles.btnDanger} onPress={() => confirmCancel(cancelReason)} disabled={busy || !cancelReason.trim()}>
               {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnDangerText}>Cancel Transaction</Text>}
             </TouchableOpacity>
           </>
         )}
 
-        {/* ── Cancel (Seller, AwaitingFunding) ─────────────────── */}
-        {detail.status === 'AwaitingFunding' && (
+        {/* ── Cancel (Seller, Created/AwaitingFunding — pre-funding) ── */}
+        {detail.canCancel && isSeller && !isBuyerView && (
           <>
             <TextInput style={styles.input} value={cancelReason} onChangeText={setCancelReason}
-              placeholder="Cancel reason..." placeholderTextColor={Colors.dark.textMuted} />
-            <TouchableOpacity style={styles.btnDanger} onPress={() => handleAction(() => escrowApi.cancel(id, {reason: cancelReason}), 'Cancelled!')} disabled={busy || !cancelReason.trim()}>
+              placeholder="Cancel reason..." autoFocus placeholderTextColor={Colors.dark.textMuted} />
+            <TouchableOpacity style={styles.btnDanger} onPress={() => confirmCancel(cancelReason)} disabled={busy || !cancelReason.trim()}>
               {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnDangerText}>Cancel Transaction</Text>}
             </TouchableOpacity>
           </>
         )}
 
-        {/* ── IVR: Trigger Dispatch Call (Seller, InProgress with delivery) ── */}
-        {detail.status === 'InProgress' && isSeller && deliveryRecord && deliveryRecord.status === 'DispatchPinIssued' && (
+        {/* ── IVR: Initiate Handoff Call (Seller, dispatch pending) ── */}
+        {detail.status === 'InProgress' && isSeller && deliveryRecord && deliveryRecord!.status === 'DispatchPinIssued' && (
           <TouchableOpacity style={styles.btnPrimary} onPress={handleTriggerDispatchCall} disabled={busy}>
-            {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}> Call Rider (IVR)</Text>}
+            {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}> Initiate Handoff Call</Text>}
           </TouchableOpacity>
         )}
 
-        {/* ── IVR: Initiate Delivery Call (Buyer, InProgress with delivery in transit) ── */}
-        {detail.status === 'InProgress' && !isSeller && deliveryRecord && (deliveryRecord.status === 'InTransit' || deliveryRecord.status === 'DispatchConfirmed') && (
-          <TouchableOpacity style={styles.btnPrimary} onPress={handleInitiateDeliveryCall} disabled={busy}>
-            {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}> Initiate Delivery IVR</Text>}
-          </TouchableOpacity>
+        {/* ── Two-step: Dispatch (Seller, code verified → complete dispatch) ── */}
+        {detail.status === 'InProgress' && isSeller && deliveryRecord && deliveryRecord!.status === 'DispatchConfirmed' && (
+          <>
+            <Text style={{color: Colors.success, fontSize: FontSize.sm, marginBottom: Spacing.sm}}>
+              ✓ Dispatch code verified.
+            </Text>
+            <TouchableOpacity style={styles.btnPrimary} onPress={handleConfirmDispatch} disabled={busy}>
+              {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}> Dispatch</Text>}
+            </TouchableOpacity>
+          </>
         )}
 
-        {/* ── Still Waiting (Buyer, InProgress with delivery in transit) ── */}
-        {detail.status === 'InProgress' && !isSeller && deliveryRecord && (deliveryRecord.status === 'InTransit' || deliveryRecord.status === 'DispatchConfirmed') && (
-          <TouchableOpacity style={styles.btnOutline} onPress={handleStillWaiting} disabled={busy}>
-            {busy ? <ActivityIndicator color={Colors.dark.textMuted} /> : <Text style={styles.btnOutlineText}> Still Waiting</Text>}
-          </TouchableOpacity>
+        {/* ── Rider Arrived (Buyer, delivery in transit) ───────── */}
+        {detail.status === 'InProgress' && isBuyerView && deliveryRecord && deliveryRecord!.status === 'InTransit' && (
+          <>
+            <TouchableOpacity style={styles.btnPrimary} onPress={handleRiderIsHere} disabled={busy}>
+              {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}> Rider Arrived</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.btnOutline} onPress={handleStillWaiting} disabled={busy}>
+              {busy ? <ActivityIndicator color={Colors.dark.textMuted} /> : <Text style={styles.btnOutlineText}> Still Waiting</Text>}
+            </TouchableOpacity>
+          </>
         )}
 
-        {/* ── PIN Delivery Confirmation (Buyer, InProgress with dispatch submitted) ── */}
-        {detail.status === 'InProgress' && !isSeller && !showPinForm && (
-          <TouchableOpacity style={styles.btnPrimary} onPress={() => setShowPinForm(true)} disabled={busy}>
-            <Text style={styles.btnPrimaryText}>Enter PIN to Confirm</Text>
-          </TouchableOpacity>
+        {/* ── Two-step: Enter Delivery Code (Buyer, rider arrived — step 1) ── */}
+        {detail.status === 'InProgress' && isBuyerView && deliveryRecord && deliveryRecord!.status === 'RiderArrived' && !showPinForm && (
+          <>
+            <TouchableOpacity style={styles.btnPrimary} onPress={() => setShowPinForm(true)} disabled={busy}>
+              <Text style={styles.btnPrimaryText}>Enter Delivery Code</Text>
+            </TouchableOpacity>
+            {/* Soft re-call: rider missed the arrival call / buyer didn't hear the code.
+                Same 6-digit code, state stays RiderArrived — NOT a reissue. */}
+            {deliveryRecord!.status === 'RiderArrived' && (
+              <TouchableOpacity style={styles.btnOutline} onPress={handleReAnnounceRiderCode} disabled={busy}>
+                {busy ? <ActivityIndicator color={Colors.dark.textMuted} /> : <Text style={styles.btnOutlineText}>Re-send rider code</Text>}
+              </TouchableOpacity>
+            )}
+          </>
         )}
 
-        {detail.status === 'InProgress' && !isSeller && showPinForm && (
+        {detail.status === 'InProgress' && isBuyerView && showPinForm && (
           <View style={styles.dispatchForm}>
-            <Text style={styles.dispatchTitle}>Confirm Delivery</Text>
+            <Text style={styles.dispatchTitle}>Verify Delivery Code</Text>
             <Text style={{color: Colors.dark.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md}}>
-              Enter the 6-digit delivery PIN you received from the rider.
+              Enter the 6-digit delivery code the rider read out to you. Once verified, a
+              “Package Received” button will appear to complete the handoff.
             </Text>
             <TextInput style={[styles.input, {fontSize: 24, letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
               value={deliveryPin} onChangeText={setDeliveryPin}
               placeholder="000000" maxLength={6} keyboardType="number-pad"
               placeholderTextColor={Colors.dark.textMuted} />
             <View style={styles.dispatchActions}>
-              <TouchableOpacity style={styles.btnPrimary} onPress={handleConfirmDeliveryByPin}
-                disabled={busy || deliveryPin.length !== 6}>
-                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Confirm Delivery</Text>}
+              <TouchableOpacity style={styles.btnPrimary} onPress={handleVerifyDeliveryCode}
+                disabled={busy || !/^[0-9]{6}$/.test(deliveryPin)}>
+                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Verify Code</Text>}
               </TouchableOpacity>
               <TouchableOpacity style={styles.btnOutline} onPress={() => { setShowPinForm(false); setDeliveryPin(''); }}>
                 <Text style={styles.btnOutlineText}>Cancel</Text>
@@ -640,24 +938,36 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           </View>
         )}
 
-        {/* ── DTMF Mock Form (any party, when delivery call in progress) ── */}
-        {deliveryRecord && (deliveryRecord.status === 'DispatchCallInProgress' || deliveryRecord.status === 'DeliveryCallInProgress') && !showDtmfForm && (
+        {/* ── Two-step: Package Received (Buyer, code verified — step 2) ── */}
+        {detail.status === 'InProgress' && isBuyerView && deliveryRecord && deliveryRecord!.status === 'DeliveryConfirmed' && (
+          <>
+            <Text style={{color: Colors.success, fontSize: FontSize.sm, marginBottom: Spacing.sm}}>
+              ✓ Delivery code verified.
+            </Text>
+            <TouchableOpacity style={styles.btnPrimary} onPress={handleConfirmDeliveryByPin} disabled={busy}>
+              {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Package Received</Text>}
+            </TouchableOpacity>
+          </>
+        )}
+
+        {/* ── Dispatch Code Entry (any party, when call in progress) ── */}
+        {deliveryRecord && (deliveryRecord!.status === 'DispatchCallInProgress' || deliveryRecord!.status === 'DeliveryCallInProgress') && !showDtmfForm && (
           <TouchableOpacity style={styles.btnOutline} onPress={() => setShowDtmfForm(true)} disabled={busy}>
-            <Text style={styles.btnOutlineText}>Enter DTMF (Mock)</Text>
+            <Text style={styles.btnOutlineText}>Enter Code (from call)</Text>
           </TouchableOpacity>
         )}
 
         {showDtmfForm && (
           <View style={styles.dispatchForm}>
-            <Text style={styles.dispatchTitle}>Mock DTMF Entry</Text>
+            <Text style={styles.dispatchTitle}>Enter Code</Text>
             <Text style={{color: Colors.dark.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md}}>
-              Simulate entering DTMF digits for testing.
+              Enter the 6-digit code announced on the call (fixed 111111 in mock mode).
             </Text>
             <TextInput style={styles.input} value={dtmfCallSid} onChangeText={setDtmfCallSid}
               placeholder="Call SID" placeholderTextColor={Colors.dark.textMuted} />
             <TextInput style={[styles.input, {fontSize: 24, letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
               value={dtmfDigits} onChangeText={setDtmfDigits}
-              placeholder="1234" maxLength={4} keyboardType="number-pad"
+              placeholder="123456" maxLength={6} keyboardType="number-pad"
               placeholderTextColor={Colors.dark.textMuted} />
             <View style={styles.dispatchTypeRow}>
               <TouchableOpacity style={[styles.dispatchTypeBtn, dtmfIsDispatchLeg && styles.dispatchTypeActive]}
@@ -671,8 +981,8 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             </View>
             <View style={styles.dispatchActions}>
               <TouchableOpacity style={styles.btnPrimary} onPress={handleSubmitDtmf}
-                disabled={busy || !dtmfCallSid.trim() || dtmfDigits.length !== 4}>
-                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Submit DTMF</Text>}
+                disabled={busy || !dtmfCallSid.trim() || dtmfDigits.length !== 6}>
+                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Verify Code</Text>}
               </TouchableOpacity>
               <TouchableOpacity style={styles.btnOutline} onPress={() => { setShowDtmfForm(false); setDtmfCallSid(''); setDtmfDigits(''); }}>
                 <Text style={styles.btnOutlineText}>Cancel</Text>
@@ -682,21 +992,14 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         )}
 
         {/* ── Reissue Delivery (when delivery locked) ───────────── */}
-        {deliveryRecord && deliveryRecord.status === 'DispatchLocked' && deliveryRecord.hasReissueAvailable && (
+        {deliveryRecord && deliveryRecord!.status === 'DispatchLocked' && deliveryRecord!.hasReissueAvailable && (
           <TouchableOpacity style={styles.btnPrimary} onPress={handleReissueDelivery} disabled={busy}>
             {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Reissue Delivery</Text>}
           </TouchableOpacity>
         )}
 
-        {/* ── Dispute (either party) ───────────────────────────── */}
-        {['Delivered', 'InProgress', 'Funded'].includes(detail.status) && (
-          <TouchableOpacity style={styles.btnDanger} onPress={() => handleAction(() => escrowApi.dispute(id), 'Dispute opened.')} disabled={busy}>
-            {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnDangerText}>Open Dispute</Text>}
-          </TouchableOpacity>
-        )}
-
         {/* ── Return: Submit Return Dispatch (Buyer, when return required) ── */}
-        {returnRecord && returnRecord.status === 'ReturnRequired' && !isSeller && !showReturnForm && (
+        {returnRecord && returnRecord.status === 'ReturnRequired' && isBuyerView && !showReturnForm && (
           <TouchableOpacity style={styles.btnWarning} onPress={() => setShowReturnForm(true)} disabled={busy}>
             <Text style={styles.btnWarningText}>Submit Return Dispatch</Text>
           </TouchableOpacity>
@@ -761,8 +1064,11 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           </TouchableOpacity>
         )}
       </View>
+      )}
 
-      {/* ── Mock Actions (testing shortcuts) ──────────────────────── */}
+      {/* ── Mock Actions (testing shortcuts) — hidden for archived refunds ── */}
+      {!isRefunded && (
+      <>
       <TouchableOpacity
         style={styles.mockToggle}
         onPress={() => setShowMockActions(!showMockActions)}>
@@ -800,60 +1106,11 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           </Text>
         </View>
       )}
+      </>
+      )}
 
       {error ? <View style={styles.alert}><Text style={styles.alertDanger}>{error}</Text></View> : null}
       {success ? <View style={styles.alertSuccess}><Text style={styles.alertSuccessText}>{success}</Text></View> : null}
-
-      {/* ── Delivery Record ────────────────────────────────────────── */}
-      {deliveryRecord && deliveryRecord.status !== 'AwaitingDispatch' && (
-        <View style={styles.detailCard}>
-          <Text style={styles.sectionTitle}>Delivery Details</Text>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Dispatch Type</Text>
-            <Text style={styles.detailValue}>{deliveryRecord.dispatchType}</Text>
-          </View>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Rider / Bus</Text>
-            <Text style={styles.detailValue}>{deliveryRecord.riderOrBusName} ({deliveryRecord.riderOrBusPhone})</Text>
-          </View>
-          {deliveryRecord.pickupStationName ? (
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Pickup Station</Text>
-              <Text style={styles.detailValue}>{deliveryRecord.pickupStationName}</Text>
-            </View>
-          ) : null}
-          {deliveryRecord.formalCourierName ? (
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Courier</Text>
-              <Text style={styles.detailValue}>{deliveryRecord.formalCourierName} {deliveryRecord.formalCourierTrackingCode ? `(${deliveryRecord.formalCourierTrackingCode})` : ''}</Text>
-            </View>
-          ) : null}
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Status</Text>
-            <StatusBadge status={deliveryRecord.status} size="sm" />
-          </View>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Dispatched</Text>
-            <Text style={styles.detailValue}>{new Date(deliveryRecord.dispatchedAt).toLocaleString()}</Text>
-          </View>
-          {deliveryRecord.confirmedAt ? (
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Confirmed</Text>
-              <Text style={styles.detailValue}>{new Date(deliveryRecord.confirmedAt).toLocaleString()}</Text>
-            </View>
-          ) : null}
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Still Waiting Pings</Text>
-            <Text style={styles.detailValue}>{deliveryRecord.stillWaitingPingCount} (last: {deliveryRecord.lastStillWaitingPing ? new Date(deliveryRecord.lastStillWaitingPing).toLocaleString() : 'None'})</Text>
-          </View>
-          {deliveryRecord.handoffPhotoUrl ? (
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Handoff Photo</Text>
-              <Text style={[styles.detailValue, {color: Colors.accent}]}>{deliveryRecord.handoffPhotoUrl}</Text>
-            </View>
-          ) : null}
-        </View>
-      )}
 
       {/* ── Return Record ──────────────────────────────────────────── */}
       {returnRecord && returnRecord.faultParty && returnRecord.faultParty !== 'None' && returnRecord.status && returnRecord.status !== 'None' && (
@@ -909,19 +1166,6 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           ) : null}
         </View>
       )}
-
-      {/* Progress Bar */}
-      <View style={styles.progressCard}>
-        <View style={styles.progressHeader}><Text style={styles.progressLabel}>Progress</Text><Text style={styles.progressPct}>{progress}%</Text></View>
-        <View style={styles.progressBar}><View style={[styles.progressFill, {width: `${progress}%`}, progress >= 100 && {backgroundColor: Colors.success}]} /></View>
-        <View style={styles.progressLabels}><Text style={styles.progressEnd}>Created</Text><Text style={styles.progressEnd}>Released</Text></View>
-      </View>
-
-      {/* Timeline — Stage-based chained view */}
-      <View style={styles.timelineCard}>
-        <Text style={styles.sectionTitle}>Timeline</Text>
-        {buildMobileTimeline(detail)}
-      </View>
 
       {/* Receipt — shown for released/completed transactions */}
       {(detail.status === 'Released' || detail.status === 'Completed') && (
@@ -1018,6 +1262,36 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           )}
         </View>
       )}
+
+      {/* High-impact money actions stay last, after the transaction evidence. */}
+      {!isRefunded && (detail.canRelease || (detail.canDispute && !cancelRequested)) && (
+        <View style={styles.bottomActions} testID="transaction-bottom-actions">
+          {detail.canRelease && (
+            <>
+              <Text style={styles.actionSectionTitle}>Release funds</Text>
+              <TextInput style={styles.input} value={settlementRef} onChangeText={setSettlementRef}
+                placeholder="Settlement reference..." placeholderTextColor={Colors.dark.textMuted} />
+              <TextInput style={styles.input} value={releasePassword} onChangeText={setReleasePassword}
+                placeholder="Account password (authorizes this release)" placeholderTextColor={Colors.dark.textMuted}
+                secureTextEntry autoCapitalize="none" />
+              <TouchableOpacity style={styles.btnPrimary} onPress={() => handleAction(() => escrowApi.release(id, {settlementReference: settlementRef}, releasePassword), 'Funds released!', () => setReleasePassword(''))} disabled={busy || !settlementRef.trim() || !releasePassword.trim()}>
+                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Release Funds</Text>}
+              </TouchableOpacity>
+            </>
+          )}
+          {detail.canDispute && !cancelRequested && (
+            <>
+              <Text style={styles.actionSectionTitle}>Open dispute</Text>
+              <TextInput style={styles.input} value={disputePassword} onChangeText={setDisputePassword}
+                placeholder="Account password (authorizes this dispute)" placeholderTextColor={Colors.dark.textMuted}
+                secureTextEntry autoCapitalize="none" />
+              <TouchableOpacity style={styles.btnDanger} onPress={() => handleAction(() => escrowApi.dispute(id, disputePassword), 'Dispute opened.', () => setDisputePassword(''))} disabled={busy || cancelRequested || !disputePassword.trim()}>
+                {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnDangerText}>Open Dispute</Text>}
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
+      )}
     </ScrollView>
   );
 }
@@ -1042,36 +1316,50 @@ const styles = StyleSheet.create({
   sectionTitle: {fontSize: FontSize.xl, fontWeight: '600', color: Colors.dark.text, marginBottom: Spacing.md},
   detailRow: {flexDirection: 'row', justifyContent: 'space-between', paddingVertical: Spacing.sm},
   detailLabel: {fontSize: FontSize.sm, color: Colors.dark.textMuted},
-  detailValue: {fontSize: FontSize.sm, fontWeight: '500', color: Colors.dark.text},
-  trustSection: {flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.lg},
-  trustBadge: {fontSize: FontSize.xs, color: Colors.accent, paddingHorizontal: 8, paddingVertical: 4,
-    backgroundColor: Colors.accentLight, borderRadius: Radius.sm, overflow: 'hidden'},
-  actions: {gap: Spacing.md, marginBottom: Spacing.lg},
+  detailValue: {fontSize: FontSize.sm, fontWeight: '500', color: Colors.dark.text, maxWidth: '62%', textAlign: 'right'},
+  subsectionTitle: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.textSecondary, marginTop: Spacing.sm, marginBottom: Spacing.xs},
+  detailDivider: {height: 1, backgroundColor: Colors.dark.border, marginVertical: Spacing.md},
+  codeValue: {fontFamily: 'monospace', fontSize: 16, letterSpacing: 4},
+  progressLine: {height: 3, backgroundColor: Colors.dark.bgSecondary, borderRadius: 2, overflow: 'hidden', marginTop: Spacing.lg},
+
+  refundBanner: {flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.md,
+    backgroundColor: 'rgba(34,197,94,0.08)', borderWidth: 1, borderColor: 'rgba(34,197,94,0.25)',
+    borderRadius: Radius.xl, padding: Spacing.lg, marginBottom: Spacing.lg},
+  refundBannerIcon: {width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(34,197,94,0.15)',
+    justifyContent: 'center', alignItems: 'center'},
+  refundBannerTitle: {fontSize: FontSize.md, fontWeight: '700', color: Colors.success},
+  refundBannerText: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, marginTop: 2, lineHeight: 18},
+  refundBannerRef: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontFamily: 'monospace', marginTop: 6},
+  refundBannerDanger: {backgroundColor: 'rgba(245,158,11,0.08)', borderColor: 'rgba(245,158,11,0.30)'},
+  refundBannerIconDanger: {backgroundColor: 'rgba(245,158,11,0.15)'},
+  actions: {gap: Spacing.md, marginTop: Spacing.xl, marginBottom: Spacing.lg},
+  bottomActions: {gap: Spacing.md, marginTop: Spacing.xl, paddingTop: Spacing.lg, borderTopWidth: 1, borderTopColor: Colors.dark.border},
+  actionSectionTitle: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text, marginTop: Spacing.sm},
   input: {backgroundColor: Colors.dark.bgSecondary, borderWidth: 1.5, borderColor: Colors.dark.border,
     borderRadius: Radius.lg, padding: Spacing.md, color: Colors.dark.text, fontSize: FontSize.md},
   btnPrimary: {backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.lg,
     alignItems: 'center', minHeight: 48, justifyContent: 'center'},
-  btnPrimaryText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl},
-  btnDanger: {backgroundColor: Colors.danger, borderRadius: Radius.lg, padding: Spacing.lg,
+  btnPrimaryText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl,
+    textAlign: 'center',},
+  btnDanger: {backgroundColor: Colors.dangerDeep, borderRadius: Radius.lg, padding: Spacing.lg,
     alignItems: 'center', minHeight: 48, justifyContent: 'center'},
-  btnDangerText: {color: '#fff', fontWeight: '700', fontSize: FontSize.xl},
+  btnDangerText: {color: '#fff', fontWeight: '700', fontSize: FontSize.xl,
+    textAlign: 'center',},
   alert: {backgroundColor: Colors.dangerLight, borderRadius: Radius.md,
     padding: Spacing.md, marginBottom: Spacing.md},
   alertDanger: {color: Colors.danger, fontSize: FontSize.md},
   alertSuccess: {backgroundColor: Colors.successLight, borderRadius: Radius.md,
     padding: Spacing.md, marginBottom: Spacing.md},
   alertSuccessText: {color: Colors.success, fontSize: FontSize.md},
-  progressCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
-    borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg},
-  progressHeader: {flexDirection: 'row', justifyContent: 'space-between', marginBottom: Spacing.sm},
-  progressLabel: {fontSize: FontSize.sm, color: Colors.dark.textSecondary},
-  progressPct: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.dark.text},
-  progressBar: {height: 6, backgroundColor: Colors.dark.bgSecondary, borderRadius: 3, overflow: 'hidden'},
-  progressFill: {height: '100%', backgroundColor: Colors.accent, borderRadius: 3},
-  progressLabels: {flexDirection: 'row', justifyContent: 'space-between', marginTop: 4},
-  progressEnd: {fontSize: 11, color: Colors.dark.textMuted},
-  timelineCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
-    borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg},
+  progressFill: {height: '100%', backgroundColor: Colors.accent, borderRadius: 2},
+  progressCard: {display: 'none'},
+  progressHeader: {display: 'none'},
+  progressLabel: {display: 'none'},
+  progressPct: {display: 'none'},
+  progressBar: {display: 'none'},
+  progressLabels: {display: 'none'},
+  progressEnd: {display: 'none'},
+  timelineCard: {display: 'none'},
   timelineItem: {flexDirection: 'row', gap: Spacing.md, paddingVertical: Spacing.sm},
   timelineDot: {width: 12, height: 12, borderRadius: 6, marginTop: 4},
   timelineContent: {flex: 1},
@@ -1094,6 +1382,30 @@ const styles = StyleSheet.create({
     color: Colors.dark.text,
     marginBottom: Spacing.sm,
   },
+  dispatchWarning: {
+    fontSize: FontSize.xs,
+    color: Colors.warning,
+    fontWeight: '600',
+  },
+  informalWarning: {
+    backgroundColor: Colors.warningLight,
+    borderWidth: 1,
+    borderColor: Colors.warning,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    marginBottom: Spacing.sm,
+  },
+  informalWarningTitle: {
+    fontSize: FontSize.xs,
+    color: Colors.warning,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  informalWarningText: {
+    fontSize: FontSize.xs,
+    color: Colors.dark.textSecondary,
+    lineHeight: 16,
+  },
   dispatchTypeRow: {
     flexDirection: 'row',
     gap: Spacing.sm,
@@ -1107,7 +1419,8 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: Colors.dark.border,
     backgroundColor: Colors.dark.bgSecondary,
-  },
+  
+    justifyContent: 'center',},
   dispatchTypeActive: {
     borderColor: Colors.accent,
     backgroundColor: Colors.accentLight,
@@ -1116,7 +1429,8 @@ const styles = StyleSheet.create({
     fontSize: FontSize.xs,
     fontWeight: '600',
     color: Colors.dark.textSecondary,
-  },
+  
+    textAlign: 'center',},
   dispatchTypeTextActive: {
     color: Colors.accent,
   },
@@ -1170,7 +1484,8 @@ const styles = StyleSheet.create({
     color: Colors.dark.textMuted,
     fontWeight: '600',
     fontSize: FontSize.xl,
-  },
+  
+    textAlign: 'center',},
   btnWarning: {
     backgroundColor: Colors.warning,
     borderRadius: Radius.lg,
@@ -1183,7 +1498,8 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: '700',
     fontSize: FontSize.xl,
-  },
+  
+    textAlign: 'center',},
 
   // Receipt styles
   receiptCard: {
@@ -1327,13 +1643,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     alignItems: 'center',
     minWidth: 100,
-  },
+  
+    justifyContent: 'center',},
   mockBtnText: {
     color: '#fff',
     fontWeight: '700',
     fontSize: FontSize.md,
     fontFamily: 'monospace',
-  },
+  
+    textAlign: 'center',},
   mockHint: {
     fontSize: FontSize.xs,
     color: Colors.dark.textMuted,

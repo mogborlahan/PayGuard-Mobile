@@ -45,11 +45,10 @@ export const escrowApi = {
     return data;
   },
 
-  async startDelivery(id: string): Promise<any> {
-    const client = await getApiClient();
-    const {data} = await client.post(`/api/v1/escrow/${id}/start-delivery`);
-    return data;
-  },
+  // NOTE: the legacy /escrow/{id}/start-delivery endpoint is intentionally NOT
+  // exposed — it flips a transaction to InProgress without creating a delivery
+  // record or buyer PIN, which strands the flow. Sellers must use
+  // /delivery/{id}/submit-dispatch (submitDispatch) instead.
 
   async confirmDelivery(id: string): Promise<any> {
     const client = await getApiClient();
@@ -57,9 +56,12 @@ export const escrowApi = {
     return data;
   },
 
-  async release(id: string, req: ReleaseFundsRequest): Promise<any> {
+  async release(id: string, req: ReleaseFundsRequest, password?: string): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post(`/api/v1/escrow/${id}/release`, req);
+    // Release is step-up protected ([RequireStepUp] → 401 without a valid step-up);
+    // send the account password via X-Step-Up-Password (the step-up alternative path).
+    const {data} = await client.post(`/api/v1/escrow/${id}/release`, req,
+      password ? {headers: {'X-Step-Up-Password': password}} : undefined);
     return data;
   },
 
@@ -69,9 +71,12 @@ export const escrowApi = {
     return data;
   },
 
-  async dispute(id: string): Promise<any> {
+  async dispute(id: string, password?: string): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post(`/api/v1/escrow/${id}/dispute`);
+    // Dispute is step-up protected ([RequireStepUp] → 401 without a valid step-up);
+    // send the account password via X-Step-Up-Password (the step-up alternative path).
+    const {data} = await client.post(`/api/v1/escrow/${id}/dispute`, undefined,
+      password ? {headers: {'X-Step-Up-Password': password}} : undefined);
     return data;
   },
 
@@ -83,55 +88,97 @@ export const escrowApi = {
 
   // ── Delivery Dispatch ───────────────────────────────────────────────
 
+  // NOTE: delivery endpoints use the /api/v1/ prefix — the backend route convention
+  // (VersionPrefixConvention) rewrites api/delivery → api/v1/delivery. Calling the
+  // unversioned path falls through to the SPA fallback which rejects non-GET with 405.
+
   /**
    * Seller submits dispatch/delivery details for a funded escrow transaction.
    * Creates a delivery record with rider info and IVR split-codes.
    */
   async submitDispatch(id: string, req: SubmitDispatchRequest): Promise<DeliveryRecordDetailResult> {
     const client = await getApiClient();
-    const {data} = await client.post(`/api/delivery/${id}/submit-dispatch`, req);
+    const {data} = await client.post(`/api/v1/delivery/${id}/submit-dispatch`, req);
     return data;
   },
 
   async triggerDispatchCall(id: string): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post(`/api/delivery/${id}/trigger-dispatch-call`);
+    const {data} = await client.post(`/api/v1/delivery/${id}/trigger-dispatch-call`);
     return data;
   },
 
-  async initiateDeliveryCall(id: string): Promise<any> {
+  /**
+   * Buyer acknowledges the rider has arrived ("Rider is Here"). The backend places an
+   * outbound call to the rider announcing the buyer's delivery code; the rider reads it
+   * to the buyer in person, who then confirms via confirmDeliveryByPin.
+   */
+  async riderIsHere(id: string): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post(`/api/delivery/${id}/initiate-delivery-call`);
+    const {data} = await client.post(`/api/v1/delivery/${id}/rider-is-here`);
+    return data;
+  },
+
+  /**
+   * Buyer asks the system to re-call the rider and re-announce the delivery code
+   * (the rider missed the first call / the buyer didn't hear the code).
+   * The delivery stays in RiderArrived — this is a soft re-call, NOT a reissue.
+   */
+  async reAnnounceRiderCode(id: string): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/v1/delivery/${id}/re-announce-rider-code`);
     return data;
   },
 
   async mockEnterDtmf(callSid: string, dtmfDigits: string, isDispatchLeg: boolean): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post('/api/delivery/mock-enter-dtmf', { callSid, dtmfDigits, isDispatchLeg });
+    const {data} = await client.post('/api/v1/delivery/mock-enter-dtmf', { callSid, dtmfDigits, isDispatchLeg });
     return data;
   },
 
   async stillWaiting(id: string): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post(`/api/delivery/${id}/still-waiting`);
+    const {data} = await client.post(`/api/v1/delivery/${id}/still-waiting`);
     return data;
   },
 
   async getDeliveryRecord(id: string): Promise<DeliveryRecordDetailResult> {
     const client = await getApiClient();
-    const {data} = await client.get(`/api/delivery/${id}/delivery`);
+    const {data} = await client.get(`/api/v1/delivery/${id}/delivery`);
+    return data;
+  },
+
+  /**
+   * Two-step flow step 1 (buyer): verifies the rider-announced delivery code WITHOUT
+   * completing the delivery. On success the delivery moves to DeliveryConfirmed and the
+   * buyer is shown the "Package Received" button (confirmDeliveryByPin completes it).
+   */
+  async verifyDeliveryCode(id: string, code: string): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/v1/delivery/${id}/verify-delivery-code`, { code });
+    return data;
+  },
+
+  /**
+   * Two-step flow step 1 (seller): the dispatch code was verified via mockEnterDtmf
+   * (delivery → DispatchConfirmed); this completes the dispatch and moves the item to
+   * InTransit. The "Dispatch" button is only shown after a successful verification.
+   */
+  async confirmDispatch(id: string): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/v1/delivery/${id}/confirm-dispatch`);
     return data;
   },
 
   async confirmDeliveryByPin(id: string, pin: string): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post(`/api/delivery/${id}/confirm-delivery`, { pin });
+    const {data} = await client.post(`/api/v1/delivery/${id}/confirm-delivery`, { pin });
     return data;
   },
 
   async reissueDelivery(id: string): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post(`/api/delivery/${id}/reissue-delivery`);
+    const {data} = await client.post(`/api/v1/delivery/${id}/reissue-delivery`);
     return data;
   },
 
@@ -139,25 +186,25 @@ export const escrowApi = {
 
   async getReturnRecord(id: string): Promise<ReturnRecordResult> {
     const client = await getApiClient();
-    const {data} = await client.get(`/api/delivery/${id}/return`);
+    const {data} = await client.get(`/api/v1/delivery/${id}/return`);
     return data;
   },
 
   async submitReturnDispatch(id: string, req: SubmitReturnDispatchRequest): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post(`/api/delivery/${id}/submit-return`, req);
+    const {data} = await client.post(`/api/v1/delivery/${id}/submit-return`, req);
     return data;
   },
 
   async confirmReturnByPin(id: string, pin: string): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post(`/api/delivery/${id}/confirm-return`, { pin });
+    const {data} = await client.post(`/api/v1/delivery/${id}/confirm-return`, { pin });
     return data;
   },
 
   async disputeReturnCondition(id: string): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post(`/api/delivery/${id}/dispute-return`);
+    const {data} = await client.post(`/api/v1/delivery/${id}/dispute-return`);
     return data;
   },
 
@@ -221,7 +268,10 @@ export const escrowApi = {
 
   /**
    * Resolve an Escrow ID to a user's verified identity.
-   * Returns { id, firstName, lastName, trustBand, trustScore }
+   * Returns { id, firstName, lastName, trustBand, trustScore }.
+   * NOTE: `id` is the buyer's INTERNAL GUID (UserId), NOT the 9-char public
+   * Escrow ID — callers that need the public ID for link creation must keep
+   * the input escrowId they passed in (hyphen-stripped).
    */
   async resolveEscrowId(escrowId: string): Promise<{
     id: string;

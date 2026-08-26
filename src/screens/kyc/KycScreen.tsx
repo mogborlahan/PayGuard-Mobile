@@ -32,6 +32,7 @@ interface KycStatusData {
   bankName?: string;
   bankAccountNumber?: string;
   bankAccountName?: string;
+  hasEscrowId?: boolean;
   escrowId?: string;
   buyerEscrowId?: string;
   buyerTrustScore?: number;
@@ -78,6 +79,9 @@ export default function KycScreen({navigation}: any) {
   const [bvnNumber, setBvnNumber] = useState('');
   const [bvnSelfie, setBvnSelfie] = useState('');
   const [bvnSubmitting, setBvnSubmitting] = useState(false);
+  // Explicit authorization: sending the BVN to a third-party identity partner must
+  // be user-consented — the Verify BVN button stays disabled until this is ticked.
+  const [bvnConsent, setBvnConsent] = useState(false);
 
   // Bank account form
   const [showBankModal, setShowBankModal] = useState(false);
@@ -87,6 +91,9 @@ export default function KycScreen({navigation}: any) {
   const [accountNumber, setAccountNumber] = useState('');
   const [accountName, setAccountName] = useState('');
   const [bankSubmitting, setBankSubmitting] = useState(false);
+  // Explicit authorization: linking a payout account is sensitive — the Save Account
+  // button stays disabled until this is ticked (mirrors the BVN consent gate).
+  const [bankConsent, setBankConsent] = useState(false);
   const bankBlurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const mountedRef = useRef(true);
@@ -121,7 +128,21 @@ export default function KycScreen({navigation}: any) {
     setRefreshing(false);
   };
 
+  // Single close path so every exit (cancel, Android back/overlay tap, success) resets the
+  // form — consent must be freshly re-authorized each time the modal is opened.
+  const closeBvnModal = useCallback(() => {
+    setShowBvnModal(false);
+    setBvnNumber('');
+    setBvnSelfie('');
+    setBvnConsent(false);
+  }, []);
+
   const handleVerifyBvn = useCallback(async () => {
+    // Defensive: the button is disabled until consent, but never trust state alone.
+    if (!bvnConsent) {
+      Alert.alert('Authorization required', 'Tick the consent box to authorize BVN verification');
+      return;
+    }
     if (!bvnNumber || bvnNumber.length !== 11) {
       Alert.alert('Error', 'BVN must be exactly 11 digits');
       return;
@@ -134,12 +155,10 @@ export default function KycScreen({navigation}: any) {
         await kycApi.verifyBvn(bvnNumber.trim());
       }
       Alert.alert('Success', 'BVN verified! Now add your bank account to complete KYC.', [
-        {text: 'Add Bank Account', onPress: () => setShowBankModal(true)},
+        {text: 'Add Bank Account', onPress: () => { setBankConsent(false); setShowBankModal(true); }},
         {text: 'Later', style: 'cancel'},
       ]);
-      setShowBvnModal(false);
-      setBvnNumber('');
-      setBvnSelfie('');
+      closeBvnModal();
       await loadData();
       // Refresh the shared auth user so Dashboard/Profile reflect the new KYC state
       await refreshProfile();
@@ -148,9 +167,26 @@ export default function KycScreen({navigation}: any) {
     } finally {
       setBvnSubmitting(false);
     }
-  }, [bvnNumber, bvnSelfie, loadData, refreshProfile]);
+  }, [bvnNumber, bvnSelfie, bvnConsent, closeBvnModal, loadData, refreshProfile]);
+
+  // Single close path so every exit (cancel, Android back/overlay tap, success) resets the
+  // form — consent must be freshly re-authorized each time the modal is opened.
+  const closeBankModal = useCallback(() => {
+    setShowBankModal(false);
+    setBankSearch('');
+    setSelectedBank('');
+    setBankPickerOpen(false);
+    setAccountNumber('');
+    setAccountName('');
+    setBankConsent(false);
+  }, []);
 
   const handleSetBankAccount = useCallback(async () => {
+    // Defensive: the button is disabled until consent, but never trust state alone.
+    if (!bankConsent) {
+      Alert.alert('Authorization required', 'Tick the consent box to authorize saving your bank account');
+      return;
+    }
     if (!selectedBank) {
       Alert.alert('Error', 'Please select a bank');
       return;
@@ -170,12 +206,7 @@ export default function KycScreen({navigation}: any) {
         ? 'KYC complete! Your Escrow IDs are now active.'
         : 'Bank account saved!';
       Alert.alert('Success', msg);
-      setShowBankModal(false);
-      setBankSearch('');
-      setSelectedBank('');
-      setBankPickerOpen(false);
-      setAccountNumber('');
-      setAccountName('');
+      closeBankModal();
       await loadData();
       // Refresh the shared auth user so Dashboard/Profile reflect Verified immediately
       await refreshProfile();
@@ -184,7 +215,7 @@ export default function KycScreen({navigation}: any) {
     } finally {
       setBankSubmitting(false);
     }
-  }, [selectedBank, accountNumber, accountName, loadData, refreshProfile]);
+  }, [selectedBank, accountNumber, accountName, bankConsent, closeBankModal, loadData, refreshProfile]);
 
   const filteredBanks = BANKS.filter(b =>
     b.toLowerCase().includes(bankSearch.trim().toLowerCase()),
@@ -196,7 +227,17 @@ export default function KycScreen({navigation}: any) {
   const buyerScore = vs.buyerTrustScore || vs.trustScore || 0;
   const tier = tierLabel(buyerScore);
   const tColor = tierColor(buyerScore);
-  const kycStatus = vs.kycStatus || 'Incomplete';
+
+  // Component-based verified fallback: a fully-verified account (BVN + payout bank account,
+  // or Escrow IDs already disclosed) must NEVER render "Incomplete" when the stored kycStatus
+  // is stale. Mirrors the backend self-heal (/auth/profile and /kyc/verification-status now
+  // agree) and the Dashboard's escrow-ID fallback — covers lagging DB rows or cached responses.
+  const componentVerified =
+    (vs.bvnVerified === true && bankAdded) ||
+    vs.hasEscrowId === true ||
+    !!vs.escrowId ||
+    !!vs.buyerEscrowId;
+  const kycStatus = componentVerified ? 'Verified' : (vs.kycStatus || 'Incomplete');
 
   if (loading) {
     return (
@@ -282,7 +323,8 @@ export default function KycScreen({navigation}: any) {
           </View>
         </View>
       ) : (
-        <TouchableOpacity style={styles.card} onPress={() => setShowBvnModal(true)} activeOpacity={0.7}>
+        <TouchableOpacity style={styles.card}
+          onPress={() => { setBvnConsent(false); setShowBvnModal(true); }} activeOpacity={0.7}>
           <View style={[styles.previewCard, {borderColor: Colors.warningLight}]}>
             <View style={styles.previewLeft}>
               <View style={[styles.iconCircle, {backgroundColor: Colors.warningLight}]}>
@@ -327,7 +369,8 @@ export default function KycScreen({navigation}: any) {
             </View>
           </View>
         ) : (
-          <TouchableOpacity style={styles.card} onPress={() => setShowBankModal(true)} activeOpacity={0.7}>
+          <TouchableOpacity style={styles.card}
+            onPress={() => { setBankConsent(false); setShowBankModal(true); }} activeOpacity={0.7}>
             <View style={[styles.previewCard, {borderColor: Colors.warningLight}]}>
               <View style={styles.previewLeft}>
                 <View style={[styles.iconCircle, {backgroundColor: Colors.warningLight}]}>
@@ -362,7 +405,7 @@ export default function KycScreen({navigation}: any) {
       </View>
 
       {/* BVN Modal */}
-      <Modal visible={showBvnModal} transparent animationType="slide" onRequestClose={() => setShowBvnModal(false)}>
+      <Modal visible={showBvnModal} transparent animationType="slide" onRequestClose={closeBvnModal}>
         <View style={styles.modalOverlay}>
           <View style={styles.modal}>
             <View style={styles.modalHeader}>
@@ -385,13 +428,26 @@ export default function KycScreen({navigation}: any) {
               Providing a selfie enables face match liveness in a single API call (faster)
             </Text>
 
+            <TouchableOpacity style={styles.consentBox} onPress={() => setBvnConsent(!bvnConsent)} activeOpacity={0.7}>
+              <View style={[styles.checkbox, bvnConsent && styles.checkboxChecked]}>
+                {bvnConsent && <Text style={styles.checkboxMark}>✓</Text>}
+              </View>
+              <Text style={styles.consentText}>
+                I authorize PayGuard to send my BVN to our identity partner to verify my identity and retrieve my name and bank details.
+              </Text>
+            </TouchableOpacity>
+            {!bvnConsent && (
+              <Text style={styles.consentHint}>Tick the box above to authorize BVN verification and continue</Text>
+            )}
+
             <View style={styles.modalActions}>
               <TouchableOpacity style={styles.cancelBtn}
-                onPress={() => { setShowBvnModal(false); setBvnNumber(''); setBvnSelfie(''); }}>
+                onPress={closeBvnModal}>
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.primaryBtn, bvnSubmitting && {opacity: 0.6}]}
-                onPress={handleVerifyBvn} disabled={bvnSubmitting}>
+              <TouchableOpacity
+                style={[styles.primaryBtn, (bvnSubmitting || !bvnConsent) && {opacity: 0.6}]}
+                onPress={handleVerifyBvn} disabled={bvnSubmitting || !bvnConsent}>
                 {bvnSubmitting ? (
                   <ActivityIndicator color="#000" size="small" />
                 ) : (
@@ -407,7 +463,7 @@ export default function KycScreen({navigation}: any) {
       </Modal>
 
       {/* Bank Account Modal */}
-      <Modal visible={showBankModal} transparent animationType="slide" onRequestClose={() => setShowBankModal(false)}>
+      <Modal visible={showBankModal} transparent animationType="slide" onRequestClose={closeBankModal}>
         <View style={styles.modalOverlay}>
           <View style={styles.modal}>
             <View style={styles.modalHeader}>
@@ -465,13 +521,26 @@ export default function KycScreen({navigation}: any) {
             <TextInput style={styles.modalInput} placeholder="John Doe" value={accountName}
               onChangeText={setAccountName} placeholderTextColor={Colors.dark.textMuted} />
 
+            <TouchableOpacity style={styles.consentBox} onPress={() => setBankConsent(!bankConsent)} activeOpacity={0.7}>
+              <View style={[styles.checkbox, bankConsent && styles.checkboxChecked]}>
+                {bankConsent && <Text style={styles.checkboxMark}>✓</Text>}
+              </View>
+              <Text style={styles.consentText}>
+                I authorize PayGuard to verify and store my payout bank account details.
+              </Text>
+            </TouchableOpacity>
+            {!bankConsent && (
+              <Text style={styles.consentHint}>Tick the box above to authorize saving your bank account</Text>
+            )}
+
             <View style={styles.modalActions}>
               <TouchableOpacity style={styles.cancelBtn}
-                onPress={() => { setShowBankModal(false); setBankSearch(''); setSelectedBank(''); setBankPickerOpen(false); setAccountNumber(''); setAccountName(''); }}>
+                onPress={closeBankModal}>
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.primaryBtn, bankSubmitting && {opacity: 0.6}]}
-                onPress={handleSetBankAccount} disabled={bankSubmitting}>
+              <TouchableOpacity
+                style={[styles.primaryBtn, (bankSubmitting || !bankConsent) && {opacity: 0.6}]}
+                onPress={handleSetBankAccount} disabled={bankSubmitting || !bankConsent}>
                 {bankSubmitting ? (
                   <ActivityIndicator color="#000" size="small" />
                 ) : (
@@ -558,12 +627,26 @@ const styles = StyleSheet.create({
   modalInput: {backgroundColor: Colors.dark.bg, borderWidth: 1.5, borderColor: Colors.dark.border,
     borderRadius: Radius.lg, padding: Spacing.md, color: Colors.dark.text, fontSize: FontSize.md, marginBottom: Spacing.sm},
   inputHint: {fontSize: 11, color: Colors.dark.textMuted, marginTop: -4, marginBottom: Spacing.sm},
+  consentBox: {flexDirection: 'row', alignItems: 'flex-start', gap: 10,
+    backgroundColor: Colors.dark.bg, borderWidth: 1, borderColor: Colors.dark.border,
+    borderRadius: Radius.md, padding: Spacing.md, marginTop: Spacing.sm},
+  checkbox: {width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, borderColor: Colors.dark.border,
+    alignItems: 'center', justifyContent: 'center', marginTop: 1},
+  checkboxChecked: {backgroundColor: Colors.accent, borderColor: Colors.accent},
+  checkboxMark: {color: '#000', fontSize: 13, fontWeight: '800'},
+  consentText: {flex: 1, fontSize: FontSize.xs, color: Colors.dark.textSecondary, lineHeight: 17},
+  consentHint: {fontSize: FontSize.xs, color: Colors.dark.textMuted, textAlign: 'center', marginTop: 6},
   modalActions: {flexDirection: 'row', justifyContent: 'flex-end', gap: Spacing.md, marginTop: Spacing.lg},
-  cancelBtn: {paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl},
-  cancelBtnText: {color: Colors.dark.textMuted, fontSize: FontSize.md, fontWeight: '500'},
+  cancelBtn: {paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl,
+    justifyContent: 'center',
+    alignItems: 'center',},
+  cancelBtnText: {color: Colors.dark.textMuted, fontSize: FontSize.md, fontWeight: '500',
+    textAlign: 'center',},
   primaryBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.xl, flexDirection: 'row', alignItems: 'center', gap: 6},
-  primaryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
+    paddingHorizontal: Spacing.xl, flexDirection: 'row', alignItems: 'center', gap: 6,
+    justifyContent: 'center',},
+  primaryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md,
+    textAlign: 'center',},
   bankFieldWrap: {position: 'relative'},
   bankFieldInput: {paddingRight: 40},
   bankFieldChevron: {position: 'absolute', right: Spacing.md, top: 0, bottom: 0, justifyContent: 'center'},
@@ -571,7 +654,8 @@ const styles = StyleSheet.create({
   pickerItem: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingVertical: 10, paddingHorizontal: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.dark.border},
   pickerItemActive: {backgroundColor: Colors.accentLight},
-  pickerItemText: {fontSize: FontSize.sm, color: Colors.dark.textSecondary},
+  pickerItemText: {fontSize: FontSize.sm, color: Colors.dark.textSecondary,
+    textAlign: 'center',},
   pickerItemTextActive: {color: Colors.accent, fontWeight: '600'},
   pickerEmpty: {padding: Spacing.lg, alignItems: 'center'},
   pickerEmptyText: {color: Colors.dark.textMuted, fontSize: FontSize.xs},
