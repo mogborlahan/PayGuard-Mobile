@@ -13,7 +13,7 @@
  * Expo inlines EXPO_PUBLIC_* vars at bundle time, so each build profile
  * can point at its own backend.
  */
-const DEFAULT_API_BASE_URL = 'http://10.0.2.2:5001';
+const DEFAULT_API_BASE_URL = 'http://192.168.3.2:5001';
 
 /** Resolved base URL: env var override (trailing slashes stripped) or default. */
 export const API_BASE_URL =
