@@ -16,18 +16,41 @@ import {Colors, FontSize, Radius, Spacing} from '../../theme';
 export default function AcceptanceContractScreen({navigation}: any) {
   const [contract, setContract] = useState<ConsentContractResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [hasReachedEnd, setHasReachedEnd] = useState(false);
+
+  const fetchContract = () => {
+    setLoading(true);
+    setLoadError(null);
+    authApi.getCurrentConsent()
+      .then(current => {
+        setContract(current);
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.warn('[AcceptanceContract] Failed to load contract:', err?.message || err);
+        setLoadError('We could not load the current contract. Please check your connection and try again.');
+        setLoading(false);
+      });
+  };
 
   useEffect(() => {
     let mounted = true;
-    authApi.getCurrentConsent()
-      .then(current => {
-        if (!mounted) return;
-        setContract(current);
-      })
-      .catch(() => {
-        if (mounted) setLoadError('We could not load the current contract. Please try again.');
-      });
+    const load = () => {
+      authApi.getCurrentConsent()
+        .then(current => {
+          if (!mounted) return;
+          setContract(current);
+          setLoading(false);
+        })
+        .catch((err) => {
+          if (!mounted) return;
+          console.warn('[AcceptanceContract] Failed to load contract:', err?.message || err);
+          setLoadError('We could not load the current contract. Please check your connection and try again.');
+          setLoading(false);
+        });
+    };
+    load();
     return () => {
       mounted = false;
     };
@@ -88,11 +111,20 @@ export default function AcceptanceContractScreen({navigation}: any) {
       </ScrollView>
 
       <View style={styles.footer}>
-        {!contract && !loadError && <Text style={styles.scrollHint}>Loading the current contract…</Text>}
+        {loading && !contract && <Text style={styles.scrollHint}>Loading the current contract…</Text>}
         {contract && !hasReachedEnd && (
           <Text style={styles.scrollHint}>Scroll to the end to activate Agree and Continue</Text>
         )}
         {loadError && <Text style={styles.scrollHint}>{loadError}</Text>}
+        {loadError && (
+          <TouchableOpacity
+            testID="acceptance-contract-retry"
+            style={styles.retryButton}
+            onPress={fetchContract}
+            activeOpacity={0.8}>
+            <Text style={styles.retryText}>Try Again</Text>
+          </TouchableOpacity>
+        )}
         <TouchableOpacity
           testID="acceptance-contract-continue"
           style={[styles.button, !canContinue && styles.buttonDisabled]}
@@ -184,4 +216,16 @@ const styles = StyleSheet.create({
   buttonText: {color: '#000', fontSize: FontSize.lg, fontWeight: '700'},
   backButton: {minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: Spacing.xs},
   backText: {color: Colors.dark.textSecondary, fontSize: FontSize.sm},
+  retryButton: {
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: Colors.accent,
+    borderRadius: Radius.lg,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.lg,
+    marginTop: Spacing.xs,
+  },
+  retryText: {color: Colors.accent, fontSize: FontSize.md, fontWeight: '700'},
 });

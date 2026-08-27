@@ -1,15 +1,23 @@
 import AsyncStorageLib from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 
+// Keys used with expo-secure-store MUST be alphanumeric (dots, hyphens, underscores
+// allowed). The `@` symbol is rejected by both iOS Keychain and Android
+// EncryptedSharedPreferences — using it causes a runtime crash on every SecureStore
+// call, which silently kills the axios request interceptor and blocks ALL API calls
+// (including anonymous endpoints like /consent/current).
+// Keys used with AsyncStorage can use any string, but we keep them consistent.
 const KEYS = {
-  AUTH_TOKEN: '@payguard/auth_token',
-  REFRESH_TOKEN: '@payguard/refresh_token',
-  USER_INFO: '@payguard/user_info',
-  API_BASE_URL: '@payguard/api_base_url',
-  THEME: '@payguard/theme',
-  ACTIVE_ROLE: '@payguard/active_role',
-  DEVICE_ID: '@payguard/device_id',
-  REG_TOKEN: '@payguard/reg_token',
+  // SecureStore-backed (no special characters allowed)
+  AUTH_TOKEN: 'payguard.auth_token',
+  REFRESH_TOKEN: 'payguard.refresh_token',
+  USER_INFO: 'payguard.user_info',
+  ACTIVE_ROLE: 'payguard.active_role',
+  REG_TOKEN: 'payguard.reg_token',
+  // AsyncStorage-backed (any string works, but kept consistent)
+  API_BASE_URL: 'payguard.api_base_url',
+  THEME: 'payguard.theme',
+  DEVICE_ID: 'payguard.device_id',
 } as const;
 
 export const SecureStorage = {
