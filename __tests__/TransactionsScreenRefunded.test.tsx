@@ -67,7 +67,10 @@ async function renderList() {
       <TransactionsScreen navigation={{navigate: jest.fn()}} />,
     );
   });
-  await flush(120); // resolve loadData() past the loading skeleton
+  //.loadData() resolves the mock promise, then setTxns/setLoading fire.
+  // Give React enough time to flush the async state updates — 30ms is
+  // sufficient locally but CI can be slower, so 500ms is safe.
+  await flush(500);
 }
 
 // Collect every Text node rendered on the list (button labels included).
@@ -76,6 +79,14 @@ function allTexts(): string[] {
 }
 
 describe('TransactionsScreen refunded rows — no action buttons, disabled Refunded tag', () => {
+  afterEach(() => {
+    // Unmount the previous tree to prevent stale .root access in allTexts()
+    // when the next test creates a fresh renderer.
+    if (tree) {
+      try { ReactTestRenderer.act(() => { tree.unmount(); }); } catch { /* already unmounted */ }
+      (tree as any) = null;
+    }
+  });
   // Refunded txn whose raw status is the internal PayoutInitiated state — the
   // displayStatus headline is what makes it a refunded/archived row.
   const refundedTxn = {

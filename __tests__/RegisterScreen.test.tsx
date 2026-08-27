@@ -48,6 +48,6 @@ describe('RegisterScreen NIN gate', () => {
     const consentRow = tree.root.findByProps({accessibilityLabel: 'Authorize NIN verification'});
     await ReactTestRenderer.act(async () => consentRow.props.onPress());
     expect(tree.root.findByProps({testID: 'register-nin-continue'}).props.disabled).toBe(false);
-    tree.unmount();
+    await ReactTestRenderer.act(async () => { tree.unmount(); });
   });
 });
