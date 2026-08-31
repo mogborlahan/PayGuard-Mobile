@@ -2,6 +2,7 @@ import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import AcceptanceContractScreen from '../src/screens/auth/AcceptanceContractScreen';
 import {authApi} from '../src/api/auth';
+import {checkApiReachability} from '../src/utils/network';
 
 jest.mock('../src/api/auth', () => ({
   authApi: {
@@ -9,7 +10,12 @@ jest.mock('../src/api/auth', () => ({
   },
 }));
 
+jest.mock('../src/utils/network', () => ({
+  checkApiReachability: jest.fn(),
+}));
+
 const getCurrentConsent = authApi.getCurrentConsent as jest.Mock;
+const mockCheckApiReachability = checkApiReachability as jest.Mock;
 
 function renderContract() {
   const navigation = {
@@ -39,6 +45,7 @@ const contract = {
 describe('AcceptanceContractScreen', () => {
   beforeEach(() => {
     getCurrentConsent.mockResolvedValue(contract);
+    mockCheckApiReachability.mockResolvedValue({reachable: true, message: 'Server is reachable.'});
   });
 
   afterEach(() => {

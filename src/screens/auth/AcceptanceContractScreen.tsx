@@ -12,30 +12,70 @@ import {
 import {authApi} from '../../api/auth';
 import {ConsentContractResponse} from '../../types';
 import {Colors, FontSize, Radius, Spacing} from '../../theme';
+import {checkApiReachability} from '../../utils/network';
+
+/**
+ * Build a user-friendly error message from an Axios/API error.
+ * Distinguishes between network errors, server errors, and 404s.
+ */
+function buildContractErrorMessage(err: any): string {
+  // Axios network errors (no response received)
+  if (err?.code === 'ERR_NETWORK' || err?.message?.includes('Network Error')) {
+    return 'Cannot reach the server. Please check your internet connection and that the API server is running.';
+  }
+  if (err?.code === 'ECONNABORTED' || err?.message?.includes('timeout')) {
+    return 'Connection timed out. The server may be unreachable.';
+  }
+  // HTTP status-based errors
+  const status = err?.response?.status;
+  if (status === 404) {
+    return 'The contract endpoint was not found. The server may need to be restarted or updated.';
+  }
+  if (status && status >= 500) {
+    return `The server encountered an error (${status}). Please try again later.`;
+  }
+  // Fallback
+  return 'We could not load the current contract. Please check your connection and try again.';
+}
 
 export default function AcceptanceContractScreen({navigation}: any) {
   const [contract, setContract] = useState<ConsentContractResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [hasReachedEnd, setHasReachedEnd] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
 
   // Shared fetch used by both the initial mount and the retry button.
   // Accepts an optional `mounted` guard so the initial effect can cancel
   // stale setState calls on unmount, while the retry path skips it.
-  const fetchContract = React.useCallback((mounted?: {current: boolean}) => {
+  const fetchContract = React.useCallback(async (mounted?: {current: boolean}) => {
     setLoading(true);
     setLoadError(null);
+
+    // Pre-flight check: verify the server is reachable before fetching the contract
+    const health = await checkApiReachability(5000);
+    if (mounted && !mounted.current) return;
+
+    if (!health.reachable) {
+      console.warn('[AcceptanceContract] Server unreachable:', health.message);
+      setLoadError(health.message);
+      setLoading(false);
+      return;
+    }
+
     authApi.getCurrentConsent()
       .then(current => {
         if (mounted && !mounted.current) return;
         setContract(current);
         setLoading(false);
+        setIsRetrying(false);
       })
       .catch((err) => {
         if (mounted && !mounted.current) return;
         console.warn('[AcceptanceContract] Failed to load contract:', err?.message || err);
-        setLoadError('We could not load the current contract. Please check your connection and try again.');
+        setLoadError(buildContractErrorMessage(err));
         setLoading(false);
+        setIsRetrying(false);
       });
   }, []);
 
@@ -100,19 +140,37 @@ export default function AcceptanceContractScreen({navigation}: any) {
       </ScrollView>
 
       <View style={styles.footer}>
-        {loading && !contract && <Text style={styles.scrollHint}>Loading the current contract…</Text>}
+        {loading && !contract && !loadError && (
+          <View style={styles.loadingFooter}>
+            <ActivityIndicator size="small" color={Colors.accent} />
+            <Text style={styles.scrollHint}>Connecting to server…</Text>
+          </View>
+        )}
         {contract && !hasReachedEnd && (
           <Text style={styles.scrollHint}>Scroll to the end to activate Agree and Continue</Text>
         )}
-        {loadError && <Text style={styles.scrollHint}>{loadError}</Text>}
-        {loadError && (
-          <TouchableOpacity
-            testID="acceptance-contract-retry"
-            style={styles.retryButton}
-            onPress={() => fetchContract()}
-            activeOpacity={0.8}>
-            <Text style={styles.retryText}>Try Again</Text>
-          </TouchableOpacity>
+        {loadError && !loading && (
+          <View style={styles.errorFooter}>
+            <View style={styles.errorIconContainer}>
+              <Text style={styles.errorIcon}>!</Text>
+            </View>
+            <Text style={styles.errorHint}>{loadError}</Text>
+            <TouchableOpacity
+              testID="acceptance-contract-retry"
+              style={styles.retryButton}
+              onPress={() => {
+                setIsRetrying(true);
+                fetchContract();
+              }}
+              disabled={isRetrying}
+              activeOpacity={0.8}>
+              {isRetrying ? (
+                <ActivityIndicator size="small" color={Colors.accent} />
+              ) : (
+                <Text style={styles.retryText}>Try Again</Text>
+              )}
+            </TouchableOpacity>
+          </View>
         )}
         <TouchableOpacity
           testID="acceptance-contract-continue"
@@ -192,6 +250,41 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.md,
     paddingBottom: Spacing.lg,
   },
+  loadingFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  errorFooter: {
+    alignItems: 'center',
+    marginBottom: Spacing.sm,
+  },
+  errorIconContainer: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: Colors.dangerLight,
+    borderWidth: 1,
+    borderColor: Colors.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.sm,
+  },
+  errorIcon: {
+    color: Colors.danger,
+    fontSize: FontSize.xl,
+    fontWeight: '800',
+  },
+  errorHint: {
+    color: Colors.danger,
+    fontSize: FontSize.sm,
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: Spacing.md,
+    paddingHorizontal: Spacing.md,
+  },
   scrollHint: {color: Colors.warning, fontSize: FontSize.xs, textAlign: 'center', marginBottom: Spacing.sm},
   button: {
     backgroundColor: Colors.accent,
@@ -214,7 +307,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Spacing.lg,
-    marginTop: Spacing.xs,
   },
   retryText: {color: Colors.accent, fontSize: FontSize.md, fontWeight: '700'},
 });

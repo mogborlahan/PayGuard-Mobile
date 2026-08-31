@@ -4,9 +4,10 @@ import axios, {
   InternalAxiosRequestConfig,
 } from 'axios';
 import {SecureStorage} from '../utils/storage';
-import {getDefaultBaseUrl} from '../utils/network';
+import {getDefaultBaseUrl, resolveApiBaseUrl} from '../utils/network';
 
 let apiClient: AxiosInstance | null = null;
+let resolvedBaseUrl: string | null = null;
 
 // Single-flight token refresh: concurrent 401s share ONE refresh call. The backend
 // rotates the refresh token on every use and treats a repeated token as possible
@@ -100,11 +101,11 @@ export function parseApiError(error: any): ApiError {
 export async function getApiClient(): Promise<AxiosInstance> {
   if (apiClient) return apiClient;
 
-  // All traffic routes through the persistent Dev Tunnel (see utils/network).
-  const baseUrl = getDefaultBaseUrl();
+  // Resolve the best API URL (probes LAN for physical devices, uses env var for emulators).
+  resolvedBaseUrl = await resolveApiBaseUrl();
 
   apiClient = axios.create({
-    baseURL: baseUrl,
+    baseURL: resolvedBaseUrl,
     timeout: 30000,
     headers: {'Content-Type': 'application/json'},
   });
@@ -196,7 +197,8 @@ async function performTokenRefresh(): Promise<boolean> {
   const refreshToken = await SecureStorage.getRefreshToken();
   if (!refreshToken) return false;
 
-  const baseUrl = getDefaultBaseUrl();
+  // Use the resolved URL (cached from getApiClient) or fall back to env var
+  const baseUrl = resolvedBaseUrl || getDefaultBaseUrl();
   const refreshRes = await axios.post(`${baseUrl}/api/v1/auth/refresh`, {
     refreshToken,
   });
@@ -214,4 +216,5 @@ async function performTokenRefresh(): Promise<boolean> {
 
 export async function resetApiClient(): Promise<void> {
   apiClient = null;
+  resolvedBaseUrl = null;
 }
