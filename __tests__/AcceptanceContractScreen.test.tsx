@@ -1,28 +1,36 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import AcceptanceContractScreen from '../src/screens/auth/AcceptanceContractScreen';
-import {authApi} from '../src/api/auth';
-
-jest.mock('../src/api/auth', () => ({
-  authApi: {
-    getCurrentConsent: jest.fn(),
-  },
-}));
 
 jest.mock('../src/utils/network', () => ({
   resolveApiBaseUrl: jest.fn().mockResolvedValue('http://localhost:5001'),
   getReadinessUrl: jest.fn((url?: string) => `${url || 'http://localhost:5001'}/api/health/ready`),
 }));
 
-const getCurrentConsent = authApi.getCurrentConsent as jest.Mock;
+const contract = {
+  title: 'Acceptance and Usage Contract',
+  version: 'v1.0',
+  effectiveDate: '2026-08-07',
+  faceMatchMinimumPercent: 80,
+  sections: Array.from({length: 7}, (_, index) => ({
+    heading: `${index + 1}. Section`,
+    body: 'NIN, liveness, and face match terms.',
+  })),
+};
 
-// Mock fetch for the probeHealth call inside AcceptanceContractScreen
+// Mock fetch for the probeHealth + consent fetch calls inside AcceptanceContractScreen
 const originalFetch = global.fetch;
 beforeEach(() => {
-  global.fetch = jest.fn().mockResolvedValue({
-    ok: true,
-    status: 200,
-    json: async () => ({}),
+  global.fetch = jest.fn().mockImplementation(async (url: string) => {
+    // Health endpoint
+    if (url.includes('/api/health/ready')) {
+      return {ok: true, status: 200, json: async () => ({})};
+    }
+    // Consent endpoint
+    if (url.includes('/api/v1/consent/current')) {
+      return {ok: true, status: 200, json: async () => contract};
+    }
+    return {ok: false, status: 404, json: async () => ({})};
   });
 });
 afterEach(() => {
@@ -43,22 +51,7 @@ function renderContract() {
   return {tree, navigation};
 }
 
-const contract = {
-  title: 'Acceptance and Usage Contract',
-  version: 'v1.0',
-  effectiveDate: '2026-08-07',
-  faceMatchMinimumPercent: 80,
-  sections: Array.from({length: 7}, (_, index) => ({
-    heading: `${index + 1}. Section`,
-    body: 'NIN, liveness, and face match terms.',
-  })),
-};
-
 describe('AcceptanceContractScreen', () => {
-  beforeEach(() => {
-    getCurrentConsent.mockResolvedValue(contract);
-  });
-
   afterEach(() => {
     jest.clearAllMocks();
   });
@@ -101,8 +94,18 @@ describe('AcceptanceContractScreen', () => {
     });
   });
 
-  it('keeps registration blocked when the contract endpoint fails', async () => {
-    getCurrentConsent.mockRejectedValueOnce(new Error('offline'));
+  it('keeps registration blocked when the consent endpoint fails', async () => {
+    // Make the consent fetch fail
+    global.fetch = jest.fn().mockImplementation(async (url: string) => {
+      if (url.includes('/api/health/ready')) {
+        return {ok: true, status: 200, json: async () => ({})};
+      }
+      if (url.includes('/api/v1/consent/current')) {
+        return {ok: false, status: 404, json: async () => ({})};
+      }
+      return {ok: false, status: 404, json: async () => ({})};
+    });
+
     const {tree, navigation} = renderContract();
     await ReactTestRenderer.act(async () => {});
 

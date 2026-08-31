@@ -9,7 +9,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import {authApi} from '../../api/auth';
 import {ConsentContractResponse} from '../../types';
 import {Colors, FontSize, Radius, Spacing} from '../../theme';
 import {resolveApiBaseUrl, getReadinessUrl} from '../../utils/network';
@@ -74,11 +73,12 @@ export default function AcceptanceContractScreen({navigation}: any) {
     setLoading(true);
     setLoadError(null);
 
-    // 1) Resolve the API base URL (LAN detection + caching)
+    // Resolve the API base URL (LAN detection + caching)
     const baseUrl = await resolveApiBaseUrl();
     if (mounted && !mounted.current) return;
+    console.log('[AcceptanceContract] Resolved API URL:', baseUrl);
 
-    // 2) Pre-flight health check using the SAME resolved URL
+    // Pre-flight health check using the SAME resolved URL
     const health = await probeHealth(baseUrl, 3000);
     if (mounted && !mounted.current) return;
 
@@ -89,22 +89,34 @@ export default function AcceptanceContractScreen({navigation}: any) {
       return;
     }
 
-    // 3) Fetch the contract — the API client also uses resolveApiBaseUrl()
-    //    internally, so both calls hit the same server.
-    authApi.getCurrentConsent()
-      .then(current => {
-        if (mounted && !mounted.current) return;
-        setContract(current);
-        setLoading(false);
-        setIsRetrying(false);
-      })
-      .catch((err) => {
-        if (mounted && !mounted.current) return;
-        console.warn('[AcceptanceContract] Failed to load contract:', err?.message || err);
-        setLoadError(buildContractErrorMessage(err));
-        setLoading(false);
-        setIsRetrying(false);
+    // Fetch the contract using the SAME resolved URL directly,
+    // bypassing the API client to guarantee both calls hit the same server.
+    const consentUrl = `${baseUrl}/api/v1/consent/current`;
+    console.log('[AcceptanceContract] Fetching consent from:', consentUrl);
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10000);
+      const res = await fetch(consentUrl, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: {'Content-Type': 'application/json'},
       });
+      clearTimeout(timer);
+      if (!res.ok) {
+        throw new Error(`Request failed with status code ${res.status}`);
+      }
+      const current: ConsentContractResponse = await res.json();
+      if (mounted && !mounted.current) return;
+      setContract(current);
+      setLoading(false);
+      setIsRetrying(false);
+    } catch (err: any) {
+      if (mounted && !mounted.current) return;
+      console.warn('[AcceptanceContract] Failed to load contract:', err?.message || err);
+      setLoadError(buildContractErrorMessage(err));
+      setLoading(false);
+      setIsRetrying(false);
+    }
   }, []);
 
   useEffect(() => {
