@@ -19,42 +19,31 @@ export default function AcceptanceContractScreen({navigation}: any) {
   const [loading, setLoading] = useState(true);
   const [hasReachedEnd, setHasReachedEnd] = useState(false);
 
-  const fetchContract = () => {
+  // Shared fetch used by both the initial mount and the retry button.
+  // Accepts an optional `mounted` guard so the initial effect can cancel
+  // stale setState calls on unmount, while the retry path skips it.
+  const fetchContract = React.useCallback((mounted?: {current: boolean}) => {
     setLoading(true);
     setLoadError(null);
     authApi.getCurrentConsent()
       .then(current => {
+        if (mounted && !mounted.current) return;
         setContract(current);
         setLoading(false);
       })
       .catch((err) => {
+        if (mounted && !mounted.current) return;
         console.warn('[AcceptanceContract] Failed to load contract:', err?.message || err);
         setLoadError('We could not load the current contract. Please check your connection and try again.');
         setLoading(false);
       });
-  };
+  }, []);
 
   useEffect(() => {
-    let mounted = true;
-    const load = () => {
-      authApi.getCurrentConsent()
-        .then(current => {
-          if (!mounted) return;
-          setContract(current);
-          setLoading(false);
-        })
-        .catch((err) => {
-          if (!mounted) return;
-          console.warn('[AcceptanceContract] Failed to load contract:', err?.message || err);
-          setLoadError('We could not load the current contract. Please check your connection and try again.');
-          setLoading(false);
-        });
-    };
-    load();
-    return () => {
-      mounted = false;
-    };
-  }, []);
+    const mounted = {current: true};
+    fetchContract(mounted);
+    return () => { mounted.current = false; };
+  }, [fetchContract]);
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const {contentOffset, contentSize, layoutMeasurement} = event.nativeEvent;
@@ -120,7 +109,7 @@ export default function AcceptanceContractScreen({navigation}: any) {
           <TouchableOpacity
             testID="acceptance-contract-retry"
             style={styles.retryButton}
-            onPress={fetchContract}
+            onPress={() => fetchContract()}
             activeOpacity={0.8}>
             <Text style={styles.retryText}>Try Again</Text>
           </TouchableOpacity>

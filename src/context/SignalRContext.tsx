@@ -1,5 +1,6 @@
 import React, {createContext, useContext, useEffect, useState, useCallback, useRef} from 'react';
 import {signalrService} from '../services/signalrService';
+import {SecureStorage} from '../utils/storage';
 import {useAuth} from './AuthContext';
 import {useToast} from './ToastContext';
 
@@ -76,13 +77,18 @@ export function SignalRProvider({children}: {children: React.ReactNode}) {
       try {
         await signalrService.init();
         await signalrService.startTransactionConnection();
+        // Start the notification hub so real-time push alerts reach the device.
+        const token = await SecureStorage.getAuthToken();
+        if (token && user.userId) {
+          await signalrService.startNotificationConnection(token, user.userId);
+        }
       } catch {}
     })();
 
     return () => {
       signalrService.dispose().catch(() => {});
     };
-  }, [isLoggedIn, user?.userId, isLoading]);
+  }, [isLoggedIn, user, isLoading, logout, toast]);
 
   const joinTransaction = useCallback(async (txId: string) => {
     await signalrService.joinTransactionGroup(txId);

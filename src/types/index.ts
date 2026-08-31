@@ -197,28 +197,6 @@ export interface ReleaseFundsRequest {
   settlementReference?: string;
 }
 
-//  Wallet 
-export interface WalletResult {
-  id: string;
-  balance: number;
-  lockedBalance?: number;
-  pendingBalance?: number;
-  currency: string;
-  status: string;
-  createdAt: string;
-}
-
-export interface WalletTransaction {
-  id: string;
-  type: string;
-  amount: number;
-  balanceBefore: number;
-  balanceAfter: number;
-  reference: string;
-  description?: string;
-  createdAt: string;
-}
-
 //  KYC 
 export interface KycDocument {
   id: string;
@@ -503,7 +481,6 @@ export type AuthStackParamList = {
 export type MainTabParamList = {
   Home: undefined;
   Transactions: undefined;
-  Wallet: undefined;
   Disputes: undefined;
   More: undefined;
 };
@@ -529,12 +506,7 @@ export interface PaymentParams {
 export type TxnStackParamList = {
   TransactionsList: undefined;
   TransactionDetail: {id: string};
-  CreateEscrow: undefined;
   Payment: PaymentParams;
-};
-
-export type WalletStackParamList = {
-  WalletMain: undefined;
 };
 
 export type DisputeStackParamList = {

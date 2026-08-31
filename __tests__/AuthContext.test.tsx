@@ -155,7 +155,7 @@ describe('AuthContext — Admin Blocking', () => {
             (async () => {
               loginError = await login('admin@example.com', 'admin123');
             })();
-          }, []);
+          }, [login]);
           return null;
         };
         ReactTestRenderer.create(
@@ -192,7 +192,7 @@ describe('AuthContext — Admin Blocking', () => {
             (async () => {
               loginError = await login('support@example.com', 'support123');
             })();
-          }, []);
+          }, [login]);
           return null;
         };
         ReactTestRenderer.create(
@@ -225,7 +225,7 @@ describe('AuthContext — Admin Blocking', () => {
             (async () => {
               loginError = await login('buyer@example.com', 'password');
             })();
-          }, []);
+          }, [login]);
           return null;
         };
         ReactTestRenderer.create(
@@ -262,7 +262,7 @@ describe('AuthContext — Admin Blocking', () => {
             (async () => {
               loginError = await login('bad@example.com', 'wrong');
             })();
-          }, []);
+          }, [login]);
           return null;
         };
         ReactTestRenderer.create(
@@ -294,7 +294,7 @@ describe('AuthContext — Admin Blocking', () => {
             (async () => {
               regError = await registerNin('91234567891');
             })();
-          }, []);
+          }, [registerNin]);
           return null;
         };
         ReactTestRenderer.create(
@@ -323,7 +323,7 @@ describe('AuthContext — Admin Blocking', () => {
             (async () => {
               regError = await registerNin('91234567891');
             })();
-          }, []);
+          }, [registerNin]);
           return null;
         };
         ReactTestRenderer.create(
@@ -355,7 +355,7 @@ describe('AuthContext — Admin Blocking', () => {
             (async () => {
               credError = await setupCredentials('reg-token', 'admin_user', 'password123');
             })();
-          }, []);
+          }, [setupCredentials]);
           return null;
         };
         ReactTestRenderer.create(
@@ -494,7 +494,7 @@ describe('AuthContext — Admin Blocking', () => {
             (async () => {
               loginError = await login('buyer@example.com', 'password');
             })();
-          }, []);
+          }, [login]);
           return null;
         };
         ReactTestRenderer.create(
@@ -529,15 +529,21 @@ describe('AuthContext — Admin Blocking', () => {
       });
 
       let switchError: string | null = null;
+      // Use a ref guard so the effect body only runs once — without it,
+      // switchRole() toggles activeRole → switchRole identity changes →
+      // the [login, switchRole] deps trigger a re-run → infinite loop.
+      const onceRef = {current: false};
       ReactTestRenderer.act(() => {
         const TestSwitch = () => {
           const {login, switchRole} = useAuth();
           React.useEffect(() => {
+            if (onceRef.current) return;
+            onceRef.current = true;
             (async () => {
               await login('buyer@example.com', 'password');
               switchError = await switchRole();
             })();
-          }, []);
+          }, [login, switchRole]);
           return null;
         };
         ReactTestRenderer.create(
@@ -547,11 +553,12 @@ describe('AuthContext — Admin Blocking', () => {
         );
       });
 
+      // Flush all microtasks from the nested async chain (login → persistAuthData
+      // → switchRole → setTokens → setUser).
       await ReactTestRenderer.act(async () => {
-        await Promise.resolve();
+        for (let i = 0; i < 12; i++) await Promise.resolve();
       });
-      // The effect runs before the re-render propagates the new role to the closure,
-      // so assert on the side effects (tokens + stored role) rather than the capture.
+
       expect(switchError).toBeNull();
       expect(mockSwitchRole).toHaveBeenCalledWith('Seller');
       expect(mockSetAuthToken).toHaveBeenCalledWith('seller-token');
@@ -574,8 +581,13 @@ describe('AuthContext — Admin Blocking', () => {
 
       const tree = createTestTree();
 
+      // restoreSession has a deep async chain: getAuthToken → getActiveRole →
+      // getProfile [throws] → getRefreshToken → refresh → setTokens → setUser →
+      // setIsLoading. A single Promise.resolve() is not enough to flush all
+      // microtasks; use setTimeout(0) to yield through the entire queue.
       await ReactTestRenderer.act(async () => {
-        await Promise.resolve();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        await new Promise(resolve => setTimeout(resolve, 0));
       });
 
       const activeRole = tree.root.findByProps({testID: 'activeRole'});
@@ -602,7 +614,8 @@ describe('AuthContext — Admin Blocking', () => {
       const tree = createTestTree();
 
       await ReactTestRenderer.act(async () => {
-        await Promise.resolve();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        await new Promise(resolve => setTimeout(resolve, 0));
       });
 
       const activeRole = tree.root.findByProps({testID: 'activeRole'});
