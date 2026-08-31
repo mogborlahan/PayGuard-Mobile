@@ -12,7 +12,7 @@ import {
 import {authApi} from '../../api/auth';
 import {ConsentContractResponse} from '../../types';
 import {Colors, FontSize, Radius, Spacing} from '../../theme';
-import {checkApiReachability} from '../../utils/network';
+import {resolveApiBaseUrl, getReadinessUrl} from '../../utils/network';
 
 /**
  * Build a user-friendly error message from an Axios/API error.
@@ -38,6 +38,28 @@ function buildContractErrorMessage(err: any): string {
   return 'We could not load the current contract. Please check your connection and try again.';
 }
 
+/**
+ * Probe the health endpoint on a specific URL. Returns reachable + message.
+ */
+async function probeHealth(baseUrl: string, timeoutMs = 3000): Promise<{reachable: boolean; message: string}> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const res = await fetch(getReadinessUrl(baseUrl), {
+      method: 'GET',
+      signal: controller.signal,
+      headers: {'Content-Type': 'application/json'},
+    });
+    clearTimeout(timer);
+    if (res.ok) return {reachable: true, message: 'Server is reachable.'};
+    if (res.status === 404) return {reachable: false, message: 'The server is running but the API endpoint was not found. The backend may need to be restarted or updated.'};
+    return {reachable: false, message: `Server responded with status ${res.status}. Please try again later.`};
+  } catch (err: any) {
+    if (err?.name === 'AbortError') return {reachable: false, message: 'Connection timed out. The server may be unreachable.'};
+    return {reachable: false, message: 'Cannot reach the server. Please check your internet connection and that the API server is running.'};
+  }
+}
+
 export default function AcceptanceContractScreen({navigation}: any) {
   const [contract, setContract] = useState<ConsentContractResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -52,8 +74,12 @@ export default function AcceptanceContractScreen({navigation}: any) {
     setLoading(true);
     setLoadError(null);
 
-    // Pre-flight check: verify the server is reachable before fetching the contract
-    const health = await checkApiReachability(5000);
+    // 1) Resolve the API base URL (LAN detection + caching)
+    const baseUrl = await resolveApiBaseUrl();
+    if (mounted && !mounted.current) return;
+
+    // 2) Pre-flight health check using the SAME resolved URL
+    const health = await probeHealth(baseUrl, 3000);
     if (mounted && !mounted.current) return;
 
     if (!health.reachable) {
@@ -63,6 +89,8 @@ export default function AcceptanceContractScreen({navigation}: any) {
       return;
     }
 
+    // 3) Fetch the contract — the API client also uses resolveApiBaseUrl()
+    //    internally, so both calls hit the same server.
     authApi.getCurrentConsent()
       .then(current => {
         if (mounted && !mounted.current) return;

@@ -2,7 +2,6 @@ import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import AcceptanceContractScreen from '../src/screens/auth/AcceptanceContractScreen';
 import {authApi} from '../src/api/auth';
-import {checkApiReachability} from '../src/utils/network';
 
 jest.mock('../src/api/auth', () => ({
   authApi: {
@@ -11,11 +10,24 @@ jest.mock('../src/api/auth', () => ({
 }));
 
 jest.mock('../src/utils/network', () => ({
-  checkApiReachability: jest.fn(),
+  resolveApiBaseUrl: jest.fn().mockResolvedValue('http://localhost:5001'),
+  getReadinessUrl: jest.fn((url?: string) => `${url || 'http://localhost:5001'}/api/health/ready`),
 }));
 
 const getCurrentConsent = authApi.getCurrentConsent as jest.Mock;
-const mockCheckApiReachability = checkApiReachability as jest.Mock;
+
+// Mock fetch for the probeHealth call inside AcceptanceContractScreen
+const originalFetch = global.fetch;
+beforeEach(() => {
+  global.fetch = jest.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    json: async () => ({}),
+  });
+});
+afterEach(() => {
+  global.fetch = originalFetch;
+});
 
 function renderContract() {
   const navigation = {
@@ -45,7 +57,6 @@ const contract = {
 describe('AcceptanceContractScreen', () => {
   beforeEach(() => {
     getCurrentConsent.mockResolvedValue(contract);
-    mockCheckApiReachability.mockResolvedValue({reachable: true, message: 'Server is reachable.'});
   });
 
   afterEach(() => {
