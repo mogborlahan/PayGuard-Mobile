@@ -1,7 +1,7 @@
 import React, {createContext, useContext, useState, useEffect, useCallback} from 'react';
 import {SecureStorage} from '../utils/storage';
 import {authApi} from '../api/auth';
-import {resetApiClient} from '../api/client';
+import {getErrorMessage, resetApiClient, onAuthExpired} from '../api/client';
 import {RegisterResponse, UserInfo, UserRole} from '../types';
 
 const ADMIN_ROLES = ['Admin', 'SuperAdmin', 'SupportAgent'];
@@ -123,7 +123,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     restoreSession();
   }, [restoreSession]);
 
-  const login = async (emailOrUsername: string, password: string): Promise<string | null> => {
+  const login = useCallback(async (emailOrUsername: string, password: string): Promise<string | null> => {
     try {
       const deviceId = await SecureStorage.getOrCreateDeviceId();
       const res = await authApi.login(emailOrUsername, password, deviceId);
@@ -139,9 +139,9 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     } catch (err: any) {
       return err?.response?.data?.error || err?.message || 'Login failed';
     }
-  };
+  }, []);
 
-  const registerNin = async (nin: string, consentToNinVerification?: boolean, contractVersion?: string): Promise<RegisterResponse | string> => {
+  const registerNin = useCallback(async (nin: string, consentToNinVerification?: boolean, contractVersion?: string): Promise<RegisterResponse | string> => {
     try {
       const deviceId = await SecureStorage.getOrCreateDeviceId();
       const res = await authApi.registerNin({
@@ -152,16 +152,16 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       });
       return res;
     } catch (err: any) {
-      return err?.response?.data?.error || err?.message || 'Registration failed';
+      return getErrorMessage(err) || 'Registration failed';
     }
-  };
+  }, []);
 
   const setEmail = async (registrationToken: string, email: string): Promise<string | null> => {
     try {
       await authApi.setEmail({registrationToken, email});
       return null;
     } catch (err: any) {
-      return err?.response?.data?.error || err?.message || 'Failed to set email';
+      return getErrorMessage(err) || 'Failed to set email';
     }
   };
 
@@ -170,7 +170,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       await authApi.verifyEmail({email, otp});
       return null;
     } catch (err: any) {
-      return err?.response?.data?.error || err?.message || 'Email verification failed';
+      return getErrorMessage(err) || 'Email verification failed';
     }
   };
 
@@ -179,7 +179,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       await authApi.setPhone({registrationToken, phone});
       return null;
     } catch (err: any) {
-      return err?.response?.data?.error || err?.message || 'Failed to set phone number';
+      return getErrorMessage(err) || 'Failed to set phone number';
     }
   };
 
@@ -188,11 +188,11 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       await authApi.verifyPhone({phone, otp});
       return null;
     } catch (err: any) {
-      return err?.response?.data?.error || err?.message || 'Phone verification failed';
+      return getErrorMessage(err) || 'Phone verification failed';
     }
   };
 
-  const setupCredentials = async (registrationToken: string, username: string, password: string): Promise<string | null> => {
+  const setupCredentials = useCallback(async (registrationToken: string, username: string, password: string): Promise<string | null> => {
     try {
       const res = await authApi.setupCredentials({registrationToken, username, password});
       if (hasAdminRole({
@@ -205,11 +205,11 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       await persistAuthData(res);
       return null;
     } catch (err: any) {
-      return err?.response?.data?.error || err?.message || 'Account setup failed';
+      return getErrorMessage(err) || 'Account setup failed';
     }
-  };
+  }, []);
 
-  const switchRole = async (): Promise<string | null> => {
+  const switchRole = useCallback(async (): Promise<string | null> => {
     const newRole: UserRole = activeRole === 'Buyer' ? 'Seller' : 'Buyer';
     try {
       const res = await authApi.switchRole(newRole);
@@ -222,7 +222,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     } catch (err: any) {
       return err?.response?.data?.error || err?.message || 'Role switch failed';
     }
-  };
+  }, [activeRole]);
 
   const refreshProfile = useCallback(async (): Promise<void> => {
     try {
@@ -276,7 +276,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     }
   };
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     try {
       const refreshToken = await SecureStorage.getRefreshToken();
       if (refreshToken) {
@@ -286,7 +286,14 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     await SecureStorage.clearAll();
     await resetApiClient();
     setUser(null);
-  };
+  }, []);
+
+  // When the API client cannot recover a 401 (stale/expired token, failed refresh),
+  // it signals auth-expired so we force a full logout — otherwise the app would stay
+  // "logged in" while every request (e.g. BVN verify) silently returns 401.
+  useEffect(() => {
+    return onAuthExpired(() => { logout().catch(() => {}); });
+  }, [logout]);
 
   return (
     <AuthContext.Provider

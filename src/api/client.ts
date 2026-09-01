@@ -9,6 +9,26 @@ import {getDefaultBaseUrl, resolveApiBaseUrl} from '../utils/network';
 let apiClient: AxiosInstance | null = null;
 let resolvedBaseUrl: string | null = null;
 
+// ── Auth-expired signaling ──────────────────────────────────────────────
+// When a 401 cannot be recovered (no refresh token, refresh rejected, or the
+// refresh itself failed), the client clears SecureStorage but the AuthContext
+// `user` state would otherwise stay set — leaving the app in a "logged in but
+// every request 401s" zombie session (e.g. the BVN verify 401). AuthContext
+// subscribes here and forces a real logout so the user is taken back to login.
+type AuthExpiredListener = () => void;
+const authExpiredListeners = new Set<AuthExpiredListener>();
+
+export function onAuthExpired(listener: AuthExpiredListener): () => void {
+  authExpiredListeners.add(listener);
+  return () => authExpiredListeners.delete(listener);
+}
+
+function notifyAuthExpired() {
+  authExpiredListeners.forEach(listener => {
+    try { listener(); } catch {}
+  });
+}
+
 // Single-flight token refresh: concurrent 401s share ONE refresh call. The backend
 // rotates the refresh token on every use and treats a repeated token as possible
 // theft (revoking ALL sessions — reuse detection), so two in-flight requests must
@@ -56,11 +76,37 @@ function updateLockdownStatus(status: LockdownStatus) {
   lockdownListeners.forEach(l => l(status));
 }
 
+/**
+ * Flatten ASP.NET ValidationProblemDetails (`errors` dict) into a single
+ * human-readable message: "FieldName: first error". Falls back to the caller's
+ * own error-reader when the payload isn't a ValidationProblemDetails.
+ * Returns null when there is nothing to pull from `errors`.
+ */
+function getValidationErrorsMessage(data: any): string | null {
+  const errors = data?.errors;
+  if (!errors || typeof errors !== 'object') return null;
+
+  const entries = Object.entries(errors as Record<string, unknown>);
+  if (entries.length === 0) return null;
+
+  const parts = entries.slice(0, 3).map(([field, messages]) => {
+    const msg = Array.isArray(messages) ? messages[0] : String(messages ?? '');
+    return msg ? `${field}: ${msg}` : field;
+  });
+  return parts.join('; ');
+}
+
 /** Build a human-readable message from an Axios/API error */
 export function getErrorMessage(error: any): string {
   if (axios.isAxiosError(error)) {
     const data = error.response?.data as any;
-    return data?.error || data?.message || error.message || 'An error occurred';
+    return (
+      data?.error ||
+      data?.message ||
+      getValidationErrorsMessage(data) ||
+      error.message ||
+      'An error occurred'
+    );
   }
   return error?.message || 'An unexpected error occurred';
 }
@@ -75,6 +121,7 @@ export function parseApiError(error: any): ApiError {
       data?.message ||
       data?.error ||
       data?.title ||
+      getValidationErrorsMessage(data) ||
       error.message ||
       'An unexpected error occurred';
     const retryable = data?.retryable ?? false;
@@ -167,6 +214,7 @@ export async function getApiClient(): Promise<AxiosInstance> {
           const refreshed = await refreshInFlight;
           if (!refreshed) {
             await SecureStorage.clearAll();
+            notifyAuthExpired();
             return Promise.reject(error);
           }
 
@@ -177,6 +225,7 @@ export async function getApiClient(): Promise<AxiosInstance> {
           return apiClient!(originalRequest);
         } catch {
           await SecureStorage.clearAll();
+          notifyAuthExpired();
           return Promise.reject(error);
         }
       }

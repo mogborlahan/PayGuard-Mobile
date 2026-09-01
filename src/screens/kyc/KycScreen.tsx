@@ -7,6 +7,7 @@ import {
   TextInput, Modal,
 } from 'react-native';
 import {kycApi} from '../../api/kyc';
+import {getErrorMessage} from '../../api/client';
 import {useAuth} from '../../context/AuthContext';
 import {Icons} from '../../icons';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
@@ -211,7 +212,7 @@ export default function KycScreen({navigation}: any) {
       // Refresh the shared auth user so Dashboard/Profile reflect Verified immediately
       await refreshProfile();
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Failed to save bank account');
+      Alert.alert('Error', getErrorMessage(err) || 'Failed to save bank account');
     } finally {
       setBankSubmitting(false);
     }

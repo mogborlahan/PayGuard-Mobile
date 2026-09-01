@@ -1,7 +1,6 @@
 import React, {useState, useEffect, useCallback} from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Alert,
-  Modal,
 } from 'react-native';
 import {useAuth} from '../../context/AuthContext';
 import {useToast} from '../../context/ToastContext';
@@ -73,7 +72,7 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
         [{text: 'Go Back', onPress: () => navigation.goBack()}],
       );
     }
-  }, []);
+  }, [isKycOk, navigation]);
 
   // Step 1: Verify buyer
   const handleVerifyBuyer = useCallback(async () => {
@@ -86,7 +85,7 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
       // Strip hyphens — backend expects exactly 9 chars (no hyphens).
       setBuyerPublicId(id.replace(/-/g, '').trim().toUpperCase());
       toast.success('Buyer verified!');
-    } catch (err: any) {
+    } catch {
       Alert.alert('Not Found', 'Buyer not found. Double-check the EscrowID and try again.');
     } finally {
       setVerifying(false);

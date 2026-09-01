@@ -4,7 +4,6 @@ import AcceptanceContractScreen from '../src/screens/auth/AcceptanceContractScre
 
 jest.mock('../src/utils/network', () => ({
   resolveApiBaseUrl: jest.fn().mockResolvedValue('http://localhost:5001'),
-  getReadinessUrl: jest.fn((url?: string) => `${url || 'http://localhost:5001'}/api/health/ready`),
 }));
 
 const contract = {
@@ -23,7 +22,7 @@ const originalFetch = global.fetch;
 beforeEach(() => {
   global.fetch = jest.fn().mockImplementation(async (url: string) => {
     // Health endpoint
-    if (url.includes('/api/health/ready')) {
+    if (url.includes('/api/health') && !url.includes('/api/health/')) {
       return {ok: true, status: 200, json: async () => ({})};
     }
     // Consent endpoint
@@ -97,7 +96,7 @@ describe('AcceptanceContractScreen', () => {
   it('keeps registration blocked when the consent endpoint fails', async () => {
     // Make the consent fetch fail
     global.fetch = jest.fn().mockImplementation(async (url: string) => {
-      if (url.includes('/api/health/ready')) {
+      if (url.includes('/api/health') && !url.includes('/api/health/')) {
         return {ok: true, status: 200, json: async () => ({})};
       }
       if (url.includes('/api/v1/consent/current')) {

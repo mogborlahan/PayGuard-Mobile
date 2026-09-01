@@ -15,15 +15,11 @@ npx expo start       # start the Expo dev server (Metro on :8081)
 
 > **Native folders:** `ios/` and `android/` are **not** kept in version control. Expo's Continuous Native Generation (CNG) regenerates them on demand via `npx expo prebuild` (run automatically by `expo run:android` / `expo run:ios`).
 
-## API connectivity (Dev Tunnel)
+## API connectivity
 
-All mobile traffic is routed through a single HTTPS **Microsoft Dev Tunnel** URL:
+The app resolves its API URL from `EXPO_PUBLIC_API_BASE_URL` at bundle time. If unset, Android emulators use `http://10.0.2.2:5001`. Physical devices should use the current HTTPS Dev Tunnel or staging URL.
 
-```
-https://zrm0cckl-5105.uks1.devtunnels.ms
-```
-
-This forwards to the ASP.NET Core backend (`localhost:5105`) on the dev machine and is used uniformly on iOS and Android — see `src/utils/network.ts` (`API_BASE_URL`). No `localhost`, `10.0.2.2`, or cleartext HTTP configuration is needed because the tunnel is HTTPS on both platforms.
+The same resolved base URL is used by REST and SignalR. A readiness diagnostic URL is available from `getReadinessUrl()` in `src/utils/network.ts`.
 
 ### Running the tunnel (Windows)
 
@@ -50,7 +46,7 @@ The `Hosting port 5105 at https://...` line in the output is the base URL the ap
 
 ### Base URL configuration
 
-`API_BASE_URL` in `src/utils/network.ts` defaults to the Dev Tunnel URL above. It can be overridden per environment with the `EXPO_PUBLIC_API_BASE_URL` env var (see `.env.example`), which Expo inlines at bundle time — set it in `.env` for `expo start`, or in an `eas.json` build-profile `env` block / EAS env for cloud builds.
+`API_BASE_URL` in `src/utils/network.ts` defaults to the Android emulator URL. It can be overridden per environment with the `EXPO_PUBLIC_API_BASE_URL` env var (see `.env.example`), which Expo inlines at bundle time — set it in `.env` for `expo start`, or in an `eas.json` build-profile `env` block / EAS env for cloud builds.
 
 ## Fonts
 
@@ -119,4 +115,4 @@ npx eas-cli submit --profile production    # uploads to App Store Connect / Goog
 
 After submission, the iOS build appears in **TestFlight** automatically (and the App Store once approved). Note: Ad-Hoc **preview** builds cannot be submitted to TestFlight — only store-distribution (`production`) builds can.
 
-> **Heads-up:** builds embed the API URL from `API_BASE_URL` in `src/utils/network.ts` (defaults to the Dev Tunnel). That's fine for on-device testing, but set `EXPO_PUBLIC_API_BASE_URL` to your real backend URL in the production profile's `env` block before any App Store submission.
+> **Heads-up:** builds embed the API URL from `API_BASE_URL` in `src/utils/network.ts` (defaults to the Android emulator URL). That's fine for on-device testing, but set `EXPO_PUBLIC_API_BASE_URL` to your real backend URL in the production profile's `env` block before any App Store submission.

@@ -50,8 +50,7 @@ jest.mock('@microsoft/signalr', () => {
   };
 });
 
-// ── Mock SecureStorage (no longer needed by the service itself) ──
-// The service always uses the Dev Tunnel base URL from utils/network.
+// ── Mock network configuration ──
 jest.mock('../src/utils/network', () => ({
   getDefaultBaseUrl: jest.fn(() => 'https://zrm0cckl-5105.uks1.devtunnels.ms'),
 }));

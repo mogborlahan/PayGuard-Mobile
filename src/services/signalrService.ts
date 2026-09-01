@@ -20,8 +20,7 @@ class SignalRServiceClass {
     notification: ReturnType<typeof setTimeout> | null;
   } = {transaction: null, notification: null};
   private stopping = new Set<'transaction' | 'notification'>();
-
-  // Event listeners
+  private connecting = new Set<'transaction' | 'notification'>();
   public onTransactionStatusChanged: TransactionUpdateHandler | null = null;
   public onNotificationReceived: NotificationHandler | null = null;
   public onTransactionConnected: (() => void) | null = null;
@@ -46,6 +45,8 @@ class SignalRServiceClass {
   //  Transaction Hub 
   async startTransactionConnection(): Promise<void> {
     if (this.transactionHub?.state === HubConnectionState.Connected) return;
+    if (this.connecting.has('transaction')) return; // a start is already in flight — don't stack
+
     if (this.transactionHub) {
       this.stopping.add('transaction');
       try {
@@ -90,10 +91,13 @@ class SignalRServiceClass {
       if (!this.stopping.has('transaction')) this.scheduleReconnect('transaction');
     });
 
+    this.connecting.add('transaction');
     try {
       await this.transactionHub.start();
     } catch {
       return; // Connection failed; onclose handler will schedule reconnect
+    } finally {
+      this.connecting.delete('transaction');
     }
     this.onTransactionConnected?.();
   }
@@ -117,6 +121,8 @@ class SignalRServiceClass {
   //  Notification Hub 
   async startNotificationConnection(accessToken: string, userId: string): Promise<void> {
     if (this.notificationHub?.state === HubConnectionState.Connected) return;
+    if (this.connecting.has('notification')) return; // a start is already in flight — don't stack
+
     if (this.notificationHub) {
       this.stopping.add('notification');
       try {
@@ -151,11 +157,15 @@ class SignalRServiceClass {
       if (!this.stopping.has('notification')) this.scheduleReconnect('notification', accessToken, userId);
     });
 
+    this.connecting.add('notification');
     try {
       await this.notificationHub.start();
     } catch {
       return; // Connection failed; onclose handler will schedule reconnect
+    } finally {
+      this.connecting.delete('notification');
     }
+
     await this.joinUserGroup(userId);
     this.onNotificationConnected?.();
   }
@@ -194,18 +204,23 @@ class SignalRServiceClass {
   async dispose(): Promise<void> {
     this.stopping.add('transaction');
     this.stopping.add('notification');
+    // Halt any in-flight connect so a stop() is never fired while a start() is
+    // negotiating (that race produced "connection stopped during negotiation" storms).
+    this.connecting.clear();
     for (const type of ['transaction', 'notification'] as const) {
       const timer = this.reconnectTimers[type];
       if (timer) clearTimeout(timer);
       this.reconnectTimers[type] = null;
     }
-    if (this.transactionHub) {
-      await this.transactionHub.stop();
-      this.transactionHub = null;
+    const txHub = this.transactionHub;
+    this.transactionHub = null;
+    const notifHub = this.notificationHub;
+    this.notificationHub = null;
+    if (txHub) {
+      try { await txHub.stop(); } catch {}
     }
-    if (this.notificationHub) {
-      await this.notificationHub.stop();
-      this.notificationHub = null;
+    if (notifHub) {
+      try { await notifHub.stop(); } catch {}
     }
     this.onTransactionStatusChanged = null;
     this.onNotificationReceived = null;

@@ -31,6 +31,7 @@ export const Icons = {
   Refresh: createIcon(<><Polyline points="23 4 23 10 17 10" /><Path d="M20.49 15a9 9 0 11-2.12-9.36L23 10" /></>),
   Send: createIcon(<><Line x1="22" y1="2" x2="11" y2="13" /><Polygon points="22 2 15 22 11 13 2 9 22 2" /></>),
   Eye: createIcon(<><Path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><Circle cx="12" cy="12" r="3" /></>),
+  EyeOff: createIcon(<><Path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24" /><Line x1="1" y1="1" x2="23" y2="23" /></>),
   CheckCircle: createIcon(<><Path d="M22 11.08V12a10 10 0 11-5.93-9.14" /><Polyline points="22 4 12 14.01 9 11.01" /></>),
   XCircle: createIcon(<><Circle cx="12" cy="12" r="10" /><Line x1="15" y1="9" x2="9" y2="15" /><Line x1="9" y1="9" x2="15" y2="15" /></>),
   Shield: createIcon(<><Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></>),

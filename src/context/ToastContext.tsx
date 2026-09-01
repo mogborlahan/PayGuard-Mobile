@@ -1,8 +1,8 @@
-import React, {createContext, useContext, useState, useEffect, useCallback, useRef} from 'react';
+import React, {createContext, useContext, useState, useEffect, useCallback, useRef, useMemo} from 'react';
 import {
-  View, Text, StyleSheet, Animated, TouchableOpacity, Dimensions,
+  View, Text, StyleSheet, Animated, TouchableOpacity,
 } from 'react-native';
-import {Colors, FontSize, Radius, Spacing} from '../theme';
+import {FontSize, Radius} from '../theme';
 
 export type ToastType = 'info' | 'success' | 'warning' | 'error';
 
@@ -54,8 +54,17 @@ export function ToastProvider({children}: {children: React.ReactNode}) {
     return () => clearInterval(timer);
   }, []);
 
+  // Stable identity: the provider value must not change reference on every render,
+  // otherwise any consumer that lists `toast`/`show` in an effect dependency array
+  // (e.g. SignalRContext) would re-run its effect whenever a toast is shown, causing
+  // dispose→reconnect storms that trip SignalR's "connection stopped during negotiation".
+  const value = useMemo(
+    () => ({show, success, error, warning, info, dismiss}),
+    [show, success, error, warning, info, dismiss],
+  );
+
   return (
-    <ToastContext.Provider value={{show, success, error, warning, info, dismiss}}>
+    <ToastContext.Provider value={value}>
       {children}
       <ToastContainer toasts={toasts} onDismiss={dismiss} />
     </ToastContext.Provider>

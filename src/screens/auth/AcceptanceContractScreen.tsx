@@ -11,7 +11,25 @@ import {
 } from 'react-native';
 import {ConsentContractResponse} from '../../types';
 import {Colors, FontSize, Radius, Spacing} from '../../theme';
-import {resolveApiBaseUrl, getReadinessUrl} from '../../utils/network';
+import {resolveApiBaseUrl} from '../../utils/network';
+
+type NetStatus = 'probing' | 'resolving' | 'ok' | 'offline';
+
+/**
+ * Human-readable label for the current network status.
+ */
+function netStatusLabel(status: NetStatus, host: string | null): string {
+  switch (status) {
+    case 'probing':
+      return 'Looking for server…';
+    case 'resolving':
+      return 'Loading contract…';
+    case 'ok':
+      return host ? `Connected · ${host.replace(/^https?:\/\//, '')}` : 'Connected';
+    case 'offline':
+      return 'Offline';
+  }
+}
 
 /**
  * Build a user-friendly error message from an Axios/API error.
@@ -44,7 +62,10 @@ async function probeHealth(baseUrl: string, timeoutMs = 3000): Promise<{reachabl
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const res = await fetch(getReadinessUrl(baseUrl), {
+    // Lightweight health endpoint (always 200, no dependency checks) —
+    // the full /api/health/ready probe fails the whole screen just because
+    // Postgres/Redis are down; the contract only needs the API up.
+    const res = await fetch(`${baseUrl}/api/health`, {
       method: 'GET',
       signal: controller.signal,
       headers: {'Content-Type': 'application/json'},
@@ -65,6 +86,8 @@ export default function AcceptanceContractScreen({navigation}: any) {
   const [loading, setLoading] = useState(true);
   const [hasReachedEnd, setHasReachedEnd] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
+  const [netStatus, setNetStatus] = useState<NetStatus>('probing');
+  const [resolvedHost, setResolvedHost] = useState<string | null>(null);
 
   // Shared fetch used by both the initial mount and the retry button.
   // Accepts an optional `mounted` guard so the initial effect can cancel
@@ -72,10 +95,12 @@ export default function AcceptanceContractScreen({navigation}: any) {
   const fetchContract = React.useCallback(async (mounted?: {current: boolean}) => {
     setLoading(true);
     setLoadError(null);
+    setNetStatus('probing');
 
     // Resolve the API base URL (LAN detection + caching)
     const baseUrl = await resolveApiBaseUrl();
     if (mounted && !mounted.current) return;
+    setResolvedHost(baseUrl);
     console.log('[AcceptanceContract] Resolved API URL:', baseUrl);
 
     // Pre-flight health check using the SAME resolved URL
@@ -84,10 +109,13 @@ export default function AcceptanceContractScreen({navigation}: any) {
 
     if (!health.reachable) {
       console.warn('[AcceptanceContract] Server unreachable:', health.message);
+      setNetStatus('offline');
       setLoadError(health.message);
       setLoading(false);
       return;
     }
+
+    setNetStatus('resolving');
 
     // Fetch the contract using the SAME resolved URL directly,
     // bypassing the API client to guarantee both calls hit the same server.
@@ -108,6 +136,7 @@ export default function AcceptanceContractScreen({navigation}: any) {
       const current: ConsentContractResponse = await res.json();
       if (mounted && !mounted.current) return;
       setContract(current);
+      setNetStatus('ok');
       setLoading(false);
       setIsRetrying(false);
     } catch (err: any) {
@@ -144,6 +173,24 @@ export default function AcceptanceContractScreen({navigation}: any) {
         onScroll={handleScroll}>
         <View style={styles.brandMark}>
           <Text style={styles.brandMarkText}>PG</Text>
+        </View>
+        <View style={styles.netStatusPill} testID="acceptance-contract-net-status">
+          <View
+            style={[
+              styles.netStatusDot,
+              {
+                backgroundColor:
+                  netStatus === 'probing'
+                    ? Colors.warning
+                    : netStatus === 'resolving'
+                      ? Colors.info
+                      : netStatus === 'ok'
+                        ? Colors.success
+                        : Colors.danger,
+              },
+            ]}
+          />
+          <Text style={styles.netStatusText}>{netStatusLabel(netStatus, resolvedHost)}</Text>
         </View>
         {contract ? (
           <>
@@ -278,6 +325,21 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.xl,
     alignItems: 'center',
   },
+  netStatusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: Spacing.xs,
+    backgroundColor: Colors.dark.surface,
+    borderWidth: 1,
+    borderColor: Colors.dark.border,
+    borderRadius: Radius.sm,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    marginBottom: Spacing.md,
+  },
+  netStatusDot: {width: 8, height: 8, borderRadius: 4},
+  netStatusText: {color: Colors.dark.textSecondary, fontSize: FontSize.xs},
   endMarkerText: {color: Colors.success, fontSize: FontSize.xs, fontWeight: '700', letterSpacing: 1},
   endMarkerHint: {color: Colors.dark.textMuted, fontSize: FontSize.xs, textAlign: 'center', marginTop: Spacing.sm},
   loadingState: {minHeight: 260, alignItems: 'center', justifyContent: 'center'},

@@ -21,7 +21,7 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import {Text} from 'react-native';
-import {NavigationContainer, createNavigationContainerRef} from '@react-navigation/native';
+import {NavigationContainer} from '@react-navigation/native';
 import MainTabs from '../src/navigation/MainTabs';
 
 // ── Network mocks ──────────────────────────────────────────────────────

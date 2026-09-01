@@ -1,5 +1,5 @@
 import React, {useState, useEffect, useRef} from 'react';
-import {View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Modal, Alert} from 'react-native';
+import {View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Alert} from 'react-native';
 import {escrowApi} from '../../api/escrow';
 import {
   TransactionDetail, TransactionEvent, PaymentReceiptResult, SubmitDispatchRequest,
@@ -261,7 +261,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         informalAcknowledged: informalAck || !isInformalOrBus,
       };
 
-      const result = await escrowApi.submitDispatch(id, req);
+      await escrowApi.submitDispatch(id, req);
       setSuccess('Delivery dispatched successfully!');
       setShowDispatchForm(false);
       setRiderName(''); setRiderPhone(''); setPickupStation(''); setPickupStationAddress('');

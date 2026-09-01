@@ -12,6 +12,7 @@ import {Colors, Spacing, FontSize, Radius, TouchSlop} from '../../theme';
 import {Icons} from '../../icons';
 import {resetMoreStackTo} from '../../navigation/resetMoreStack';
 import {progressFor, parseDescription, sameUser} from '../../utils/transaction';
+import {isKycVerified as kycComplete, kycDisplayStatus} from '../../utils/kyc';
 import StatusBadge from '../../components/StatusBadge';
 import SkeletonLoader from '../../components/SkeletonLoader';
 import EmptyState from '../../components/EmptyState';
@@ -39,6 +40,8 @@ export default function DashboardScreen({navigation}: any) {
   const [verifiedLink, setVerifiedLink] = useState<any>(null);
   const [verifyingLink, setVerifyingLink] = useState(false);
   const mountedRef = useRef(true);
+
+  const isKycVerified = kycComplete(user);
 
   const loadData = useCallback(async () => {
     try {
@@ -97,6 +100,12 @@ export default function DashboardScreen({navigation}: any) {
   };
 
   const handleVerifyLink = async () => {
+    if (!isKycVerified) {
+      toast.show('Complete your KYC verification to accept payment links', 'warning');
+      setShowVerifyModal(false);
+      setVerifyLinkToken('');
+      return;
+    }
     if (!verifyLinkToken.trim()) { toast.show('Enter a payment link or token', 'warning'); return; }
     setVerifyingLink(true);
     try {
@@ -194,12 +203,7 @@ export default function DashboardScreen({navigation}: any) {
   const isBuyer = activeRole === 'Buyer';
   const trustScore = user?.trustScore || 0;
   const tier = tierMeta(trustScore);
-  // A user is verified when the profile says so OR their Escrow IDs are present
-  // (IDs are only minted when BVN + payout bank account complete — see backend
-  // TryCompleteKycFromComponents). The ID fallback guarantees a verified user is
-  // never nagged to "Complete KYC" while kycStatus is stale or still loading.
-  const isKycVerified = user?.kycStatus === 'Verified' || !!user?.kycEscrowId || !!user?.buyerEscrowId;
-  const kycStatus = isKycVerified ? 'Verified' : (user?.kycStatus || 'Incomplete');
+  const kycStatus = kycDisplayStatus(user);
   const trendIcon = trustScore >= 50 ? Icons.TrendingUp : Icons.TrendingDown;
   const initials = ((user?.firstName?.[0] || '') + (user?.lastName?.[0] || '')).toUpperCase() || 'U';
 
@@ -398,10 +402,15 @@ export default function DashboardScreen({navigation}: any) {
       <View style={styles.quickGrid}>
         {isBuyer ? (
           <>
-            <TouchableOpacity style={styles.quickTile} onPress={() => setShowVerifyModal(true)} activeOpacity={0.7}>
-              <View style={[styles.qaIconWrap, {backgroundColor: Colors.infoLight}]}><Icons.PaymentLinks size={20} color={Colors.info} /></View>
+            <TouchableOpacity
+              style={[styles.quickTile, !isKycVerified && styles.quickTileDisabled]}
+              onPress={() => isKycVerified ? setShowVerifyModal(true) : navigation.navigate('More', {screen: 'Kyc'})}
+              activeOpacity={0.7}>
+              <View style={[styles.qaIconWrap, {backgroundColor: Colors.infoLight}, !isKycVerified && styles.qaIconWrapDisabled]}><Icons.PaymentLinks size={20} color={isKycVerified ? Colors.info : Colors.dark.textMuted} /></View>
               <Text style={styles.qaLabel}>Verify Link</Text>
-              <Text style={styles.qaDesc}>Accept a seller link</Text>
+              <Text style={styles.qaDesc}>
+                {isKycVerified ? 'Accept a seller link' : 'Complete KYC to accept links'}
+              </Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('Transactions')} activeOpacity={0.7}>
               <View style={[styles.qaIconWrap, {backgroundColor: Colors.successLight}]}><Icons.Transactions size={20} color={Colors.success} /></View>
@@ -469,8 +478,11 @@ export default function DashboardScreen({navigation}: any) {
       )}
       {txns.length === 0 && isBuyer && (
         <EmptyState icon="" title="No transactions yet"
-          message="Ask a seller for their payment link, or paste one below to get started."
-          actionLabel="Paste Payment Link" onAction={() => setShowVerifyModal(true)} />
+          message={isKycVerified
+            ? "Ask a seller for their payment link, or paste one below to get started."
+            : "Complete your KYC verification to accept and verify payment links from sellers."}
+          actionLabel={isKycVerified ? "Paste Payment Link" : "Complete KYC"}
+          onAction={() => isKycVerified ? setShowVerifyModal(true) : navigation.navigate('More', {screen: 'Kyc'})} />
       )}
 
       {/* Trust Score Modal */}
@@ -710,7 +722,9 @@ const styles = StyleSheet.create({
   sectionTitle: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: Spacing.md},
   quickGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md, marginBottom: Spacing.xl},
   quickTile: {width: '47%', backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.xl, padding: Spacing.lg, gap: 4},
+  quickTileDisabled: {opacity: 0.6, borderColor: Colors.dark.borderLight},
   qaIconWrap: {width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.sm},
+  qaIconWrapDisabled: {backgroundColor: Colors.dark.surfaceHover},
   qaLabel: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.text},
   qaDesc: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 1},
 

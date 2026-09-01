@@ -2,6 +2,19 @@
 
 All notable changes to the PayGuard mobile app are documented in this file.
 
+## [0.0.3] - 2026-09-01
+
+### Added
+- **Auth-expired ("zombie session") signaling:** the API client now exposes `onAuthExpired(...)` and fires it whenever a 401 is unrecoverable (no refresh token, refresh rejected, or refresh itself failed) after `SecureStorage.clearAll()`; `AuthContext` subscribes and forces a real logout so the user returns to login instead of staying in a "logged in but every request 401s" state.
+- **Validation-problem error parsing:** `getErrorMessage` / `parseApiError` now flatten ASP.NET `ValidationProblemDetails` (`errors` dict) into readable `Field: message` text.
+- **KYC gating helpers:** `src/utils/kyc.ts` + `KycGate` component with unit tests; Dashboard screen gated on KYC status.
+- **LAN auto-detection:** `utils/network.ts` discovers the device's own LAN IP via the `RTCPeerConnection` ICE trick (with a static fallback list and `EXPO_PUBLIC_API_BASE_URL` override) and deduplicates candidate API URLs.
+
+### Changed
+- `AuthContext` `login`/`logout` wrapped in `useCallback` (stable refs); `SignalRContext` dependency arrays tightened; `ToastContext` value memoized; SignalR service got a `connecting` guard and hardened `dispose()`.
+- `KycScreen` surfaces `getErrorMessage(err)` for the bank-account 400 instead of a raw backend message.
+- `AcceptanceContractScreen` and related screens use a direct consent call with diagnostic logging.
+
 ## [0.0.2] - 2026-08-02
 
 ### Changed

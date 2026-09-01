@@ -121,6 +121,8 @@ jest.mock('../src/utils/storage', () => ({
 jest.mock('../src/api/client', () => ({
   getApiClient: jest.fn(),
   resetApiClient: jest.fn(),
+  getErrorMessage: (err: any) => err?.response?.data?.error || err?.message || '',
+  onAuthExpired: () => jest.fn(),
 }));
 
 // ── Tests ──────────────────────────────────────────────────────

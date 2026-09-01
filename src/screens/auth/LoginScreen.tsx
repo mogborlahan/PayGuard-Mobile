@@ -4,7 +4,7 @@ import {
   KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator,
 } from 'react-native';
 import {useAuth} from '../../context/AuthContext';
-import {Colors, Spacing, FontSize, Radius, Shadow} from '../../theme';
+import {Colors, Spacing, FontSize, Radius} from '../../theme';
 
 export default function LoginScreen({navigation, route}: any) {
   const {login} = useAuth();

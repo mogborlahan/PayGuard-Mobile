@@ -5,7 +5,8 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useAuth} from '../../context/AuthContext';
-import {Colors, Spacing, FontSize, Radius} from '../../theme';
+import {Icons} from '../../icons';
+import {Colors, Spacing, FontSize, Radius, TouchSlop} from '../../theme';
 
 type Step = 'nin' | 'ninConfirm' | 'email' | 'otp' | 'phone' | 'phoneOtp' | 'credentials' | 'done';
 
@@ -36,6 +37,24 @@ export default function RegisterScreen({navigation, route}: any) {
   const [phoneOtp, setPhoneOtp] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
+  // Username format matches the backend DTO: ^[a-z0-9_-]{3,20}$
+  const usernameIsValid = /^[a-z0-9_-]{3,20}$/.test(username.trim());
+
+  // Live password complexity checks — each turns green when its criterion is met.
+  const complexityChecks = [
+    {key: 'length', label: 'At least 12 characters', ok: password.length >= 12},
+    {key: 'upper', label: 'One uppercase letter', ok: /[A-Z]/.test(password)},
+    {key: 'lower', label: 'One lowercase letter', ok: /[a-z]/.test(password)},
+    {key: 'digit', label: 'One number', ok: /\d/.test(password)},
+    {key: 'special', label: 'One special character', ok: /[^\da-zA-Z]/.test(password)},
+  ];
+  const passwordIsValid = complexityChecks.every(c => c.ok);
+  const passwordPassed = password !== '' && passwordIsValid;
+  const passwordTouched = password !== '';
+  const confirmMatches = password !== '' && confirmPassword !== '' && confirmPassword === password;
 
   // Stored across steps
   const [registrationToken, setRegistrationToken] = useState('');
@@ -87,6 +106,8 @@ export default function RegisterScreen({navigation, route}: any) {
     setPhoneOtp('');
     setUsername('');
     setPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
     setError(null);
     setStep('nin');
   };
@@ -191,8 +212,16 @@ export default function RegisterScreen({navigation, route}: any) {
       setError('Username is required');
       return;
     }
-    if (!password.trim() || password.length < 12) {
+    if (!usernameIsValid) {
+      setError('Username must be 3-20 characters using only lowercase letters, digits, underscore (_), or hyphen (-)');
+      return;
+    }
+    if (!passwordIsValid) {
       setError('Password must be at least 12 characters with uppercase, lowercase, digit, and special character');
+      return;
+    }
+    if (!confirmPassword.trim() || !confirmMatches) {
+      setError('Passwords do not match');
       return;
     }
     setLoading(true);
@@ -393,16 +422,71 @@ export default function RegisterScreen({navigation, route}: any) {
             <View>
               <Text style={styles.label}>Username</Text>
               <TextInput style={styles.input} value={username} onChangeText={setUsername}
-                placeholder="Choose a username" placeholderTextColor={Colors.dark.textMuted}
-                autoCapitalize="none" />
+                placeholder="johndoe (3-20 chars, lowercase)" placeholderTextColor={Colors.dark.textMuted}
+                autoCapitalize="none" autoCorrect={false}
+                maxLength={20} testID="register-username" />
+              {username !== '' && !usernameIsValid && (
+                <Text style={styles.fieldError}>
+                  Username must be 3-20 characters using only lowercase letters, digits, underscore (_), or hyphen (-)
+                </Text>
+              )}
             </View>
+
             <View>
               <Text style={styles.label}>Password</Text>
-              <TextInput style={styles.input} value={password} onChangeText={setPassword}
-                placeholder="Min 8 characters" placeholderTextColor={Colors.dark.textMuted}
-                secureTextEntry />
-              <Text style={styles.hint}>Must be at least 8 characters</Text>
+              <View style={styles.passwordWrapper}>
+                <TextInput style={[styles.input, styles.passwordInput]} value={password} onChangeText={setPassword}
+                  placeholder="Min 12 characters" placeholderTextColor={Colors.dark.textMuted}
+                  secureTextEntry={!showPassword} autoCapitalize="none" autoCorrect={false}
+                  testID="register-password" />
+                <TouchableOpacity
+                  style={styles.eyeToggle}
+                  onPress={() => setShowPassword(v => !v)}
+                  hitSlop={TouchSlop.compact}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                  activeOpacity={0.7}>
+                  {showPassword
+                    ? <Icons.EyeOff size={20} color={Colors.dark.textSecondary} />
+                    : <Icons.Eye size={20} color={Colors.dark.textSecondary} />}
+                </TouchableOpacity>
+              </View>
+
+              {!passwordPassed && passwordTouched && (
+                <View style={styles.checklist}>
+                  {complexityChecks.map(check => (
+                    <View key={check.key} style={styles.checkRow}>
+                      <Text style={[styles.checkMark, check.ok && styles.checkMarkOk]}>
+                        {check.ok ? '✓' : '○'}
+                      </Text>
+                      <Text style={[styles.checkLabel, check.ok && styles.checkLabelOk]}>
+                        {check.label}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+              {passwordPassed && (
+                <Text style={styles.complexityPassed}>✓ Password complexity passed</Text>
+              )}
             </View>
+
+            <View>
+              <Text style={styles.label}>Confirm Password</Text>
+              <View style={styles.passwordWrapper}>
+                <TextInput style={[styles.input, styles.passwordInput]} value={confirmPassword} onChangeText={setConfirmPassword}
+                  placeholder="Re-enter your password" placeholderTextColor={Colors.dark.textMuted}
+                  secureTextEntry={!showPassword} autoCapitalize="none" autoCorrect={false}
+                  testID="register-confirm-password" />
+              </View>
+              {confirmPassword !== '' && passwordTouched && !confirmMatches && (
+                <Text style={styles.fieldError}>Passwords do not match</Text>
+              )}
+              {confirmMatches && (
+                <Text style={styles.matchOk}>✓ Passwords match</Text>
+              )}
+            </View>
+
             <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]}
               onPress={handleSetupCredentials} disabled={loading} activeOpacity={0.8}>
               {loading ? <ActivityIndicator color="#000" size="small" /> :
@@ -472,6 +556,19 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg, padding: Spacing.md, color: '#e6edf3',
     fontSize: FontSize.lg, minHeight: 48},
   hint: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 4},
+  fieldError: {fontSize: FontSize.xs, color: Colors.danger, marginTop: Spacing.sm},
+  passwordWrapper: {flexDirection: 'row', alignItems: 'center'},
+  passwordInput: {flex: 1, paddingRight: 44},
+  eyeToggle: {position: 'absolute', right: Spacing.md, padding: Spacing.xs,
+    alignItems: 'center', justifyContent: 'center'},
+  checklist: {marginTop: Spacing.sm, gap: Spacing.xs},
+  checkRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
+  checkMark: {fontSize: FontSize.xs, color: Colors.dark.textMuted, width: 14},
+  checkMarkOk: {color: Colors.success},
+  checkLabel: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
+  checkLabelOk: {color: Colors.success},
+  complexityPassed: {fontSize: FontSize.xs, color: Colors.success, fontWeight: '700', marginTop: Spacing.sm},
+  matchOk: {fontSize: FontSize.xs, color: Colors.success, fontWeight: '700', marginTop: Spacing.sm},
   consentHint: {fontSize: FontSize.xs, color: Colors.dark.textMuted, textAlign: 'center', marginTop: -6},
   consentBox: {flexDirection: 'row', alignItems: 'flex-start', gap: 10,
     backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,

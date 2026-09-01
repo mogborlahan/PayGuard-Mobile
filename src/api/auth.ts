@@ -12,7 +12,6 @@ import {
   SwitchRoleResponse,
   StepUpInitiateResponse,
   StepUpVerifyRequest,
-  ChangePasswordRequest,
   UserRole,
   ConsentContractResponse,
 } from '../types';

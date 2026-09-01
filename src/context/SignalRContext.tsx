@@ -24,6 +24,14 @@ export function SignalRProvider({children}: {children: React.ReactNode}) {
   const [notifConnected, setNotifConnected] = useState(false);
   const prevUserId = useRef<string | null>(null);
 
+  // Keep the latest toast/logout in refs so their (potentially unstable) identity
+  // never forces the lifecycle effect below to re-run. Only an actual auth change
+  // (user id / login state / loading) should tear down and rebuild the connections.
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const logoutRef = useRef(logout);
+  logoutRef.current = logout;
+
   // Connection lifecycle: start when logged in, stop when logged out
   useEffect(() => {
     if (isLoading) return;
@@ -58,18 +66,18 @@ export function SignalRProvider({children}: {children: React.ReactNode}) {
         Refunded: 'Transaction refunded',
       };
       const label = statusLabels[status] || `Status changed to ${status}`;
-      toast.show(`${label} (${txId.slice(0, 8)}...)`, 'info', 5000);
+      toastRef.current.show(`${label} (${txId.slice(0, 8)}...)`, 'info', 5000);
     };
 
     signalrService.onNotificationReceived = () => {
-      toast.show('New notification received', 'info', 4000);
+      toastRef.current.show('New notification received', 'info', 4000);
     };
 
     // Handle server-initiated ForceDisconnect (session revoked, concurrent login, admin action)
     signalrService.onForceDisconnect = (message) => {
       signalrService.dispose().catch(() => {});
-      toast.show(message || 'Your session has been revoked. Please log in again.', 'warning', 6000);
-      logout();
+      toastRef.current.show(message || 'Your session has been revoked. Please log in again.', 'warning', 6000);
+      logoutRef.current();
     };
 
     // Start connections
@@ -88,7 +96,9 @@ export function SignalRProvider({children}: {children: React.ReactNode}) {
     return () => {
       signalrService.dispose().catch(() => {});
     };
-  }, [isLoggedIn, user, isLoading, logout, toast]);
+    // Key on the user's stable id and auth state — NOT on function/object identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoggedIn, user?.userId, isLoading]);
 
   const joinTransaction = useCallback(async (txId: string) => {
     await signalrService.joinTransactionGroup(txId);

@@ -12,6 +12,9 @@ const DEFAULT_API_BASE_URL = 'http://10.0.2.2:5001';
 /** Local dev URLs that physical devices cannot reach. */
 const LOCAL_DEV_URLS = ['http://localhost:5001', 'http://10.0.2.2:5001', 'http://127.0.0.1:5001'];
 
+/** Port the dev API server listens on (Docker publishes it on 0.0.0.0). */
+const DEV_PORT = 5001;
+
 function normalizeBaseUrl(value: string | undefined): string {
   const url = value?.trim().replace(/\/+$/, '');
   return url || DEFAULT_API_BASE_URL;
@@ -38,9 +41,7 @@ function isLocalDevUrl(url: string): boolean {
   return LOCAL_DEV_URLS.some(local => url.startsWith(local));
 }
 
-/**
- * Quick health-check probe. Returns true if the URL responds with 2xx.
- */
+/** Quick health-check probe. Returns true if the URL responds with 2xx. */
 async function probeUrl(url: string, timeoutMs = 2000): Promise<boolean> {
   try {
     const controller = new AbortController();
@@ -58,73 +59,116 @@ async function probeUrl(url: string, timeoutMs = 2000): Promise<boolean> {
 }
 
 /**
- * Generate candidate LAN IPs to probe. Tries common gateway patterns:
- *  - The device's own IP with port 5001 (for same-subnet hosts)
- *  - Common local gateway ranges (192.168.x.1, 10.0.x.1)
- *  - Well-known Docker Desktop host IPs on different platforms
+ * Discover the device's own LAN IP via the RTCPeerConnection ICE trick.
+ * Works on React Native builds that ship WebRTC; resolves null otherwise
+ * (plain Hermes builds usually have no RTCPeerConnection — the static
+ * fallback list and manual EXPO_PUBLIC_API_BASE_URL still apply then).
  */
-async function generateCandidateUrls(port = 5001): Promise<string[]> {
-  const candidates: string[] = [];
-
-  // Try to get the device's own IP from a public endpoint
-  // (We use a lightweight STUN-like approach via fetch)
-  try {
-    // Use the RTCPeerConnection trick to discover the local IP
-    // This works on both Android and iOS in React Native
-    const pc = new (global as any).RTCPeerConnection({iceServers: []});
-    if (pc) {
-      const iceGathering = new Promise<string | null>((resolve) => {
-        const timeout = setTimeout(() => resolve(null), 1500);
-        pc.onicecandidate = (event: any) => {
-          if (!event.candidate) {
-            clearTimeout(timeout);
-            resolve(null);
-            return;
-          }
-          const candidate = event.candidate.candidate || '';
-          const match = candidate.match(/(\d+\.\d+\.\d+\.\d+)/);
-          if (match) {
-            clearTimeout(timeout);
-            resolve(match[1]);
-          }
-        };
-      });
-      // Start gathering
-      const dc = pc.createDataChannel('probe');
-      pc.createOffer().then((offer: any) => pc.setLocalDescription(offer));
-      const deviceIp = await iceGathering;
-      pc.close();
-
-      if (deviceIp && !deviceIp.startsWith('0.') && !deviceIp.startsWith('169.254.')) {
-        // Extract the subnet prefix (e.g., 192.168.1.x -> 192.168.1)
-        const parts = deviceIp.split('.');
-        const subnet = `${parts[0]}.${parts[1]}.${parts[2]}`;
-
-        // Try common host IPs in the same subnet
-        candidates.push(`http://${deviceIp}:${port}`); // The device itself
-        candidates.push(`http://${subnet}.1:${port}`);   // Typical gateway
-        candidates.push(`http://${subnet}.100:${port}`); // Common Docker host
-        candidates.push(`http://${subnet}.101:${port}`);
-        candidates.push(`http://${subnet}.102:${port}`);
-        candidates.push(`http://${subnet}.150:${port}`);
-        candidates.push(`http://${subnet}.200:${port}`);
-      }
+function detectDeviceIp(timeoutMs = 1500): Promise<string | null> {
+  return new Promise((resolve) => {
+    try {
+      const PC = (global as any).RTCPeerConnection;
+      if (!PC) { resolve(null); return; }
+      const pc = new PC({iceServers: []});
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const finish = (ip: string | null) => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        try { pc.close(); } catch {}
+        resolve(ip);
+      };
+      timer = setTimeout(() => finish(null), timeoutMs);
+      pc.onicecandidate = (event: any) => {
+        if (!event || !event.candidate) return;
+        const match = (event.candidate.candidate || '').match(/(\d+\.\d+\.\d+\.\d+)/);
+        if (!match) return;
+        const ip = match[1];
+        if (ip.startsWith('0.') || ip.startsWith('169.254.') || ip.startsWith('127.')) return;
+        finish(ip);
+      };
+      pc.createDataChannel('probe');
+      pc.createOffer()
+        .then((offer: any) => pc.setLocalDescription(offer))
+        .catch(() => {});
+    } catch {
+      resolve(null);
     }
-  } catch {
-    // RTCPeerConnection not available or failed — fall back to static list
+  });
+}
+
+/** 192.168.1.57 → "192.168.1" */
+function subnetPrefixOf(ip: string): string {
+  const parts = ip.split('.');
+  return `${parts[0]}.${parts[1]}.${parts[2]}`;
+}
+
+/**
+ * Prioritized shortlist — probed first because they cover the most common
+ * setups: the device itself, the gateway (the host PC IS the gateway when
+ * tethered), common Docker Desktop host addresses, and well-known fallbacks.
+ */
+function buildPriorityCandidates(deviceIp: string | null, subnetPrefix: string | null): string[] {
+  const candidates: string[] = [];
+  if (deviceIp) candidates.push(`http://${deviceIp}:${DEV_PORT}`);
+  if (subnetPrefix) {
+    candidates.push(`http://${subnetPrefix}.1:${DEV_PORT}`);   // gateway / router
+    candidates.push(`http://${subnetPrefix}.100:${DEV_PORT}`); // common Docker Desktop host
+    candidates.push(`http://${subnetPrefix}.101:${DEV_PORT}`);
+    candidates.push(`http://${subnetPrefix}.102:${DEV_PORT}`);
+    candidates.push(`http://${subnetPrefix}.2:${DEV_PORT}`);
   }
-
-  // Add well-known fallback IPs for common setups
-  candidates.push('http://192.168.1.1:5001');
-  candidates.push('http://192.168.0.1:5001');
-  candidates.push('http://10.0.0.1:5001');
-  candidates.push('http://10.0.0.2:5001');
-  candidates.push('http://172.17.0.1:5001'); // Docker bridge
-  candidates.push('http://172.18.0.1:5001');
-  candidates.push('http://10.255.255.1:5001'); // Docker for Windows host
-
-  // Deduplicate
+  // Well-known fallback IPs for common setups
+  candidates.push(`http://192.168.1.1:${DEV_PORT}`);
+  candidates.push(`http://192.168.0.1:${DEV_PORT}`);
+  candidates.push(`http://10.0.0.1:${DEV_PORT}`);
+  candidates.push(`http://172.17.0.1:${DEV_PORT}`);   // Docker bridge
+  candidates.push(`http://172.18.0.1:${DEV_PORT}`);
+  candidates.push(`http://10.255.255.1:${DEV_PORT}`); // Docker for Windows host
   return [...new Set(candidates)];
+}
+
+/**
+ * Full /24 sweep (x.2–x.254). This is what actually finds the host PC when it
+ * sits at an "uncommon" address (e.g. 192.168.1.57) — Docker publishes the API
+ * on 0.0.0.0, so ANY address of the host machine answers.
+ */
+function buildSubnetSweep(subnetPrefix: string, exclude: Set<string>): string[] {
+  const urls: string[] = [];
+  for (let i = 2; i <= 254; i++) {
+    const url = `http://${subnetPrefix}.${i}:${DEV_PORT}`;
+    if (!exclude.has(url)) urls.push(url);
+  }
+  return urls;
+}
+
+/**
+ * Probe all URLs in parallel; resolve with the first reachable one.
+ * Array order wins ties (earlier = higher priority).
+ */
+async function probeFirstReachable(urls: string[], timeoutMs: number): Promise<string | null> {
+  const results = await Promise.allSettled(
+    urls.map(async (url) => ((await probeUrl(url, timeoutMs)) ? url : null))
+  );
+  for (const result of results) {
+    if (result.status === 'fulfilled' && result.value) return result.value;
+  }
+  return null;
+}
+
+/**
+ * Sweep the subnet in bounded batches (64 probes × 800ms each) with early
+ * exit as soon as one host answers. Worst case ≈ 4 batches ≈ 3.2s.
+ */
+async function sweepSubnet(subnetPrefix: string, exclude: Set<string>): Promise<string | null> {
+  const urls = buildSubnetSweep(subnetPrefix, exclude);
+  const BATCH = 64;
+  for (let i = 0; i < urls.length; i += BATCH) {
+    const winner = await probeFirstReachable(urls.slice(i, i + BATCH), 800);
+    if (winner) return winner;
+  }
+  return null;
 }
 
 /**
@@ -133,10 +177,10 @@ async function generateCandidateUrls(port = 5001): Promise<string[]> {
  * Strategy:
  *  1. If a non-local env var is set (production/staging/tunnel), use it.
  *  2. If the env var is a local dev URL (localhost/10.0.2.2):
- *     a. Check AsyncStorage for a previously-detected LAN URL that still works.
- *     b. If no cache or stale, probe candidate LAN IPs to find the host.
- *     c. Cache the working URL for next launch.
- *  3. Fall back to the env var (emulator will work with localhost).
+ *     a. Check SecureStorage for a previously-detected LAN URL that still works.
+ *     b. Probe a prioritized shortlist (gateway, common Docker hosts, …).
+ *     c. Sweep the device's full /24 subnet — finds the host PC at ANY address.
+ *     d. Fall back to the env var (emulator will work with 10.0.2.2).
  *
  * This runs once per app session and is cached in memory.
  */
@@ -179,26 +223,29 @@ export async function resolveApiBaseUrl(): Promise<string> {
       return resolvedUrl;
     }
 
-    // Env var doesn't work (physical device) — probe LAN IPs
+    // Env var doesn't work (physical device) — scan the LAN for the API server
     console.log('[Network] Env URL unreachable, scanning LAN for API server…');
-    const candidates = await generateCandidateUrls();
+    const deviceIp = await detectDeviceIp();
+    const subnetPrefix = deviceIp ? subnetPrefixOf(deviceIp) : null;
 
-    // Probe candidates in parallel, take the first winner
-    const results = await Promise.allSettled(
-      candidates.map(async (url) => {
-        const ok = await probeUrl(url, 1500);
-        return ok ? url : null;
-      })
-    );
+    // Pass 1: prioritized shortlist (fast — gateway & common host addresses)
+    const priority = buildPriorityCandidates(deviceIp, subnetPrefix);
+    let found = await probeFirstReachable(priority, 1200);
 
-    for (const result of results) {
-      if (result.status === 'fulfilled' && result.value) {
-        console.log(`[Network] Found API server at ${result.value}`);
-        resolvedUrl = result.value;
-        // Cache for next launch
-        await SecureStorage.setApiBaseUrl(resolvedUrl);
-        return resolvedUrl;
-      }
+    // Pass 2: full /24 sweep — the host PC may sit at any address in the subnet
+    // (Docker publishes the API on 0.0.0.0, so every host interface answers)
+    if (!found && subnetPrefix) {
+      console.log('[Network] Priority probes missed, sweeping subnet ' + subnetPrefix + '.0/24…');
+      const exclude = new Set(priority);
+      found = await sweepSubnet(subnetPrefix, exclude);
+    }
+
+    if (found) {
+      console.log(`[Network] Found API server at ${found}`);
+      resolvedUrl = found;
+      // Cache for next launch
+      await SecureStorage.setApiBaseUrl(resolvedUrl);
+      return resolvedUrl;
     }
 
     // Nothing found — fall back to env var (emulator default)

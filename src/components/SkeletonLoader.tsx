@@ -1,5 +1,5 @@
 import React from 'react';
-import {View, StyleSheet, Animated} from 'react-native';
+import {View, StyleSheet} from 'react-native';
 import {Radius, Spacing} from '../theme';
 
 export function SkeletonCard() {
