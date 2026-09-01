@@ -4,6 +4,7 @@ import {
 } from 'react-native';
 import {useAuth} from '../../context/AuthContext';
 import {useToast} from '../../context/ToastContext';
+import {isKycVerified} from '../../utils/kyc';
 import {paymentLinkApi} from '../../api/paymentLink';
 import {PaymentLinkResult} from '../../types';
 import {Icons} from '../../icons';
@@ -58,6 +59,7 @@ export default function PaymentLinksScreen({navigation}: any) {
 
   const isKycOk = !!user?.kycEscrowId;
   const isSeller = activeRole === 'Seller';
+  const escrowKycOk = isKycVerified(user);
 
   const load = useCallback(async () => {
     try {
@@ -127,6 +129,14 @@ export default function PaymentLinksScreen({navigation}: any) {
   };
 
   const handleVerify = async () => {
+    // A user who hasn't completed KYC (BVN + payout bank) must not verify a
+    // payment link. The backend also rejects this with 403; guard here for UX.
+    if (!escrowKycOk) {
+      toast.show('Complete your KYC verification before accepting payment links', 'warning');
+      setShowVerifyInput(false);
+      setVerifyInput('');
+      return;
+    }
     const token = extractToken(verifyInput);
     if (!token) { toast.warning('Please paste the payment link'); return; }
     setVerifying(true);
@@ -138,8 +148,12 @@ export default function PaymentLinksScreen({navigation}: any) {
       }
       setVerifiedLink(link);
       setShowDetailsModal(true);
-    } catch {
-      toast.error('Link not found. Check the token and try again.');
+    } catch (e: any) {
+      if (e?.response?.status === 403) {
+        toast.show(e?.response?.data?.error || 'Complete your KYC verification before accepting payment links', 'warning');
+      } else {
+        toast.error('Link not found. Check the token and try again.');
+      }
     } finally {
       setVerifying(false);
     }
@@ -214,10 +228,28 @@ export default function PaymentLinksScreen({navigation}: any) {
             <Text style={styles.buyerCardDesc}>
               Paste the seller's payment link or token below to view the item details and accept the transaction.
             </Text>
-            <TouchableOpacity style={[styles.primaryBtn, styles.verifyBtn]} onPress={() => setShowVerifyInput(true)}>
-              <Icons.Eye size={16} color="#000" />
-              <Text style={styles.primaryBtnText}>Verify Payment Link</Text>
-            </TouchableOpacity>
+            {!escrowKycOk ? (
+              <>
+                <View style={styles.kycWarning}>
+                  <Icons.AlertTriangle size={16} color={Colors.warning} />
+                  <Text style={styles.kycWarningText}>
+                    Complete your KYC verification (BVN + payout bank) before you can accept payment links.
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={[styles.primaryBtn, styles.verifyBtn, styles.verifyBtnDisabled]}
+                  onPress={() => navigation.navigate('Kyc')}
+                  activeOpacity={0.8}>
+                  <Icons.Lock size={16} color="#000" />
+                  <Text style={styles.primaryBtnText}>Complete KYC Verification</Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <TouchableOpacity style={[styles.primaryBtn, styles.verifyBtn]} onPress={() => setShowVerifyInput(true)}>
+                <Icons.Eye size={16} color="#000" />
+                <Text style={styles.primaryBtnText}>Verify Payment Link</Text>
+              </TouchableOpacity>
+            )}
           </View>
         ) : (
           <View style={styles.verifyCard}>
@@ -560,6 +592,7 @@ const styles = StyleSheet.create({
   primaryBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.xl, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start'},
   verifyBtn: {alignSelf: 'stretch', justifyContent: 'center'},
+  verifyBtnDisabled: {backgroundColor: Colors.dark.textMuted, opacity: 0.9},
   primaryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md},
   outlineBtn: {borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl,
     borderWidth: 1, borderColor: Colors.dark.border,

@@ -21,6 +21,7 @@ import {Colors, FontSize, Radius} from '../theme';
 
 import {Icons} from '../icons';
 import {useAuth} from '../context/AuthContext';
+import {isKycVerified} from '../utils/kyc';
 import {resetMoreStackTo} from './resetMoreStack';
 
 import DashboardScreen from '../screens/home/DashboardScreen';
@@ -150,6 +151,8 @@ function FloatingTabBar({state, navigation}: any) {
   const [open, setOpen] = useState(false);
   const busyRef = useRef(false);
   const progress = useRef(new Animated.Value(0)).current;
+  const {user} = useAuth();
+  const escrowKycOk = isKycVerified(user);
 
   // Resolve the active FAB item from both the tab and its nested stack state,
   // so Profile (not More) highlights when the More stack is showing Profile,
@@ -197,8 +200,10 @@ function FloatingTabBar({state, navigation}: any) {
           navigation?.navigate('Transactions', {screen: 'TransactionsList', pop: true});
           break;
         case 'Escrow':
-          // Escrow section routes to the Escrow Links page on a freshly reset stack
-          resetMoreTo('PaymentLinks');
+          // Escrow routes to the Escrow Links page only after the user has completed
+          // KYC (BVN + payout bank). Before that, show the KYC screen so they cannot
+          // verify/accept payment links prematurely — mirrors the Dashboard gating.
+          resetMoreTo(escrowKycOk ? 'PaymentLinks' : 'Kyc');
           break;
         case 'Disputes':
           navigation?.navigate('Disputes', {screen: 'DisputesList', pop: true});
