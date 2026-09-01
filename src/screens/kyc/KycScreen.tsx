@@ -97,6 +97,18 @@ export default function KycScreen({navigation}: any) {
   const [bankConsent, setBankConsent] = useState(false);
   const bankBlurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Bottom-anchored notice (replaces native Android Alert.alert toasts) — mirrors
+  // the style of the inner modal sheet (bottom-anchored, surface card, icon header).
+  const [notice, setNotice] = useState<{
+    type: 'success' | 'error';
+    title: string;
+    message: string;
+    actionLabel?: string;
+    onAction?: () => void;
+  } | null>(null);
+
+  const closeNotice = useCallback(() => setNotice(null), []);
+
   const mountedRef = useRef(true);
 
   const loadData = useCallback(async () => {
@@ -155,10 +167,13 @@ export default function KycScreen({navigation}: any) {
       } else {
         await kycApi.verifyBvn(bvnNumber.trim());
       }
-      Alert.alert('Success', 'BVN verified! Now add your bank account to complete KYC.', [
-        {text: 'Add Bank Account', onPress: () => { setBankConsent(false); setShowBankModal(true); }},
-        {text: 'Later', style: 'cancel'},
-      ]);
+      setNotice({
+        type: 'success',
+        title: 'BVN Verified',
+        message: 'Now add your bank account to complete KYC.',
+        actionLabel: 'Add Bank Account',
+        onAction: () => { setBankConsent(false); setShowBankModal(true); },
+      });
       closeBvnModal();
       await loadData();
       // Refresh the shared auth user so Dashboard/Profile reflect the new KYC state
@@ -189,7 +204,7 @@ export default function KycScreen({navigation}: any) {
       return;
     }
     if (!selectedBank) {
-      Alert.alert('Error', 'Please select a bank');
+      setNotice({type: 'error', title: 'Select a Bank', message: 'Please select a bank before continuing.'});
       return;
     }
     if (!accountNumber || accountNumber.length !== 10) {
@@ -206,7 +221,7 @@ export default function KycScreen({navigation}: any) {
       const msg = res?.kycStatus === 'Verified'
         ? 'KYC complete! Your Escrow IDs are now active.'
         : 'Bank account saved!';
-      Alert.alert('Success', msg);
+      setNotice({type: 'success', title: res?.kycStatus === 'Verified' ? 'KYC Complete' : 'Bank Saved', message: msg});
       closeBankModal();
       await loadData();
       // Refresh the shared auth user so Dashboard/Profile reflect Verified immediately
@@ -550,6 +565,33 @@ export default function KycScreen({navigation}: any) {
                     <Text style={styles.primaryBtnText}>Save Account</Text>
                   </>
                 )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Bottom-anchored notice (replaces native Alert.alert toasts) */}
+      <Modal visible={notice !== null} transparent animationType="slide" onRequestClose={closeNotice}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modal}>
+            <View style={styles.modalHeader}>
+              {notice?.type === 'success'
+                ? <Icons.CheckCircle size={22} color={Colors.success} />
+                : <Icons.AlertTriangle size={22} color={Colors.danger} />}
+              <Text style={styles.modalTitle}>{notice?.title}</Text>
+            </View>
+            <Text style={styles.modalDesc}>{notice?.message}</Text>
+            <View style={styles.modalActions}>
+              {notice?.actionLabel && (
+                <TouchableOpacity style={styles.cancelBtn} onPress={() => { const a = notice?.onAction; closeNotice(); a?.(); }}>
+                  <Text style={styles.cancelBtnText}>Later</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity style={styles.primaryBtn}
+                onPress={() => { const a = notice?.onAction; closeNotice(); a?.(); }}>
+                <Icons.CheckCircle size={16} color="#000" />
+                <Text style={styles.primaryBtnText}>{notice?.actionLabel || 'Got It'}</Text>
               </TouchableOpacity>
             </View>
           </View>
