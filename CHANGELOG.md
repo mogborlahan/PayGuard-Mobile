@@ -14,6 +14,7 @@ All notable changes to the PayGuard mobile app are documented in this file.
 - `AuthContext` `login`/`logout` wrapped in `useCallback` (stable refs); `SignalRContext` dependency arrays tightened; `ToastContext` value memoized; SignalR service got a `connecting` guard and hardened `dispose()`.
 - `KycScreen` surfaces `getErrorMessage(err)` for the bank-account 400 instead of a raw backend message.
 - `AcceptanceContractScreen` and related screens use a direct consent call with diagnostic logging.
+- **KYC validation messages → bottom-anchored notice modal:** the remaining native `Alert.alert` toasts on `KycScreen` (BVN/bank consent, 11/10-digit length checks, BVN and bank API errors) now render through the reusable bottom sheet as `error` notices, completing the earlier `babe20e` toast→modal conversion.
 
 ## [0.0.2] - 2026-08-02
 
