@@ -3,7 +3,7 @@ import {
   View,
   Text,
   StyleSheet, ScrollView, TouchableOpacity,
-  RefreshControl, Alert, ActivityIndicator,
+  RefreshControl, ActivityIndicator,
   TextInput, Modal,
 } from 'react-native';
 import {kycApi} from '../../api/kyc';
@@ -153,11 +153,11 @@ export default function KycScreen({navigation}: any) {
   const handleVerifyBvn = useCallback(async () => {
     // Defensive: the button is disabled until consent, but never trust state alone.
     if (!bvnConsent) {
-      Alert.alert('Authorization required', 'Tick the consent box to authorize BVN verification');
+      setNotice({type: 'error', title: 'Authorization required', message: 'Tick the consent box to authorize BVN verification'});
       return;
     }
     if (!bvnNumber || bvnNumber.length !== 11) {
-      Alert.alert('Error', 'BVN must be exactly 11 digits');
+      setNotice({type: 'error', title: 'Error', message: 'BVN must be exactly 11 digits'});
       return;
     }
     setBvnSubmitting(true);
@@ -179,7 +179,7 @@ export default function KycScreen({navigation}: any) {
       // Refresh the shared auth user so Dashboard/Profile reflect the new KYC state
       await refreshProfile();
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'BVN verification failed');
+      setNotice({type: 'error', title: 'Error', message: err?.message || 'BVN verification failed'});
     } finally {
       setBvnSubmitting(false);
     }
@@ -200,7 +200,7 @@ export default function KycScreen({navigation}: any) {
   const handleSetBankAccount = useCallback(async () => {
     // Defensive: the button is disabled until consent, but never trust state alone.
     if (!bankConsent) {
-      Alert.alert('Authorization required', 'Tick the consent box to authorize saving your bank account');
+      setNotice({type: 'error', title: 'Authorization required', message: 'Tick the consent box to authorize saving your bank account'});
       return;
     }
     if (!selectedBank) {
@@ -208,7 +208,7 @@ export default function KycScreen({navigation}: any) {
       return;
     }
     if (!accountNumber || accountNumber.length !== 10) {
-      Alert.alert('Error', 'Account number must be 10 digits');
+      setNotice({type: 'error', title: 'Error', message: 'Account number must be 10 digits'});
       return;
     }
     setBankSubmitting(true);
@@ -227,7 +227,7 @@ export default function KycScreen({navigation}: any) {
       // Refresh the shared auth user so Dashboard/Profile reflect Verified immediately
       await refreshProfile();
     } catch (err: any) {
-      Alert.alert('Error', getErrorMessage(err) || 'Failed to save bank account');
+      setNotice({type: 'error', title: 'Error', message: getErrorMessage(err) || 'Failed to save bank account'});
     } finally {
       setBankSubmitting(false);
     }
