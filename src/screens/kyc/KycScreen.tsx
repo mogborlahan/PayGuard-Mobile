@@ -7,8 +7,8 @@ import {
   TextInput, Modal,
 } from 'react-native';
 import {kycApi} from '../../api/kyc';
-import {getErrorMessage} from '../../api/client';
 import {useAuth} from '../../context/AuthContext';
+import {useNotice} from '../../context/NoticeContext';
 import {Icons} from '../../icons';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
 
@@ -97,17 +97,9 @@ export default function KycScreen({navigation}: any) {
   const [bankConsent, setBankConsent] = useState(false);
   const bankBlurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Bottom-anchored notice (replaces native Android Alert.alert toasts) — mirrors
-  // the style of the inner modal sheet (bottom-anchored, surface card, icon header).
-  const [notice, setNotice] = useState<{
-    type: 'success' | 'error';
-    title: string;
-    message: string;
-    actionLabel?: string;
-    onAction?: () => void;
-  } | null>(null);
-
-  const closeNotice = useCallback(() => setNotice(null), []);
+  // Bottom-anchored notice — uses the app-wide modal (shared provider) so every
+  // alert matches the rest of the app and errors show the broken-item icon.
+  const notice = useNotice();
 
   const mountedRef = useRef(true);
 
@@ -153,11 +145,11 @@ export default function KycScreen({navigation}: any) {
   const handleVerifyBvn = useCallback(async () => {
     // Defensive: the button is disabled until consent, but never trust state alone.
     if (!bvnConsent) {
-      setNotice({type: 'error', title: 'Authorization required', message: 'Tick the consent box to authorize BVN verification'});
+      notice.info('Authorization required', 'Tick the consent box to authorize BVN verification');
       return;
     }
     if (!bvnNumber || bvnNumber.length !== 11) {
-      setNotice({type: 'error', title: 'Error', message: 'BVN must be exactly 11 digits'});
+      notice.info('Check the BVN', 'BVN must be exactly 11 digits');
       return;
     }
     setBvnSubmitting(true);
@@ -167,23 +159,17 @@ export default function KycScreen({navigation}: any) {
       } else {
         await kycApi.verifyBvn(bvnNumber.trim());
       }
-      setNotice({
-        type: 'success',
-        title: 'BVN Verified',
-        message: 'Now add your bank account to complete KYC.',
-        actionLabel: 'Add Bank Account',
-        onAction: () => { setBankConsent(false); setShowBankModal(true); },
-      });
+      notice.success('BVN Verified', 'Now add your bank account to complete KYC.', 'Add Bank Account', () => { setBankConsent(false); setShowBankModal(true); });
       closeBvnModal();
       await loadData();
       // Refresh the shared auth user so Dashboard/Profile reflect the new KYC state
       await refreshProfile();
-    } catch (err: any) {
-      setNotice({type: 'error', title: 'Error', message: err?.message || 'BVN verification failed'});
+    } catch {
+      notice.error('BVN verification failed');
     } finally {
       setBvnSubmitting(false);
     }
-  }, [bvnNumber, bvnSelfie, bvnConsent, closeBvnModal, loadData, refreshProfile]);
+  }, [bvnNumber, bvnSelfie, bvnConsent, closeBvnModal, loadData, refreshProfile, notice]);
 
   // Single close path so every exit (cancel, Android back/overlay tap, success) resets the
   // form — consent must be freshly re-authorized each time the modal is opened.
@@ -200,15 +186,15 @@ export default function KycScreen({navigation}: any) {
   const handleSetBankAccount = useCallback(async () => {
     // Defensive: the button is disabled until consent, but never trust state alone.
     if (!bankConsent) {
-      setNotice({type: 'error', title: 'Authorization required', message: 'Tick the consent box to authorize saving your bank account'});
+      notice.info('Authorization required', 'Tick the consent box to authorize saving your bank account');
       return;
     }
     if (!selectedBank) {
-      setNotice({type: 'error', title: 'Select a Bank', message: 'Please select a bank before continuing.'});
+      notice.info('Select a Bank', 'Please select a bank before continuing.');
       return;
     }
     if (!accountNumber || accountNumber.length !== 10) {
-      setNotice({type: 'error', title: 'Error', message: 'Account number must be 10 digits'});
+      notice.info('Check the account number', 'Account number must be 10 digits');
       return;
     }
     setBankSubmitting(true);
@@ -221,17 +207,17 @@ export default function KycScreen({navigation}: any) {
       const msg = res?.kycStatus === 'Verified'
         ? 'KYC complete! Your Escrow IDs are now active.'
         : 'Bank account saved!';
-      setNotice({type: 'success', title: res?.kycStatus === 'Verified' ? 'KYC Complete' : 'Bank Saved', message: msg});
+      notice.success(res?.kycStatus === 'Verified' ? 'KYC Complete' : 'Bank Saved', msg);
       closeBankModal();
       await loadData();
       // Refresh the shared auth user so Dashboard/Profile reflect Verified immediately
       await refreshProfile();
-    } catch (err: any) {
-      setNotice({type: 'error', title: 'Error', message: getErrorMessage(err) || 'Failed to save bank account'});
+    } catch {
+      notice.error('Couldn\u2019t save your bank account');
     } finally {
       setBankSubmitting(false);
     }
-  }, [selectedBank, accountNumber, accountName, bankConsent, closeBankModal, loadData, refreshProfile]);
+  }, [selectedBank, accountNumber, accountName, bankConsent, closeBankModal, loadData, refreshProfile, notice]);
 
   const filteredBanks = BANKS.filter(b =>
     b.toLowerCase().includes(bankSearch.trim().toLowerCase()),
@@ -571,33 +557,7 @@ export default function KycScreen({navigation}: any) {
         </View>
       </Modal>
 
-      {/* Bottom-anchored notice (replaces native Alert.alert toasts) */}
-      <Modal visible={notice !== null} transparent animationType="slide" onRequestClose={closeNotice}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modal}>
-            <View style={styles.modalHeader}>
-              {notice?.type === 'success'
-                ? <Icons.CheckCircle size={22} color={Colors.success} />
-                : <Icons.AlertTriangle size={22} color={Colors.danger} />}
-              <Text style={styles.modalTitle}>{notice?.title}</Text>
-            </View>
-            <Text style={styles.modalDesc}>{notice?.message}</Text>
-            <View style={styles.modalActions}>
-              {notice?.actionLabel && (
-                <TouchableOpacity style={styles.cancelBtn} onPress={() => { const a = notice?.onAction; closeNotice(); a?.(); }}>
-                  <Text style={styles.cancelBtnText}>Later</Text>
-                </TouchableOpacity>
-              )}
-              <TouchableOpacity style={styles.primaryBtn}
-                onPress={() => { const a = notice?.onAction; closeNotice(); a?.(); }}>
-                <Icons.CheckCircle size={16} color="#000" />
-                <Text style={styles.primaryBtnText}>{notice?.actionLabel || 'Got It'}</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-    </ScrollView>
+      </ScrollView>
   );
 }
 

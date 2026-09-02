@@ -1,7 +1,7 @@
 import React, {useState, useEffect, useCallback, useRef} from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  RefreshControl, ActivityIndicator, Modal, Alert,
+  RefreshControl, ActivityIndicator, Modal,
 } from 'react-native';
 import {notificationApi} from '../../api/notification';
 import {NotificationResult, NotificationPreference} from '../../types';
@@ -9,6 +9,7 @@ import {Icons} from '../../icons';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
 import SkeletonLoader from '../../components/SkeletonLoader';
 import EmptyState from '../../components/EmptyState';
+import {useNotice} from '../../context/NoticeContext';
 
 const EVENT_TYPES = [
   {value: '*', label: 'All Events'},
@@ -57,6 +58,7 @@ function typeIcon(type?: string) {
 }
 
 export default function NotificationsScreen({navigation}: any) {
+  const notice = useNotice();
   const [notifs, setNotifs] = useState<NotificationResult[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [prefs, setPrefs] = useState<NotificationPreference[]>([]);
@@ -114,7 +116,7 @@ export default function NotificationsScreen({navigation}: any) {
 
   const handleMarkAllRead = async () => {
     const unread = notifs.filter(n => !n.isRead);
-    if (unread.length === 0) { Alert.alert('Info', 'No unread notifications.'); return; }
+    if (unread.length === 0) { notice.info('You\u2019re all caught up', 'No unread notifications.'); return; }
     setMarkingAllRead(true);
     try {
       for (const n of unread) { await notificationApi.markAsRead(n.id); }

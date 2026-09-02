@@ -6,13 +6,12 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
   TextInput,
 } from 'react-native';
 import {escrowApi} from '../../api/escrow';
-import {parseApiError} from '../../api/client';
 import {Icons} from '../../icons';
 import {useAuth} from '../../context/AuthContext';
+import {useNotice} from '../../context/NoticeContext';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
 
 interface ResolvedSeller {
@@ -45,10 +44,12 @@ export default function EscrowCreationScreen({navigation}: any) {
 
   const [submitting, setSubmitting] = useState(false);
 
+  const notice = useNotice();
+
   const handleResolveSeller = useCallback(async () => {
     const clean = sellerId.replace(/-/g, '').trim();
     if (!clean || clean.length < 5) {
-      Alert.alert('Error', 'Please enter a valid Escrow ID');
+      notice.info('Check the Escrow ID', 'Please enter a valid Escrow ID');
       return;
     }
     setResolving(true);
@@ -63,37 +64,36 @@ export default function EscrowCreationScreen({navigation}: any) {
         trustScore: result.trustScore,
       });
       setResolved(true);
-    } catch (err: any) {
-      const apiErr = parseApiError(err);
-      Alert.alert('Not Found', apiErr.message || 'No user found with that Escrow ID');
+    } catch {
+      notice.error('Seller not found', 'We couldn\u2019t find that Escrow ID. Double-check it and try again.');
       setSeller(null);
       setResolved(false);
     } finally {
       setResolving(false);
     }
-  }, [sellerId]);
+  }, [sellerId, notice]);
 
   const handleCreateEscrow = useCallback(async () => {
     if (!seller) {
-      Alert.alert('Error', 'Please resolve the seller first');
+      notice.info('Almost there', 'Please resolve the seller first');
       return;
     }
     const amt = parseFloat(amount);
     if (!amt || amt <= 0) {
-      Alert.alert('Error', 'Please enter a valid amount');
+      notice.info('Check the amount', 'Please enter a valid amount');
       return;
     }
     if (amt > 50000000) {
-      Alert.alert('Error', 'Amount cannot exceed NGN 50,000,000');
+      notice.info('Check the amount', 'Amount cannot exceed NGN 50,000,000');
       return;
     }
     if (!description.trim()) {
-      Alert.alert('Error', 'Please describe the transaction');
+      notice.info('Complete the details', 'Please describe the transaction');
       return;
     }
     const days = parseInt(timelineDays, 10);
     if (!days || days < 1 || days > 90) {
-      Alert.alert('Error', 'Timeline must be between 1 and 90 days');
+      notice.info('Check the timeline', 'Timeline must be between 1 and 90 days');
       return;
     }
     setSubmitting(true);
@@ -105,25 +105,21 @@ export default function EscrowCreationScreen({navigation}: any) {
         description: description.trim(),
         timelineDays: days,
       });
-      Alert.alert('Escrow Created!', 'Reference: ' + (txn.reference || txn.id?.substring(0, 8)), [
-        {
-          text: 'View Transaction',
-          onPress: () => {
-            navigation.replace('TransactionDetail', {id: txn.id});
-          },
+      notice.confirm({
+        title: 'Escrow Created!',
+        message: 'Reference: ' + (txn.reference || txn.id?.substring(0, 8)),
+        confirmLabel: 'View Transaction',
+        cancelLabel: 'Done',
+        onConfirm: () => {
+          navigation.replace('TransactionDetail', {id: txn.id});
         },
-        {
-          text: 'Done',
-          style: 'cancel',
-        },
-      ]);
-    } catch (err: any) {
-      const apiErr = parseApiError(err);
-      Alert.alert('Error', apiErr.message || 'Failed to create escrow');
+      });
+    } catch {
+      notice.error();
     } finally {
       setSubmitting(false);
     }
-  }, [seller, amount, currency, description, timelineDays, navigation]);
+  }, [seller, amount, currency, description, timelineDays, navigation, notice]);
 
   const handleReset = useCallback(() => {
     setSellerId('');

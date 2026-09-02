@@ -55,6 +55,8 @@ export const Icons = {
   Menu: createIcon(<><Line x1="3" y1="6" x2="21" y2="6" /><Line x1="3" y1="12" x2="21" y2="12" /><Line x1="3" y1="18" x2="21" y2="18" /></>),
   MoreHorizontal: createIcon(<><Circle cx="5" cy="12" r="1" /><Circle cx="12" cy="12" r="1" /><Circle cx="19" cy="12" r="1" /></>),
   Share: createIcon(<><Circle cx="18" cy="5" r="3" /><Circle cx="6" cy="12" r="3" /><Circle cx="18" cy="19" r="3" /><Line x1="8.59" y1="13.51" x2="15.42" y2="17.49" /><Line x1="15.41" y1="6.51" x2="8.59" y2="10.49" /></>),
+  // Broken item — a fractured package/box used on the error notice modal.
+  BrokenBox: createIcon(<><Path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" /><Path d="M8 6.5h4l-2 3.5 3 1.5-3.5 3" /><Path d="m20 7 1.5-2" /><Path d="m3.5 17-1.5 2" /></>),
 };
 
 export type IconName = keyof typeof Icons;

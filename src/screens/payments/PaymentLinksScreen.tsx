@@ -1,9 +1,10 @@
 import React, {useState, useEffect, useCallback, useRef} from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, RefreshControl, ActivityIndicator, TextInput, Modal, Share,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, ActivityIndicator, TextInput, Modal, Share,
 } from 'react-native';
 import {useAuth} from '../../context/AuthContext';
 import {useToast} from '../../context/ToastContext';
+import {useNotice} from '../../context/NoticeContext';
 import {isKycVerified} from '../../utils/kyc';
 import {paymentLinkApi} from '../../api/paymentLink';
 import {PaymentLinkResult} from '../../types';
@@ -42,6 +43,7 @@ function formatDate(d?: string): string {
 export default function PaymentLinksScreen({navigation}: any) {
   const {user, activeRole} = useAuth();
   const toast = useToast();
+  const notice = useNotice();
 
   const [links, setLinks] = useState<PaymentLinkResult[]>([]);
   const [analytics, setAnalytics] = useState<any>(null);
@@ -91,21 +93,26 @@ export default function PaymentLinksScreen({navigation}: any) {
         title: 'Share PayGuard payment link',
       });
     } catch {
-      toast.error('Could not open the share sheet');
+      notice.error('Share unavailable', 'Could not open the share sheet');
     }
-  }, [toast]);
+  }, [notice]);
 
   const handleCancel = (id: string, desc: string) => {
-    Alert.alert('Cancel', `Cancel "${desc}"?`, [
-      {text: 'No', style: 'cancel'},
-      {text: 'Yes, Cancel', style: 'destructive', onPress: async () => {
+    notice.confirm({
+      title: 'Cancel Payment Link',
+      message: `Cancel "${desc}"? This can\u2019t be undone.`,
+      confirmLabel: 'Yes, Cancel',
+      cancelLabel: 'No',
+      onConfirm: async () => {
         try {
           await paymentLinkApi.delete(id);
           setLinks(prev => prev.filter(l => l.id !== id));
-          toast.success('Payment link cancelled');
-        } catch { toast.error('Failed to cancel link'); }
-      }},
-    ]);
+          notice.success('Payment link cancelled');
+        } catch {
+          notice.error();
+        }
+      },
+    });
   };
 
   const conversionRate = analytics ? ((analytics.conversionRate || 0) * 100).toFixed(1) + '%' : '-';
@@ -132,7 +139,7 @@ export default function PaymentLinksScreen({navigation}: any) {
     // A user who hasn't completed KYC (BVN + payout bank) must not verify a
     // payment link. The backend also rejects this with 403; guard here for UX.
     if (!escrowKycOk) {
-      toast.show('Complete your KYC verification before accepting payment links', 'warning');
+      notice.info('KYC Required', 'Complete your KYC verification before accepting payment links');
       setShowVerifyInput(false);
       setVerifyInput('');
       return;
@@ -143,16 +150,16 @@ export default function PaymentLinksScreen({navigation}: any) {
     try {
       const link = await paymentLinkApi.getByToken(token);
       if (link.status !== 'Active') {
-        toast.error(`This link is ${link.status.toLowerCase()}. It can no longer be accepted.`);
+        notice.error('Link unavailable', `This link is ${link.status.toLowerCase()}. It can no longer be accepted.`);
         return;
       }
       setVerifiedLink(link);
       setShowDetailsModal(true);
     } catch (e: any) {
       if (e?.response?.status === 403) {
-        toast.show(e?.response?.data?.error || 'Complete your KYC verification before accepting payment links', 'warning');
+        notice.info('KYC Required', 'Complete your KYC verification before accepting payment links');
       } else {
-        toast.error('Link not found. Check the token and try again.');
+        notice.error('Link not found', 'We couldn\u2019t find that link. Check the token and try again.');
       }
     } finally {
       setVerifying(false);
@@ -169,8 +176,8 @@ export default function PaymentLinksScreen({navigation}: any) {
       setShowDetailsModal(false);
       setVerifiedLink(null);
       setVerifyInput('');
-    } catch (e: any) {
-      toast.error(e?.response?.data?.error || e?.message || 'Failed to cancel link');
+    } catch {
+      notice.error();
     } finally {
       setAccepting(false);
     }
@@ -199,8 +206,8 @@ export default function PaymentLinksScreen({navigation}: any) {
         sellerTrustScore: verifiedLink.sellerTrustScore,
         token,
       });
-    } catch (e: any) {
-      toast.error(e?.response?.data?.error || e?.message || 'Failed to accept payment link');
+    } catch {
+      notice.error();
     } finally {
       setAccepting(false);
     }
@@ -482,7 +489,7 @@ export default function PaymentLinksScreen({navigation}: any) {
                     onPress={() => {
                       if (link.status === 'Cancelled') return;
                       const url = link.shareUrl || link.id;
-                      Alert.alert('Link', url);
+                      notice.info('Payment Link', url, 'Done');
                     }}
                     disabled={link.status === 'Cancelled'}
                     accessibilityState={{disabled: link.status === 'Cancelled'}}>

@@ -1,5 +1,5 @@
 import React, {useState, useEffect, useRef} from 'react';
-import {View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Alert} from 'react-native';
+import {View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator} from 'react-native';
 import {escrowApi} from '../../api/escrow';
 import {
   TransactionDetail, TransactionEvent, PaymentReceiptResult, SubmitDispatchRequest,
@@ -12,6 +12,7 @@ import DeadlineTimer from '../../components/DeadlineTimer';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
 import {parseDescription, progressFor, sameUser, isRefundedTxn} from '../../utils/transaction';
 import {useAuth} from '../../context/AuthContext';
+import {useNotice} from '../../context/NoticeContext';
 
 const stageDefs = [
   {key: 'Created', label: 'Created'},
@@ -54,6 +55,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   // blank the whole app) — show the not-found state instead.
   const {id, focusAction} = route?.params ?? ({} as any);
   const {user} = useAuth();
+  const notice = useNotice();
   const [detail, setDetail] = useState<TransactionDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -333,14 +335,13 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   // (funded cancels start a refund payout), so the extra step is warranted.
   const confirmCancel = (reason: string) => {
     if (!reason.trim()) return;
-    Alert.alert(
-      'Cancel transaction?',
-      'This cannot be undone.' + (reason.trim() ? `\n\nReason: "${reason.trim()}"` : ''),
-      [
-        {text: 'Keep transaction', style: 'cancel'},
-        {text: 'Cancel transaction', style: 'destructive', onPress: () => handleCancel(reason)},
-      ],
-    );
+    notice.confirm({
+      title: 'Cancel transaction?',
+      message: 'This cannot be undone.' + (reason.trim() ? `\n\nReason: "${reason.trim()}"` : ''),
+      confirmLabel: 'Cancel transaction',
+      cancelLabel: 'Keep transaction',
+      onConfirm: () => handleCancel(reason),
+    });
   };
 
   // ── Re-send rider code (rider missed the first call / code not heard) ──

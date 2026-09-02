@@ -7,6 +7,7 @@ import {useFonts} from 'expo-font';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {AuthProvider} from './src/context/AuthContext';
 import {ToastProvider} from './src/context/ToastContext';
+import {NoticeProvider} from './src/context/NoticeContext';
 import {SignalRProvider} from './src/context/SignalRContext';
 import {ThemeProvider, useTheme} from './src/context/ThemeContext';
 import RootNavigator from './src/navigation/RootNavigator';
@@ -45,9 +46,11 @@ function App() {
       <ThemeProvider>
         <AuthProvider>
           <ToastProvider>
-            <SignalRProvider>
-              <AppContent />
-            </SignalRProvider>
+            <NoticeProvider>
+              <SignalRProvider>
+                <AppContent />
+              </SignalRProvider>
+            </NoticeProvider>
           </ToastProvider>
         </AuthProvider>
       </ThemeProvider>

@@ -1,9 +1,10 @@
 import React, {useEffect, useRef, useState, useCallback} from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Linking, Alert,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Linking,
 } from 'react-native';
 import {useAuth} from '../../context/AuthContext';
 import {useToast} from '../../context/ToastContext';
+import {useNotice} from '../../context/NoticeContext';
 import {paymentsApi} from '../../api/payments';
 import {escrowApi} from '../../api/escrow';
 import {PaymentParams, VirtualAccountResult} from '../../types';
@@ -25,6 +26,7 @@ export default function PaymentScreen({route, navigation}: any) {
   const params: PaymentParams = route.params;
   const {user} = useAuth();
   const toast = useToast();
+  const notice = useNotice();
 
   const [virtualAccount, setVirtualAccount] = useState<VirtualAccountResult | null>(null);
   const [initializing, setInitializing] = useState(false);
@@ -97,7 +99,7 @@ export default function PaymentScreen({route, navigation}: any) {
   // ── Paystack (card / bank) ────────────────────────────────────────
   const handlePaystack = async () => {
     if (!user?.email) {
-      toast.show('A verified email is required to pay. Update it in Profile.', 'error');
+      notice.error('Email required', 'A verified email is required to pay. Update it in Profile.');
       return;
     }
     setInitializing(true);
@@ -122,9 +124,9 @@ export default function PaymentScreen({route, navigation}: any) {
         toast.show('Payment link opened in browser. Complete it to fund the escrow.', 'info');
         startPolling();
       }
-    } catch (e: any) {
+    } catch {
       if (mountedRef.current) {
-        toast.show(e?.response?.data?.error || e?.message || 'Unable to start payment', 'error');
+        notice.error('Payment unavailable', 'We couldn\u2019t start your payment. Please retry.');
       }
     }
     if (mountedRef.current) setInitializing(false);
@@ -146,14 +148,14 @@ export default function PaymentScreen({route, navigation}: any) {
           phone: user?.phone,
         });
         if (mountedRef.current) setVirtualAccount(assigned);
-      } catch (e: any) {
+      } catch {
         if (mountedRef.current) {
-          toast.show(e?.response?.data?.error || e?.message || 'Unable to create bank account for transfer', 'error');
+          notice.error('Transfer details unavailable', 'We couldn\u2019t set up your bank transfer. Please retry.');
         }
       }
     }
     if (mountedRef.current) setVaLoading(false);
-  }, [user, toast]);
+  }, [user, notice]);
 
   useEffect(() => {
     if (params.transactionId) loadVirtualAccount();
@@ -185,8 +187,8 @@ export default function PaymentScreen({route, navigation}: any) {
           startPolling();
         }
       }
-    } catch (e: any) {
-      toast.show(e?.response?.data?.error || e?.message || 'Mock funding failed', 'error');
+    } catch {
+      notice.error('Payment failed', 'We couldn\u2019t confirm your payment. Please retry.');
     } finally {
       setMocking(false);
     }
@@ -308,7 +310,7 @@ export default function PaymentScreen({route, navigation}: any) {
                   <Text style={styles.vaValue} numberOfLines={1}>{virtualAccount.accountName}</Text>
                 </View>
                 <TouchableOpacity style={styles.copyBtn} onPress={() => {
-                  Alert.alert('Bank Account', `${virtualAccount.bankName}\n${virtualAccount.accountNumber}\n${virtualAccount.accountName}`);
+                  notice.info('Bank Account', `${virtualAccount.bankName}\n${virtualAccount.accountNumber}\n${virtualAccount.accountName}`, 'Done');
                 }}>
                   <Icons.Copy size={14} color={Colors.accent} />
                   <Text style={styles.copyBtnText}>View / Copy Details</Text>

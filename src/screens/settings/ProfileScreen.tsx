@@ -1,7 +1,8 @@
 import React, {useState, useEffect, useCallback, useRef} from 'react';
-import {View, Text, TextInput, StyleSheet, ScrollView, TouchableOpacity, Modal, Alert, ActivityIndicator, RefreshControl} from 'react-native';
+import {View, Text, TextInput, StyleSheet, ScrollView, TouchableOpacity, Modal, ActivityIndicator, RefreshControl} from 'react-native';
 import {useAuth} from '../../context/AuthContext';
 import {useToast} from '../../context/ToastContext';
+import {useNotice} from '../../context/NoticeContext';
 import {trustScoreApi} from '../../api/trustScore';
 import {kycApi} from '../../api/kyc';
 import {TrustScoreSelfViewResponse} from '../../types';
@@ -28,6 +29,7 @@ function tierColor(tier?: string): string {
 export default function ProfileScreen({navigation}: any) {
   const {user, changePassword, stepUpInitiate, stepUpVerify, refreshProfile, activeRole} = useAuth();
   const toast = useToast();
+  const notice = useNotice();
   const [trustData, setTrustData] = useState<TrustScoreSelfViewResponse | null>(null);
   const [kycStatus, setKycStatus] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -256,7 +258,7 @@ export default function ProfileScreen({navigation}: any) {
               </View>
               <View style={styles.escrowActions}>
                 <TouchableOpacity style={styles.escrowActionBtn} onPress={() => {
-                  Alert.alert('Copied', displayId);
+                  notice.success('Copied', displayId);
                 }}>
                   <Icons.Copy size={14} color={Colors.accent} />
                   <Text style={styles.escrowActionText}>Copy</Text>
@@ -373,10 +375,13 @@ export default function ProfileScreen({navigation}: any) {
         )}
 
         <TouchableOpacity style={styles.actionBtn} onPress={() => {
-          Alert.alert('Step-Up Auth', 'Initiate step-up authentication to verify your identity.', [
-            {text: 'Cancel', style: 'cancel'},
-            {text: 'Initiate', onPress: handleStepUpInitiate},
-          ]);
+          notice.confirm({
+            title: 'Step-Up Auth',
+            message: 'Initiate step-up authentication to verify your identity.',
+            confirmLabel: 'Initiate',
+            cancelLabel: 'Cancel',
+            onConfirm: handleStepUpInitiate,
+          });
         }}>
           <Icons.Shield size={18} color={Colors.dark.text} />
           <Text style={styles.actionBtnText}>Step-Up Authentication</Text>

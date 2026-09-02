@@ -1,9 +1,10 @@
 import React, {useState, useEffect, useCallback} from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, Alert,
+  View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator,
 } from 'react-native';
 import {useAuth} from '../../context/AuthContext';
 import {useToast} from '../../context/ToastContext';
+import {useNotice} from '../../context/NoticeContext';
 import {escrowApi} from '../../api/escrow';
 import {paymentLinkApi} from '../../api/paymentLink';
 import {Icons} from '../../icons';
@@ -23,6 +24,7 @@ type Step = 'verify-buyer' | 'create-link' | 'done';
 export default function CreatePaymentLinkScreen({navigation}: any) {
   const {user, activeRole} = useAuth();
   const toast = useToast();
+  const notice = useNotice();
 
   // Step tracking
   const [step, setStep] = useState<Step>('verify-buyer');
@@ -66,13 +68,14 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
   // KYC guard
   useEffect(() => {
     if (!isKycOk) {
-      Alert.alert(
+      notice.info(
         'KYC Required',
         'Your KYC status must be Verified to generate payment links. Complete KYC verification first.',
-        [{text: 'Go Back', onPress: () => navigation.goBack()}],
+        'Go Back',
+        () => navigation.goBack(),
       );
     }
-  }, [isKycOk, navigation]);
+  }, [isKycOk, navigation, notice]);
 
   // Step 1: Verify buyer
   const handleVerifyBuyer = useCallback(async () => {
@@ -86,11 +89,11 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
       setBuyerPublicId(id.replace(/-/g, '').trim().toUpperCase());
       toast.success('Buyer verified!');
     } catch {
-      Alert.alert('Not Found', 'Buyer not found. Double-check the EscrowID and try again.');
+      notice.error('Buyer not found', 'We couldn\u2019t find that EscrowID. Double-check it and try again.');
     } finally {
       setVerifying(false);
     }
-  }, [escrowIdInput, toast]);
+  }, [escrowIdInput, toast, notice]);
 
   // Step 2: Create link
   const handleCreate = useCallback(async () => {
@@ -121,12 +124,12 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
       setCreatedUrl(result.shareUrl);
       setShowCopyModal(true);
       toast.success('Payment link created!');
-    } catch (err: any) {
-      Alert.alert('Error', err?.response?.data?.error || err?.message || 'Failed to create payment link');
+    } catch {
+      notice.error();
     } finally {
       setSubmitting(false);
     }
-  }, [verifiedBuyer, buyerPublicId, title, detailedDesc, category, priceNum, qtyNum, deliveryNum, inspection, imageUrls, toast]);
+  }, [verifiedBuyer, buyerPublicId, title, detailedDesc, category, priceNum, qtyNum, deliveryNum, inspection, imageUrls, toast, notice]);
 
   const addImageUrl = () => {
     const url = imageInput.trim();
@@ -165,7 +168,7 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
             </View>
             <View style={styles.successActions}>
               <TouchableOpacity style={styles.copyBtn} onPress={() => {
-                Alert.alert('Copied', 'Link copied to clipboard');
+                notice.success('Copied', 'Link copied to clipboard');
               }}>
                 <Icons.Copy size={16} color="#000" />
                 <Text style={styles.copyBtnText}>Copy Link</Text>

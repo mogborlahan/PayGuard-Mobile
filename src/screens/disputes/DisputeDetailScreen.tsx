@@ -1,7 +1,7 @@
 import React, {useState, useEffect, useRef} from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  TextInput, ActivityIndicator, Alert,
+  TextInput, ActivityIndicator,
 } from 'react-native';
 import {disputeApi} from '../../api/dispute';
 import {DisputeResult} from '../../types';
@@ -10,10 +10,12 @@ import {Colors, Spacing, FontSize, Radius} from '../../theme';
 import StatusBadge from '../../components/StatusBadge';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import {useAuth} from '../../context/AuthContext';
+import {useNotice} from '../../context/NoticeContext';
 
 export default function DisputeDetailScreen({route, navigation}: any) {
   const {id} = route.params;
   const {user} = useAuth();
+  const notice = useNotice();
   const [dispute, setDispute] = useState<DisputeResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
@@ -40,8 +42,8 @@ export default function DisputeDetailScreen({route, navigation}: any) {
       setMsg('');
       const updated = await disputeApi.get(id);
       setDispute(updated);
-    } catch (e: any) {
-      Alert.alert('Error', e?.response?.data?.error || e.message || 'Failed to send');
+    } catch {
+      notice.error('Couldn\u2019t send', 'We couldn\u2019t send your message. Please retry.');
     }
     setSending(false);
   };
