@@ -143,6 +143,9 @@ export interface TransactionResult {
   sellerTrustScore?: number;
   riderName?: string;
   riderPhone?: string;
+  deliveryFee?: number;
+  sellerFeeBps?: number;
+  escrowAmount?: number;
   // Server-computed capability flags — clients never hardcode status lists.
   isTerminal?: boolean;
   canCancel?: boolean;
@@ -385,6 +388,7 @@ export interface PaymentLinkResult {
   sellerPayout: number;
   buyerFee: number;
   deliveryFee: number;
+  sellerFeeBps: number;
   inspectionWindowHours: number;
   currency: string;
   status: string;
