@@ -2,6 +2,18 @@
 
 All notable changes to the PayGuard mobile app are documented in this file.
 
+## [0.0.4] - 2026-09-02
+
+### Added
+- **Escrow analytics cards:** seller dashboard now shows Total Links, Active, Conversion Rate, and Volume stat cards.
+- **Buyer delivery CTA:** "Rider Arrived" button on dashboard active transactions for buyer InTransit escrows.
+
+### Changed
+- **Quick actions compact:** reduced tile size with centered text and smaller icons for a tighter layout.
+- **Seller quick actions:** removed "New Escrow" tile; seller now shows 3 tiles (Transactions, Trust Profile, Generate Link/KYC) at 30% width.
+- **Active escrow value:** now displays seller payout (amount minus 1% platform fee) instead of total escrow amount.
+- **Trust Profile modal:** converted to bottom-sheet with handle, clear CTA button, and improved card design.
+
 ## [0.0.3] - 2026-09-01
 
 ### Added
