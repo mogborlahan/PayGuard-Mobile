@@ -410,9 +410,12 @@ export default function TransactionDetailScreen({route, navigation}: any) {
     try {
       const res = await escrowApi.verifyDeliveryCode(id, deliveryPin);
       if (res?.isMatch) {
-        setSuccess('Code verified! Tap “Package Received” to complete the delivery.');
-        setShowPinForm(false);
-        setDeliveryPin('');
+        // Code verified — auto-confirm delivery to complete the handoff (matching
+        // the seller's dispatch-code flow which auto-confirms after verification).
+        await escrowApi.confirmDeliveryByPin(id, '');
+        setSuccess('Delivery confirmed! Funds will be released to the seller.');
+        const t = await escrowApi.getDetail(id);
+        if (mountedRef.current) setDetail(t);
       } else {
         setError(res?.message || 'Invalid code.');
       }
