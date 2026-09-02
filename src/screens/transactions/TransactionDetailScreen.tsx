@@ -914,6 +914,16 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           </View>
         )}
 
+        {/* ── Initiate Handoff Call (seller, above Timeline) ────────── */}
+        {detail.status === 'InProgress' && isSeller && deliveryRecord && deliveryRecord!.status === 'DispatchPinIssued' && (
+          <>
+            <View style={styles.detailDivider} />
+            <TouchableOpacity style={styles.btnPrimary} onPress={handleTriggerDispatchCall} disabled={busy}>
+              {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}> Initiate Handoff Call</Text>}
+            </TouchableOpacity>
+          </>
+        )}
+
         <View style={styles.detailDivider} />
         <Text style={styles.subsectionTitle}>Timeline</Text>
         {buildMobileTimeline(detail)}
@@ -1039,12 +1049,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           </>
         )}
 
-        {/* ── IVR: Initiate Handoff Call (Seller, dispatch pending) ── */}
-        {detail.status === 'InProgress' && isSeller && deliveryRecord && deliveryRecord!.status === 'DispatchPinIssued' && (
-          <TouchableOpacity style={styles.btnPrimary} onPress={handleTriggerDispatchCall} disabled={busy}>
-            {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}> Initiate Handoff Call</Text>}
-          </TouchableOpacity>
-        )}
+
 
         {/* ── Two-step: Dispatch (Seller, code verified → complete dispatch) ── */}
         {detail.status === 'InProgress' && isSeller && deliveryRecord && deliveryRecord!.status === 'DispatchConfirmed' && (
