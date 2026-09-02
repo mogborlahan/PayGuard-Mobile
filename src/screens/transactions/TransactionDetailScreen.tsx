@@ -104,6 +104,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   const [showDispatchCodeForm, setShowDispatchCodeForm] = useState(false);
   const [dispatchCodeDigits, setDispatchCodeDigits] = useState('');
   const [dispatchCallSid, setDispatchCallSid] = useState('');
+  const [callPlacing, setCallPlacing] = useState(false);
 
   // ── Return dispatch form state ────────────────────────────────────
   const [showReturnForm, setShowReturnForm] = useState(false);
@@ -273,13 +274,15 @@ export default function TransactionDetailScreen({route, navigation}: any) {
       if (mountedRef.current) setDetail(d);
 
       // Auto-trigger the dispatch call to the rider so the seller can enter the code
+      setCallPlacing(true);
+      setShowDispatchCodeForm(true);
       try {
         const callRes = await escrowApi.triggerDispatchCall(id);
         if (callRes?.callSid && mountedRef.current) setDispatchCallSid(callRes.callSid);
         const del = await escrowApi.getDeliveryRecord(id);
         if (mountedRef.current) setDeliveryRecord(del);
-        setShowDispatchCodeForm(true);
       } catch { /* call may fail; seller can retry later */ }
+      setCallPlacing(false);
     }
     catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Dispatch failed'); }
     setBusy(false);
@@ -289,12 +292,26 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   const handleTriggerDispatchCall = async () => {
     setBusy(true); setError(''); setSuccess('');
     try {
-      await escrowApi.triggerDispatchCall(id);
+      const res = await escrowApi.triggerDispatchCall(id);
+      if (res?.callSid && mountedRef.current) setDispatchCallSid(res.callSid);
       setSuccess('Dispatch call connected!');
       const d = await escrowApi.getDeliveryRecord(id);
       if (mountedRef.current) setDeliveryRecord(d);
     } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Call failed'); }
     setBusy(false);
+  };
+
+  // Re-send dispatch call to rider (rider missed the first call)
+  const handleResendDispatchCall = async () => {
+    setCallPlacing(true); setError(''); setSuccess('');
+    try {
+      const res = await escrowApi.triggerDispatchCall(id);
+      if (res?.callSid && mountedRef.current) setDispatchCallSid(res.callSid);
+      setSuccess('Rider called again with the dispatch code.');
+      const d = await escrowApi.getDeliveryRecord(id);
+      if (mountedRef.current) setDeliveryRecord(d);
+    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Re-call failed'); }
+    setCallPlacing(false);
   };
 
   const handleStillWaiting = async () => {
@@ -761,9 +778,16 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         {isSeller && deliveryRecord && (deliveryRecord!.status === 'DispatchPinIssued' || deliveryRecord!.status === 'DispatchCallInProgress' || showDispatchCodeForm) && (
           <View style={styles.dispatchCodeCard}>
             <Text style={styles.dispatchCodeTitle}>Dispatch Code</Text>
-            <Text style={styles.dispatchCodeHint}>
-              Enter the 6-digit code the rider read to you from the dispatch call.
-            </Text>
+            {callPlacing ? (
+              <View style={styles.callPlacingRow}>
+                <ActivityIndicator color={Colors.accent} size="small" />
+                <Text style={styles.callPlacingText}>Calling rider with dispatch code...</Text>
+              </View>
+            ) : (
+              <Text style={styles.dispatchCodeHint}>
+                Enter the 6-digit code the rider read to you from the dispatch call.
+              </Text>
+            )}
             <TextInput
               style={[styles.input, {fontSize: 24, letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
               value={dispatchCodeDigits}
@@ -772,12 +796,13 @@ export default function TransactionDetailScreen({route, navigation}: any) {
               maxLength={6}
               keyboardType="number-pad"
               placeholderTextColor={Colors.dark.textMuted}
+              editable={!callPlacing}
             />
             <View style={styles.dispatchActions}>
               <TouchableOpacity
                 style={styles.btnPrimary}
                 onPress={handleVerifyDispatchCode}
-                disabled={busy || dispatchCodeDigits.length !== 6}>
+                disabled={busy || callPlacing || dispatchCodeDigits.length !== 6}>
                 {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Verify Code</Text>}
               </TouchableOpacity>
               <TouchableOpacity
@@ -786,6 +811,16 @@ export default function TransactionDetailScreen({route, navigation}: any) {
                 <Text style={styles.btnOutlineText}>Cancel</Text>
               </TouchableOpacity>
             </View>
+            <TouchableOpacity
+              style={styles.resendCallBtn}
+              onPress={handleResendDispatchCall}
+              disabled={callPlacing || busy}>
+              {callPlacing ? (
+                <ActivityIndicator color={Colors.accent} size="small" />
+              ) : (
+                <Text style={styles.resendCallBtnText}>Re-send dispatch call to rider</Text>
+              )}
+            </TouchableOpacity>
           </View>
         )}
 
@@ -1391,6 +1426,29 @@ const styles = StyleSheet.create({
     fontSize: FontSize.sm,
     color: Colors.dark.textSecondary,
     lineHeight: 18,
+  },
+  callPlacingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.sm,
+  },
+  callPlacingText: {
+    fontSize: FontSize.sm,
+    color: Colors.accent,
+    fontWeight: '500',
+  },
+  resendCallBtn: {
+    alignItems: 'center',
+    paddingVertical: Spacing.sm,
+    borderRadius: Radius.md,
+    marginTop: Spacing.xs,
+  },
+  resendCallBtnText: {
+    fontSize: FontSize.sm,
+    color: Colors.accent,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
   },
   // Dispatch form styles
   dispatchForm: {
