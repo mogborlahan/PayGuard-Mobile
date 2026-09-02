@@ -832,7 +832,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
                 style={(busy || callPlacing || dispatchCodeDigits.length !== 6) ? styles.btnPrimaryDisabled : styles.btnPrimary}
                 onPress={handleVerifyDispatchCode}
                 disabled={busy || callPlacing || dispatchCodeDigits.length !== 6}>
-                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Verify Code</Text>}
+                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Verify & Dispatch</Text>}
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.btnOutline}
