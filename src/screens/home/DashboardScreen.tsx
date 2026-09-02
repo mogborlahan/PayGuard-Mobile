@@ -412,6 +412,20 @@ export default function DashboardScreen({navigation}: any) {
                       <Icons.ChevronRight size={12} color="#000" />
                     </TouchableOpacity>
                   )}
+                  {/* Buyer delivery CTA — rider arrived hint */}
+                  {!action && isBuyerOfTxn && t.status === 'InProgress' && (
+                    <TouchableOpacity
+                      style={[styles.txnCta, {backgroundColor: Colors.info}]}
+                      hitSlop={TouchSlop.compact}
+                      activeOpacity={0.8}
+                      onPress={(e: any) => {
+                        e?.stopPropagation?.();
+                        openDetail('confirm');
+                      }}>
+                      <Text style={[styles.txnCtaText, {color: '#000'}]}>Rider Arrived</Text>
+                      <Icons.ChevronRight size={12} color="#000" />
+                    </TouchableOpacity>
+                  )}
                 </View>
                 {/* Slim lifecycle progress bar anchored to the row bottom.
                     Success color at 100% is unreachable on this surface (active
