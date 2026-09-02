@@ -100,11 +100,10 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   const [showPinForm, setShowPinForm] = useState(false);
   const [deliveryPin, setDeliveryPin] = useState('');
 
-  // ── DTMF mock form state ──────────────────────────────────────────
-  const [showDtmfForm, setShowDtmfForm] = useState(false);
-  const [dtmfCallSid, setDtmfCallSid] = useState('');
-  const [dtmfDigits, setDtmfDigits] = useState('');
-  const [dtmfIsDispatchLeg, setDtmfIsDispatchLeg] = useState(true);
+  // ── Dispatch Code entry state ──────────────────────────────────────
+  const [showDispatchCodeForm, setShowDispatchCodeForm] = useState(false);
+  const [dispatchCodeDigits, setDispatchCodeDigits] = useState('');
+  const [dispatchCallSid, setDispatchCallSid] = useState('');
 
   // ── Return dispatch form state ────────────────────────────────────
   const [showReturnForm, setShowReturnForm] = useState(false);
@@ -263,7 +262,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         informalAcknowledged: informalAck || !isInformalOrBus,
       };
 
-      await escrowApi.submitDispatch(id, req);
+      const delRecord = await escrowApi.submitDispatch(id, req);
       setSuccess('Delivery dispatched successfully!');
       setShowDispatchForm(false);
       setRiderName(''); setRiderPhone(''); setPickupStation(''); setPickupStationAddress('');
@@ -272,6 +271,15 @@ export default function TransactionDetailScreen({route, navigation}: any) {
       // Refresh the detail view
       const d = await escrowApi.getDetail(id);
       if (mountedRef.current) setDetail(d);
+
+      // Auto-trigger the dispatch call to the rider so the seller can enter the code
+      try {
+        const callRes = await escrowApi.triggerDispatchCall(id);
+        if (callRes?.callSid && mountedRef.current) setDispatchCallSid(callRes.callSid);
+        const del = await escrowApi.getDeliveryRecord(id);
+        if (mountedRef.current) setDeliveryRecord(del);
+        setShowDispatchCodeForm(true);
+      } catch { /* call may fail; seller can retry later */ }
     }
     catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Dispatch failed'); }
     setBusy(false);
@@ -414,27 +422,30 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   };
 
   // ── Dispatch Code Entry (mock DTMF) ─────────────────────────────
-  const handleSubmitDtmf = async () => {
-    if (!dtmfCallSid.trim()) { setError('Call SID is required'); return; }
-    if (!dtmfDigits || dtmfDigits.length !== 6 || !/^[0-9]{6}$/.test(dtmfDigits)) {
-      setError('Please enter the 6-digit code announced on the call');
+  const handleVerifyDispatchCode = async () => {
+    if (!dispatchCodeDigits || dispatchCodeDigits.length !== 6 || !/^[0-9]{6}$/.test(dispatchCodeDigits)) {
+      setError('Please enter the 6-digit dispatch code');
       return;
     }
     setBusy(true); setError(''); setSuccess('');
     try {
-      const res = await escrowApi.mockEnterDtmf(dtmfCallSid.trim(), dtmfDigits, dtmfIsDispatchLeg);
+      const sid = dispatchCallSid || '';
+      const res = await escrowApi.mockEnterDtmf(sid, dispatchCodeDigits, true);
       if (res?.isMatch) {
-        setSuccess(dtmfIsDispatchLeg
-          ? 'Code verified! Tap “Dispatch” to send the item in transit.'
-          : 'Code verified! Tap “Package Received” to complete the delivery.');
+        // Code verified — automatically confirm dispatch to move to InTransit
+        await escrowApi.confirmDispatch(id);
+        setSuccess('Dispatch complete! Item is now in transit.');
+        setShowDispatchCodeForm(false);
+        setDispatchCodeDigits('');
+        setDispatchCallSid('');
+        const t = await escrowApi.getDetail(id);
+        if (mountedRef.current) setDetail(t);
+        const del = await escrowApi.getDeliveryRecord(id);
+        if (mountedRef.current) setDeliveryRecord(del);
       } else {
-        setError(res?.message || 'Invalid code.');
+        setError(res?.message || 'Invalid dispatch code.');
       }
-      setShowDtmfForm(false);
-      setDtmfCallSid(''); setDtmfDigits('');
-      const d = await escrowApi.getDeliveryRecord(id);
-      if (mountedRef.current) setDeliveryRecord(d);
-    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Code entry failed'); }
+    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Code verification failed'); }
     setBusy(false);
   };
 
@@ -745,6 +756,40 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           </>
         )}
         <View style={styles.detailDivider} />
+
+        {/* ── Dispatch Code Card (seller, after dispatch submitted) ───────── */}
+        {isSeller && deliveryRecord && (deliveryRecord!.status === 'DispatchPinIssued' || deliveryRecord!.status === 'DispatchCallInProgress' || showDispatchCodeForm) && (
+          <View style={styles.dispatchCodeCard}>
+            <Text style={styles.dispatchCodeTitle}>Dispatch Code</Text>
+            <Text style={styles.dispatchCodeHint}>
+              Enter the 6-digit code the rider read to you from the dispatch call.
+            </Text>
+            <TextInput
+              style={[styles.input, {fontSize: 24, letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
+              value={dispatchCodeDigits}
+              onChangeText={setDispatchCodeDigits}
+              placeholder="000000"
+              maxLength={6}
+              keyboardType="number-pad"
+              placeholderTextColor={Colors.dark.textMuted}
+            />
+            <View style={styles.dispatchActions}>
+              <TouchableOpacity
+                style={styles.btnPrimary}
+                onPress={handleVerifyDispatchCode}
+                disabled={busy || dispatchCodeDigits.length !== 6}>
+                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Verify Code</Text>}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.btnOutline}
+                onPress={() => { setShowDispatchCodeForm(false); setDispatchCodeDigits(''); }}>
+                <Text style={styles.btnOutlineText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        <View style={styles.detailDivider} />
         <Text style={styles.subsectionTitle}>Timeline</Text>
         {buildMobileTimeline(detail)}
       </View>
@@ -949,47 +994,6 @@ export default function TransactionDetailScreen({route, navigation}: any) {
               {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Package Received</Text>}
             </TouchableOpacity>
           </>
-        )}
-
-        {/* ── Dispatch Code Entry (any party, when call in progress) ── */}
-        {deliveryRecord && (deliveryRecord!.status === 'DispatchCallInProgress' || deliveryRecord!.status === 'DeliveryCallInProgress') && !showDtmfForm && (
-          <TouchableOpacity style={styles.btnOutline} onPress={() => setShowDtmfForm(true)} disabled={busy}>
-            <Text style={styles.btnOutlineText}>Enter Code (from call)</Text>
-          </TouchableOpacity>
-        )}
-
-        {showDtmfForm && (
-          <View style={styles.dispatchForm}>
-            <Text style={styles.dispatchTitle}>Enter Code</Text>
-            <Text style={{color: Colors.dark.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md}}>
-              Enter the 6-digit code announced on the call (fixed 111111 in mock mode).
-            </Text>
-            <TextInput style={styles.input} value={dtmfCallSid} onChangeText={setDtmfCallSid}
-              placeholder="Call SID" placeholderTextColor={Colors.dark.textMuted} />
-            <TextInput style={[styles.input, {fontSize: 24, letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
-              value={dtmfDigits} onChangeText={setDtmfDigits}
-              placeholder="123456" maxLength={6} keyboardType="number-pad"
-              placeholderTextColor={Colors.dark.textMuted} />
-            <View style={styles.dispatchTypeRow}>
-              <TouchableOpacity style={[styles.dispatchTypeBtn, dtmfIsDispatchLeg && styles.dispatchTypeActive]}
-                onPress={() => setDtmfIsDispatchLeg(true)}>
-                <Text style={[styles.dispatchTypeText, dtmfIsDispatchLeg && styles.dispatchTypeTextActive]}>Dispatch</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.dispatchTypeBtn, !dtmfIsDispatchLeg && styles.dispatchTypeActive]}
-                onPress={() => setDtmfIsDispatchLeg(false)}>
-                <Text style={[styles.dispatchTypeText, !dtmfIsDispatchLeg && styles.dispatchTypeTextActive]}>Delivery</Text>
-              </TouchableOpacity>
-            </View>
-            <View style={styles.dispatchActions}>
-              <TouchableOpacity style={styles.btnPrimary} onPress={handleSubmitDtmf}
-                disabled={busy || !dtmfCallSid.trim() || dtmfDigits.length !== 6}>
-                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Verify Code</Text>}
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.btnOutline} onPress={() => { setShowDtmfForm(false); setDtmfCallSid(''); setDtmfDigits(''); }}>
-                <Text style={styles.btnOutlineText}>Cancel</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
         )}
 
         {/* ── Reissue Delivery (when delivery locked) ───────────── */}
@@ -1368,6 +1372,26 @@ const styles = StyleSheet.create({
   timelineDate: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 2},
   timelineNotes: {fontSize: FontSize.xs, color: Colors.dark.textSecondary, marginTop: 2},
 
+  // Dispatch code card styles
+  dispatchCodeCard: {
+    backgroundColor: Colors.dark.surface,
+    borderWidth: 1.5,
+    borderColor: Colors.accent,
+    borderRadius: Radius.xl,
+    padding: Spacing.xl,
+    marginBottom: Spacing.md,
+    gap: Spacing.md,
+  },
+  dispatchCodeTitle: {
+    fontSize: FontSize.lg,
+    fontWeight: '700',
+    color: Colors.accent,
+  },
+  dispatchCodeHint: {
+    fontSize: FontSize.sm,
+    color: Colors.dark.textSecondary,
+    lineHeight: 18,
+  },
   // Dispatch form styles
   dispatchForm: {
     backgroundColor: Colors.dark.bgSecondary,
