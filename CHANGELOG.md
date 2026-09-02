@@ -2,6 +2,16 @@
 
 All notable changes to the PayGuard mobile app are documented in this file.
 
+## [0.0.5] - 2026-09-02
+
+### Added
+- **Dispatch Code card:** new inline card in Details & Delivery (before Timeline) replaces the old DTMF form. Shows a loading spinner while the IVR call is placed to the rider, includes a "Re-send dispatch call" button for missed calls, and auto-confirms dispatch on successful code verification.
+- **Exact seller payout calculation:** backend now stores `DeliveryFee`, `SellerFeeBps`, and `EscrowAmount` on each transaction; frontend uses the exact formula `(EscrowAmount × (1 - SellerFeeBps/10000)) + DeliveryFee` instead of approximations.
+
+### Changed
+- **Active escrow value:** all screens (mobile + web) now display the exact seller payout instead of the buyer's total payment.
+- **Transaction amounts:** dashboard rows, transaction table, detail modal, and timeline all show seller payout for seller-view and buyer total for buyer-view.
+
 ## [0.0.4] - 2026-09-02
 
 ### Added

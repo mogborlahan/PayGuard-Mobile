@@ -1,5 +1,5 @@
 import React, {useState, useEffect, useRef} from 'react';
-import {View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator} from 'react-native';
+import {View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Animated} from 'react-native';
 import {escrowApi} from '../../api/escrow';
 import {
   TransactionDetail, TransactionEvent, PaymentReceiptResult, SubmitDispatchRequest,
@@ -116,6 +116,21 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   // ── Return PIN state ─────────────────────────────────────────────
   const [showReturnPinForm, setShowReturnPinForm] = useState(false);
   const [returnPin, setReturnPin] = useState('');
+
+  // ── Dispatch Code card pulse animation ────────────────────────────
+  const pulseAnim = useRef(new Animated.Value(0.3)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, {toValue: 1, duration: 1200, useNativeDriver: false}),
+        Animated.timing(pulseAnim, {toValue: 0.3, duration: 1200, useNativeDriver: false}),
+      ]),
+    );
+    if (showDispatchCodeForm || (deliveryRecord && (deliveryRecord.status === 'DispatchPinIssued' || deliveryRecord.status === 'DispatchCallInProgress'))) {
+      loop.start();
+    }
+    return () => { loop.stop(); pulseAnim.setValue(0.3); };
+  }, [showDispatchCodeForm, deliveryRecord?.status]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -776,7 +791,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
 
         {/* ── Dispatch Code Card (seller, after dispatch submitted) ───────── */}
         {isSeller && deliveryRecord && (deliveryRecord!.status === 'DispatchPinIssued' || deliveryRecord!.status === 'DispatchCallInProgress' || showDispatchCodeForm) && (
-          <View style={styles.dispatchCodeCard}>
+          <Animated.View style={[styles.dispatchCodeCard, {borderColor: pulseAnim.interpolate({inputRange: [0.3, 1], outputRange: [Colors.accent + '44', Colors.accent]})}]}>
             <Text style={styles.dispatchCodeTitle}>Dispatch Code</Text>
             {callPlacing ? (
               <View style={styles.callPlacingRow}>
@@ -784,9 +799,17 @@ export default function TransactionDetailScreen({route, navigation}: any) {
                 <Text style={styles.callPlacingText}>Calling rider with dispatch code...</Text>
               </View>
             ) : (
-              <Text style={styles.dispatchCodeHint}>
-                Enter the 6-digit code the rider read to you from the dispatch call.
-              </Text>
+              <>
+                <Text style={styles.dispatchCodeHint}>
+                  Enter the 6-digit code the rider read to you from the dispatch call.
+                </Text>
+                {deliveryRecord!.sellerPin && (
+                  <View style={styles.codeHintRow}>
+                    <Text style={styles.codeHintLabel}>Expected code:</Text>
+                    <Text style={styles.codeHintValue}>{deliveryRecord!.sellerPin}</Text>
+                  </View>
+                )}
+              </>
             )}
             <TextInput
               style={[styles.input, {fontSize: 24, letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
@@ -821,7 +844,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
                 <Text style={styles.resendCallBtnText}>Re-send dispatch call to rider</Text>
               )}
             </TouchableOpacity>
-          </View>
+          </Animated.View>
         )}
 
         <View style={styles.detailDivider} />
@@ -1449,6 +1472,25 @@ const styles = StyleSheet.create({
     color: Colors.accent,
     fontWeight: '600',
     textDecorationLine: 'underline',
+  },
+  codeHintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    backgroundColor: Colors.dark.bgSecondary,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+  },
+  codeHintLabel: {
+    fontSize: FontSize.xs,
+    color: Colors.dark.textMuted,
+  },
+  codeHintValue: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: Colors.accent,
+    fontFamily: 'monospace',
+    letterSpacing: 4,
   },
   // Dispatch form styles
   dispatchForm: {
