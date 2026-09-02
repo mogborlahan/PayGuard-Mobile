@@ -279,7 +279,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
       };
 
       const delRecord = await escrowApi.submitDispatch(id, req);
-      setSuccess('Delivery dispatched successfully!');
+      setSuccess('Rider details saved. Placing handoff call...');
       setShowDispatchForm(false);
       setRiderName(''); setRiderPhone(''); setPickupStation(''); setPickupStationAddress('');
       setCourierName(''); setCourierTrackingCode(''); setHandoffPhotoUrl(''); setInformalAck(false);
@@ -288,7 +288,9 @@ export default function TransactionDetailScreen({route, navigation}: any) {
       const d = await escrowApi.getDetail(id);
       if (mountedRef.current) setDetail(d);
 
-      // Auto-trigger the dispatch call to the rider so the seller can enter the code
+      // Handoff call must be completed before dispatch can be confirmed.
+      // Place the call to the rider with the dispatch code; the seller enters
+      // the code after the rider calls back.
       setCallPlacing(true);
       setShowDispatchCodeForm(true);
       try {
@@ -296,7 +298,8 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         if (callRes?.callSid && mountedRef.current) setDispatchCallSid(callRes.callSid);
         const del = await escrowApi.getDeliveryRecord(id);
         if (mountedRef.current) setDeliveryRecord(del);
-      } catch { /* call may fail; seller can retry later */ }
+        setSuccess('Handoff call placed! The rider will call you back with the dispatch code.');
+      } catch { setSuccess('Rider details saved. Tap "Re-send dispatch call" to place the call.'); }
       setCallPlacing(false);
     }
     catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Dispatch failed'); }
@@ -998,7 +1001,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             <View style={styles.dispatchActions}>
               <TouchableOpacity style={styles.btnPrimary} onPress={handleSubmitDispatch}
                 disabled={busy || !riderName.trim() || !riderPhone.trim() || (isInformalOrBus && !informalAck)}>
-                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Submit Dispatch</Text>}
+                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Place Handoff Call</Text>}
               </TouchableOpacity>
               <TouchableOpacity style={styles.btnOutline} onPress={() => setShowDispatchForm(false)}>
                 <Text style={styles.btnOutlineText}>Cancel</Text>
