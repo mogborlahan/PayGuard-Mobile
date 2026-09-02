@@ -29,6 +29,7 @@ export default function DashboardScreen({navigation}: any) {
   const toast = useToast();
   const [recentTxns, setRecentTxns] = useState<TransactionResult[]>([]);
   const [trustDetail, setTrustDetail] = useState<TrustScoreSelfViewResponse | null>(null);
+  const [analytics, setAnalytics] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [showTrustModal, setShowTrustModal] = useState(false);
@@ -45,12 +46,14 @@ export default function DashboardScreen({navigation}: any) {
 
   const loadData = useCallback(async () => {
     try {
-      const [txns, trustFull] = await Promise.all([
+      const [txns, trustFull, analyticsData] = await Promise.all([
         escrowApi.list(),
         trustScoreApi.getMyTrustScore().catch(() => null),
+        paymentLinkApi.getAnalytics().catch(() => null),
       ]);
       if (mountedRef.current) {
         setTrustDetail(trustFull);
+        setAnalytics(analyticsData);
         setRecentTxns(
           (Array.isArray(txns) ? txns : [])
             .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
@@ -191,11 +194,12 @@ export default function DashboardScreen({navigation}: any) {
         terminalStatuses.includes(t.displayStatus || '') ||
         payoutStatuses.includes(t.status);
   const activeTxns = txns.filter(t => !isTerminalTxn(t));
-  // Only count funds actually held in escrow — never pre-funding statuses
-  // (AwaitingFunding / BuyerAccepted / AwaitingBuyerAccept) for either party.
+  // Active escrow value = seller payout (amount minus 1% platform fee).
+  // The platform charges 1% on the escrow amount as seller fee, so the actual
+  // payout to the seller is 99% of the escrow amount.
   const fundsInEscrow = txns
     .filter(t => ['Funded', 'InProgress', 'Delivered', 'Disputed'].includes(t.status))
-    .reduce((s, t) => s + (t.amount || 0), 0);
+    .reduce((s, t) => s + Math.round((t.amount || 0) * 0.99), 0);
   // Pending Escrow = created-but-unfunded escrows (awaiting the buyer's deposit).
   const pendingEscrow = txns
     .filter(t => ['Created', 'AwaitingFunding'].includes(t.status))
@@ -328,6 +332,35 @@ export default function DashboardScreen({navigation}: any) {
         </View>
       </View>
 
+      {/* Analytics Cards (seller view only) */}
+      {!isBuyer && analytics && (
+        <>
+          <Text style={styles.sectionTitle}>Escrow Analytics</Text>
+          <View style={styles.analyticsGrid}>
+            <View style={styles.analyticsCard}>
+              <Icons.PaymentLinks size={14} color={Colors.info} />
+              <Text style={styles.analyticsValue}>{analytics.totalLinks || 0}</Text>
+              <Text style={styles.analyticsLabel}>Total Links</Text>
+            </View>
+            <View style={styles.analyticsCard}>
+              <Icons.Transactions size={14} color={Colors.success} />
+              <Text style={styles.analyticsValue}>{analytics.activeLinks || 0}</Text>
+              <Text style={styles.analyticsLabel}>Active</Text>
+            </View>
+            <View style={styles.analyticsCard}>
+              <Icons.TrendingUp size={14} color={Colors.warning} />
+              <Text style={styles.analyticsValue}>{analytics.conversionRate != null ? ((analytics.conversionRate) * 100).toFixed(1) + '%' : '-'}</Text>
+              <Text style={styles.analyticsLabel}>Conversion</Text>
+            </View>
+            <View style={styles.analyticsCard}>
+              <Icons.DollarSign size={14} color={Colors.escrow} />
+              <Text style={styles.analyticsValue}>{formatMoney(analytics.totalVolume || 0)}</Text>
+              <Text style={styles.analyticsLabel}>Volume</Text>
+            </View>
+          </View>
+        </>
+      )}
+
       {/* Active Transactions — the user's entire active transaction list */}
       {activeTxns.length > 0 && (
         <View style={styles.card}>
@@ -406,62 +439,56 @@ export default function DashboardScreen({navigation}: any) {
               style={[styles.quickTile, !isKycVerified && styles.quickTileDisabled]}
               onPress={() => isKycVerified ? setShowVerifyModal(true) : navigation.navigate('More', {screen: 'Kyc'})}
               activeOpacity={0.7}>
-              <View style={[styles.qaIconWrap, {backgroundColor: Colors.infoLight}, !isKycVerified && styles.qaIconWrapDisabled]}><Icons.PaymentLinks size={20} color={isKycVerified ? Colors.info : Colors.dark.textMuted} /></View>
+              <View style={[styles.qaIconWrap, {backgroundColor: Colors.infoLight}, !isKycVerified && styles.qaIconWrapDisabled]}><Icons.PaymentLinks size={18} color={isKycVerified ? Colors.info : Colors.dark.textMuted} /></View>
               <Text style={styles.qaLabel}>Verify Link</Text>
               <Text style={styles.qaDesc}>
                 {isKycVerified ? 'Accept a seller link' : 'Complete KYC to accept links'}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('Transactions')} activeOpacity={0.7}>
-              <View style={[styles.qaIconWrap, {backgroundColor: Colors.successLight}]}><Icons.Transactions size={20} color={Colors.success} /></View>
+              <View style={[styles.qaIconWrap, {backgroundColor: Colors.successLight}]}><Icons.Transactions size={18} color={Colors.success} /></View>
               <Text style={styles.qaLabel}>Transactions</Text>
               <Text style={styles.qaDesc}>View your escrows</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.quickTile} onPress={() => resetMoreStackTo(navigation, 'PaymentLinks')} activeOpacity={0.7}>
-              <View style={[styles.qaIconWrap, {backgroundColor: Colors.escrowLight}]}><Icons.PaymentLinks size={20} color={Colors.escrow} /></View>
+              <View style={[styles.qaIconWrap, {backgroundColor: Colors.escrowLight}]}><Icons.PaymentLinks size={18} color={Colors.escrow} /></View>
               <Text style={styles.qaLabel}>Payment Links</Text>
               <Text style={styles.qaDesc}>Browse items</Text>
             </TouchableOpacity>
             {!user?.kycEscrowId ? (
               <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('More', {screen: 'Kyc'})} activeOpacity={0.7}>
-                <View style={[styles.qaIconWrap, {backgroundColor: Colors.warningLight}]}><Icons.Shield size={20} color={Colors.warning} /></View>
-                <Text style={styles.qaLabel}>Complete KYC</Text>
+              <View style={[styles.qaIconWrap, {backgroundColor: Colors.warningLight}]}><Icons.Shield size={18} color={Colors.warning} /></View>
+              <Text style={styles.qaLabel}>Complete KYC</Text>
                 <Text style={styles.qaDesc}>Verify your identity</Text>
               </TouchableOpacity>
             ) : (
               <TouchableOpacity style={styles.quickTile} onPress={() => setShowTrustModal(true)} activeOpacity={0.7}>
-                <View style={[styles.qaIconWrap, {backgroundColor: tier.light}]}><Icons.KYC size={20} color={tier.color} /></View>
-                <Text style={styles.qaLabel}>Trust Profile</Text>
+              <View style={[styles.qaIconWrap, {backgroundColor: tier.light}]}><Icons.KYC size={18} color={tier.color} /></View>
+              <Text style={styles.qaLabel}>Trust Profile</Text>
                 <Text style={styles.qaDesc}>{trustDetail?.experienceLabel || 'View standing'}</Text>
               </TouchableOpacity>
             )}
-          </>
-        ) : (
+          </>        ) : (
           <>
-            <TouchableOpacity style={styles.quickTile} onPress={() => resetMoreStackTo(navigation, 'PaymentLinks')} activeOpacity={0.7}>
-              <View style={[styles.qaIconWrap, {backgroundColor: Colors.escrowLight}]}><Icons.PaymentLinks size={20} color={Colors.escrow} /></View>
-              <Text style={styles.qaLabel}>New Escrow</Text>
-              <Text style={styles.qaDesc}>Create a payment link</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('Transactions')} activeOpacity={0.7}>
-              <View style={[styles.qaIconWrap, {backgroundColor: Colors.successLight}]}><Icons.Transactions size={20} color={Colors.success} /></View>
+            <TouchableOpacity style={[styles.quickTile, {width: '30%'}]} onPress={() => navigation.navigate('Transactions')} activeOpacity={0.7}>
+              <View style={[styles.qaIconWrap, {backgroundColor: Colors.successLight}]}><Icons.Transactions size={18} color={Colors.success} /></View>
               <Text style={styles.qaLabel}>Transactions</Text>
               <Text style={styles.qaDesc}>View your escrows</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.quickTile} onPress={() => setShowTrustModal(true)} activeOpacity={0.7}>
-              <View style={[styles.qaIconWrap, {backgroundColor: tier.light}]}><Icons.KYC size={20} color={tier.color} /></View>
+            <TouchableOpacity style={[styles.quickTile, {width: '30%'}]} onPress={() => setShowTrustModal(true)} activeOpacity={0.7}>
+              <View style={[styles.qaIconWrap, {backgroundColor: tier.light}]}><Icons.KYC size={18} color={tier.color} /></View>
               <Text style={styles.qaLabel}>Trust Profile</Text>
               <Text style={styles.qaDesc}>{trustDetail?.experienceLabel || 'View standing'}</Text>
             </TouchableOpacity>
             {!user?.kycEscrowId ? (
-              <TouchableOpacity style={styles.quickTile} onPress={() => navigation.navigate('More', {screen: 'Kyc'})} activeOpacity={0.7}>
-                <View style={[styles.qaIconWrap, {backgroundColor: Colors.warningLight}]}><Icons.Shield size={20} color={Colors.warning} /></View>
+              <TouchableOpacity style={[styles.quickTile, {width: '30%'}]} onPress={() => navigation.navigate('More', {screen: 'Kyc'})} activeOpacity={0.7}>
+                <View style={[styles.qaIconWrap, {backgroundColor: Colors.warningLight}]}><Icons.Shield size={18} color={Colors.warning} /></View>
                 <Text style={styles.qaLabel}>Complete KYC</Text>
                 <Text style={styles.qaDesc}>Verify your identity</Text>
               </TouchableOpacity>
             ) : (
-              <TouchableOpacity style={styles.quickTile} onPress={() => resetMoreStackTo(navigation, 'CreatePaymentLink')} activeOpacity={0.7}>
-                <View style={[styles.qaIconWrap, {backgroundColor: Colors.infoLight}]}><Icons.PlusCircle size={20} color={Colors.info} /></View>
+              <TouchableOpacity style={[styles.quickTile, {width: '30%'}]} onPress={() => resetMoreStackTo(navigation, 'CreatePaymentLink')} activeOpacity={0.7}>
+                <View style={[styles.qaIconWrap, {backgroundColor: Colors.infoLight}]}><Icons.PlusCircle size={18} color={Colors.info} /></View>
                 <Text style={styles.qaLabel}>Generate Link</Text>
                 <Text style={styles.qaDesc}>Create a payment link</Text>
               </TouchableOpacity>
@@ -485,11 +512,13 @@ export default function DashboardScreen({navigation}: any) {
           onAction={() => isKycVerified ? setShowVerifyModal(true) : navigation.navigate('More', {screen: 'Kyc'})} />
       )}
 
-      {/* Trust Score Modal */}
-      <Modal visible={showTrustModal} transparent animationType="fade" onRequestClose={() => setShowTrustModal(false)}>
-        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setShowTrustModal(false)}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Trust Score</Text>
+      {/* Trust Score Modal — bottom-sheet style */}
+      <Modal visible={showTrustModal} transparent animationType="slide" onRequestClose={() => setShowTrustModal(false)}>
+        <View style={styles.trustModalOverlay}>
+          <TouchableOpacity style={styles.trustModalBackdrop} activeOpacity={1} onPress={() => setShowTrustModal(false)} />
+          <View style={styles.trustModalSheet}>
+            <View style={styles.trustModalHandle} />
+            <Text style={styles.trustModalTitle}>Trust Profile</Text>
             {trustDetail ? (
               <>
                 <View style={styles.trustGrid}>
@@ -515,8 +544,8 @@ export default function DashboardScreen({navigation}: any) {
                     </View>
                   </View>
                 </View>
-                <View style={styles.modalSection}>
-                  <Text style={styles.modalSectionTitle}>Factors</Text>
+                <View style={styles.trustModalSection}>
+                  <Text style={styles.trustModalSectionTitle}>Factors</Text>
                   {trustDetail.factors.length > 0 ? trustDetail.factors.map((f, i) => (
                     <View key={i} style={styles.factorRow}>
                       <Text style={[styles.factorIcon, {color: f.direction === 'POSITIVE' ? Colors.success : f.direction === 'NEGATIVE' ? Colors.danger : Colors.dark.textMuted}]}>
@@ -527,8 +556,8 @@ export default function DashboardScreen({navigation}: any) {
                     </View>
                   )) : <Text style={styles.emptyHint}>Not enough history yet</Text>}
                 </View>
-                <View style={styles.modalSection}>
-                  <Text style={styles.modalSectionTitle}>Recent Changes</Text>
+                <View style={styles.trustModalSection}>
+                  <Text style={styles.trustModalSectionTitle}>Recent Changes</Text>
                   {trustDetail.recentChanges.length > 0 ? trustDetail.recentChanges.map((c, i) => (
                     <View key={i} style={styles.changeRow}>
                       <Text style={{color: c.direction === 'UP' ? Colors.success : Colors.danger, fontSize: 10}}>{c.direction === 'UP' ? '▲' : '▼'}</Text>
@@ -542,15 +571,15 @@ export default function DashboardScreen({navigation}: any) {
                     </View>
                   )) : <Text style={styles.emptyHint}>No recent changes</Text>}
                 </View>
-                <TouchableOpacity style={styles.modalDoneBtn} onPress={() => setShowTrustModal(false)}>
-                  <Text style={styles.modalDoneText}>Close</Text>
-                </TouchableOpacity>
               </>
             ) : (
               <ActivityIndicator color={Colors.accent} style={{marginVertical: 40}} />
             )}
+            <TouchableOpacity style={styles.trustModalCloseBtn} onPress={() => setShowTrustModal(false)}>
+              <Text style={styles.trustModalCloseText}>Close</Text>
+            </TouchableOpacity>
           </View>
-        </TouchableOpacity>
+        </View>
       </Modal>
 
       {/* Score Appeal Modal */}
@@ -718,15 +747,21 @@ const styles = StyleSheet.create({
   heroStatRow: {flexDirection: 'row', alignItems: 'center', gap: 5},
   heroStatValue: {fontSize: FontSize.lg, fontWeight: '700', color: Colors.dark.text},
 
+  // Analytics
+  analyticsGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.xl},
+  analyticsCard: {width: '47%', backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.xl, padding: Spacing.md, alignItems: 'center', gap: 4},
+  analyticsValue: {fontSize: FontSize.lg, fontWeight: '700', color: Colors.dark.text},
+  analyticsLabel: {fontSize: 10, color: Colors.dark.textMuted, textTransform: 'uppercase', letterSpacing: 0.5},
+
   // Quick actions
   sectionTitle: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: Spacing.md},
-  quickGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md, marginBottom: Spacing.xl},
-  quickTile: {width: '47%', backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.xl, padding: Spacing.lg, gap: 4},
+  quickGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.xl},
+  quickTile: {width: '47%', backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.xl, padding: Spacing.md, alignItems: 'center', gap: 2},
   quickTileDisabled: {opacity: 0.6, borderColor: Colors.dark.borderLight},
-  qaIconWrap: {width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.sm},
+  qaIconWrap: {width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.xs},
   qaIconWrapDisabled: {backgroundColor: Colors.dark.surfaceHover},
-  qaLabel: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.text},
-  qaDesc: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 1},
+  qaLabel: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.dark.text, textAlign: 'center'},
+  qaDesc: {fontSize: 10, color: Colors.dark.textMuted, marginTop: 1, textAlign: 'center'},
 
   // Recent transactions
   card: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.xl, overflow: 'hidden', marginBottom: Spacing.xl},
@@ -748,6 +783,16 @@ const styles = StyleSheet.create({
   modalOverlay: {flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center', padding: Spacing.xl},
   modalContent: {backgroundColor: Colors.dark.surface, borderRadius: Radius.xl, borderWidth: 1, borderColor: Colors.dark.border, padding: Spacing.xl, width: '100%', maxWidth: 400},
   modalTitle: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.dark.text, marginBottom: Spacing.md},
+  // Trust Profile bottom-sheet modal
+  trustModalOverlay: {flex: 1, justifyContent: 'flex-end'},
+  trustModalBackdrop: {flex: 1, backgroundColor: 'rgba(0,0,0,0.5)'},
+  trustModalSheet: {backgroundColor: Colors.dark.surface, borderTopLeftRadius: Radius.sheet, borderTopRightRadius: Radius.sheet, borderWidth: 1, borderBottomWidth: 0, borderColor: Colors.dark.border, padding: Spacing.xl, paddingBottom: Spacing['3xl'], maxHeight: '85%'},
+  trustModalHandle: {width: 40, height: 4, borderRadius: 2, backgroundColor: Colors.dark.borderLight, alignSelf: 'center', marginBottom: Spacing.lg},
+  trustModalTitle: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.dark.text, marginBottom: Spacing.md},
+  trustModalSection: {marginTop: Spacing.lg},
+  trustModalSectionTitle: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.dark.textSecondary, marginBottom: Spacing.sm},
+  trustModalCloseBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.lg, alignItems: 'center', justifyContent: 'center', marginTop: Spacing.xl, minHeight: 48},
+  trustModalCloseText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl, textAlign: 'center'},
   modalDesc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, marginBottom: Spacing.lg, lineHeight: 20},
   modalSection: {marginTop: Spacing.lg},
   modalSectionTitle: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.dark.textSecondary, marginBottom: Spacing.sm},
