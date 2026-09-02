@@ -11,7 +11,7 @@ import StatusBadge from '../../components/StatusBadge';
 import SkeletonLoader from '../../components/SkeletonLoader';
 import EmptyState from '../../components/EmptyState';
 import TransactionTimelineModal from '../../components/TransactionTimelineModal';
-import {parseDescription, sameUser, isRefundedTxn} from '../../utils/transaction';
+import {parseDescription, sameUser, isRefundedTxn, sellerPayout} from '../../utils/transaction';
 import {useAuth} from '../../context/AuthContext';
 import {useToast} from '../../context/ToastContext';
 
@@ -285,7 +285,7 @@ export default function TransactionsScreen({navigation}: any) {
                   </View>
                   <View style={styles.buyerRight}>
                     <StatusBadge status={txn.displayStatus || txn.status} size="sm" />
-                    <Text style={styles.buyerAmount}>{fmtMoney(txn.amount, txn.currency)}</Text>
+                    <Text style={styles.buyerAmount}>{fmtMoney(isBuyerOfTxn ? txn.amount : sellerPayout(txn), txn.currency)}</Text>
                   </View>
                 </View>
               </TouchableOpacity>
@@ -310,7 +310,7 @@ export default function TransactionsScreen({navigation}: any) {
               </View>
 
               <Text style={styles.sellerItem} numberOfLines={2}>{itemOf(txn)}</Text>
-              <Text style={styles.sellerAmount}>{fmtMoney(txn.amount, txn.currency)}</Text>
+              <Text style={styles.sellerAmount}>{fmtMoney(sellerPayout(txn), txn.currency)}</Text>
 
               <View style={styles.sellerGrid}>
                 <View style={styles.sellerCell}>
@@ -401,7 +401,7 @@ export default function TransactionsScreen({navigation}: any) {
 
             {dispatchTxn && (
               <Text style={styles.modalItem} numberOfLines={1}>
-                {itemOf(dispatchTxn)} · {fmtMoney(dispatchTxn.amount, dispatchTxn.currency)}
+                {itemOf(dispatchTxn)} · {fmtMoney(sellerPayout(dispatchTxn), dispatchTxn.currency)}
               </Text>
             )}
 

@@ -64,6 +64,23 @@ export interface ParsedDescription {
  * so this splits the category from the item text, and the item text from the
  * detailed description that follows the " — " separator.
  */
+/**
+ * Exact seller payout: (EscrowAmount × (1 − SellerFeeBps/10000)) + DeliveryFee.
+ * Delivery fee is exempt from the platform fee. No approximations.
+ * Falls back to `amount` when fee fields are missing (legacy transactions).
+ */
+export function sellerPayout(t: {
+  escrowAmount?: number;
+  sellerFeeBps?: number;
+  deliveryFee?: number;
+  amount?: number;
+}): number {
+  const escrowAmt = t.escrowAmount || t.amount || 0;
+  const feeBps = t.sellerFeeBps ?? 100;
+  const delivery = t.deliveryFee || 0;
+  return Math.round((escrowAmt * (1 - feeBps / 10000)) + delivery);
+}
+
 export function parseDescription(desc: string | null | undefined): ParsedDescription {
   if (!desc) return {category: null, text: '-', name: '-'};
   const match = desc.match(/^\[([^\]]+)\]\s*(.*)/);

@@ -10,7 +10,7 @@ import StatusBadge from '../../components/StatusBadge';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import DeadlineTimer from '../../components/DeadlineTimer';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
-import {parseDescription, progressFor, sameUser, isRefundedTxn} from '../../utils/transaction';
+import {parseDescription, progressFor, sameUser, isRefundedTxn, sellerPayout} from '../../utils/transaction';
 import {useAuth} from '../../context/AuthContext';
 import {useNotice} from '../../context/NoticeContext';
 
@@ -638,7 +638,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           <Text style={styles.ref}>{detail.reference || '-'}</Text>
           <StatusBadge status={detail.displayStatus || detail.status} />
         </View>
-        <Text style={styles.amount}>{(detail.amount || 0).toLocaleString()} <Text style={styles.currency}>{detail.currency || ''}</Text></Text>
+        <Text style={styles.amount}>{(isSeller ? sellerPayout(detail) : (detail.amount || 0)).toLocaleString()} <Text style={styles.currency}>{detail.currency || ''}</Text></Text>
         {detail.description && (() => {
           var p = parseDescription(detail.description);
           return (

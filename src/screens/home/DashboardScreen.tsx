@@ -11,7 +11,7 @@ import {TransactionResult, TrustScoreSelfViewResponse} from '../../types';
 import {Colors, Spacing, FontSize, Radius, TouchSlop} from '../../theme';
 import {Icons} from '../../icons';
 import {resetMoreStackTo} from '../../navigation/resetMoreStack';
-import {progressFor, parseDescription, sameUser} from '../../utils/transaction';
+import {progressFor, parseDescription, sameUser, sellerPayout} from '../../utils/transaction';
 import {isKycVerified as kycComplete, kycDisplayStatus} from '../../utils/kyc';
 import StatusBadge from '../../components/StatusBadge';
 import SkeletonLoader from '../../components/SkeletonLoader';
@@ -199,13 +199,7 @@ export default function DashboardScreen({navigation}: any) {
   // When EscrowAmount is not set (legacy transactions), fall back to Amount.
   const fundsInEscrow = txns
     .filter(t => ['Funded', 'InProgress', 'Delivered', 'Disputed'].includes(t.status))
-    .reduce((s, t) => {
-      const escrowAmt = t.escrowAmount || t.amount || 0;
-      const feeBps = t.sellerFeeBps ?? 100;
-      const delivery = t.deliveryFee || 0;
-      const payout = Math.round((escrowAmt * (1 - feeBps / 10000)) + delivery);
-      return s + payout;
-    }, 0);
+    .reduce((s, t) => s + sellerPayout(t), 0);
   // Pending Escrow = created-but-unfunded escrows (awaiting the buyer's deposit).
   const pendingEscrow = txns
     .filter(t => ['Created', 'AwaitingFunding'].includes(t.status))
@@ -399,7 +393,7 @@ export default function DashboardScreen({navigation}: any) {
                   <Text style={styles.txnParty}>{partyName} · {formatDate(t.createdAt)}</Text>
                 </View>
                 <View style={{alignItems: 'flex-end', gap: 4}}>
-                  <Text style={styles.txnAmountCell}>{formatMoney(t.amount)}</Text>
+                  <Text style={styles.txnAmountCell}>{formatMoney(isBuyerOfTxn ? t.amount : sellerPayout(t))}</Text>
                   <StatusBadge status={t.displayStatus || t.status} size="sm" />
                   {action && (
                     <TouchableOpacity
