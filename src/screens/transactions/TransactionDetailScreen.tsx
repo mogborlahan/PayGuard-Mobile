@@ -924,6 +924,19 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           </>
         )}
 
+        {/* ── Rider Arrived (buyer, above Timeline) ──────────────── */}
+        {detail.status === 'InProgress' && isBuyerView && deliveryRecord && deliveryRecord!.status === 'InTransit' && (
+          <>
+            <View style={styles.detailDivider} />
+            <TouchableOpacity style={styles.btnPrimary} onPress={handleRiderIsHere} disabled={busy}>
+              {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}> Rider Arrived</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.btnOutline} onPress={handleStillWaiting} disabled={busy}>
+              {busy ? <ActivityIndicator color={Colors.dark.textMuted} /> : <Text style={styles.btnOutlineText}> Still Waiting</Text>}
+            </TouchableOpacity>
+          </>
+        )}
+
         <View style={styles.detailDivider} />
         <Text style={styles.subsectionTitle}>Timeline</Text>
         {buildMobileTimeline(detail)}
@@ -1063,17 +1076,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           </>
         )}
 
-        {/* ── Rider Arrived (Buyer, delivery in transit) ───────── */}
-        {detail.status === 'InProgress' && isBuyerView && deliveryRecord && deliveryRecord!.status === 'InTransit' && (
-          <>
-            <TouchableOpacity style={styles.btnPrimary} onPress={handleRiderIsHere} disabled={busy}>
-              {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}> Rider Arrived</Text>}
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.btnOutline} onPress={handleStillWaiting} disabled={busy}>
-              {busy ? <ActivityIndicator color={Colors.dark.textMuted} /> : <Text style={styles.btnOutlineText}> Still Waiting</Text>}
-            </TouchableOpacity>
-          </>
-        )}
+
 
         {/* ── Reissue Delivery (when delivery locked) ───────────── */}
         {deliveryRecord && deliveryRecord!.status === 'DispatchLocked' && deliveryRecord!.hasReissueAvailable && (
