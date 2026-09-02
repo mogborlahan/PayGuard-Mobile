@@ -823,7 +823,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             />
             <View style={styles.dispatchActions}>
               <TouchableOpacity
-                style={styles.btnPrimary}
+                style={(busy || callPlacing || dispatchCodeDigits.length !== 6) ? styles.btnPrimaryDisabled : styles.btnPrimary}
                 onPress={handleVerifyDispatchCode}
                 disabled={busy || callPlacing || dispatchCodeDigits.length !== 6}>
                 {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Verify Code</Text>}
@@ -845,6 +845,67 @@ export default function TransactionDetailScreen({route, navigation}: any) {
               )}
             </TouchableOpacity>
           </Animated.View>
+        )}
+
+        {/* ── Delivery Code Card (buyer, rider arrived) ──────────────────── */}
+        {isBuyerView && deliveryRecord && deliveryRecord!.status === 'RiderArrived' && (
+          <Animated.View style={[styles.dispatchCodeCard, {borderColor: pulseAnim.interpolate({inputRange: [0.3, 1], outputRange: [Colors.accent + '44', Colors.accent]})}]}>
+            <Text style={[styles.dispatchCodeTitle, {color: Colors.success}]}>Delivery Code</Text>
+            <Text style={styles.dispatchCodeHint}>
+              Enter the 6-digit code the rider read out to you in person.
+            </Text>
+            {deliveryRecord!.buyerPin && (
+              <View style={styles.codeHintRow}>
+                <Text style={styles.codeHintLabel}>Expected code:</Text>
+                <Text style={[styles.codeHintValue, {color: Colors.success}]}>{deliveryRecord!.buyerPin}</Text>
+              </View>
+            )}
+            <TextInput
+              style={[styles.input, {fontSize: 24, letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
+              value={deliveryPin}
+              onChangeText={setDeliveryPin}
+              placeholder="000000"
+              maxLength={6}
+              keyboardType="number-pad"
+              placeholderTextColor={Colors.dark.textMuted}
+            />
+            <View style={styles.dispatchActions}>
+              <TouchableOpacity
+                style={(busy || deliveryPin.length !== 6) ? styles.btnPrimaryDisabled : styles.btnPrimary}
+                onPress={handleVerifyDeliveryCode}
+                disabled={busy || deliveryPin.length !== 6}>
+                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Verify Code</Text>}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.btnOutline}
+                onPress={() => { setDeliveryPin(''); }}>
+                <Text style={styles.btnOutlineText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity
+              style={styles.resendCallBtn}
+              onPress={handleReAnnounceRiderCode}
+              disabled={busy}>
+              {busy ? (
+                <ActivityIndicator color={Colors.accent} size="small" />
+              ) : (
+                <Text style={styles.resendCallBtnText}>Re-send rider code</Text>
+              )}
+            </TouchableOpacity>
+          </Animated.View>
+        )}
+
+        {/* ── Package Received (buyer, code verified — step 2) ────────── */}
+        {detail.status === 'InProgress' && isBuyerView && deliveryRecord && deliveryRecord!.status === 'DeliveryConfirmed' && (
+          <View style={styles.dispatchCodeCard}>
+            <Text style={[styles.dispatchCodeTitle, {color: Colors.success}]}>Package Received</Text>
+            <Text style={styles.dispatchCodeHint}>
+              Delivery code verified! Tap below to confirm receipt and release funds.
+            </Text>
+            <TouchableOpacity style={styles.btnPrimary} onPress={handleConfirmDeliveryByPin} disabled={busy}>
+              {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Package Received</Text>}
+            </TouchableOpacity>
+          </View>
         )}
 
         <View style={styles.detailDivider} />
@@ -999,57 +1060,6 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             </TouchableOpacity>
             <TouchableOpacity style={styles.btnOutline} onPress={handleStillWaiting} disabled={busy}>
               {busy ? <ActivityIndicator color={Colors.dark.textMuted} /> : <Text style={styles.btnOutlineText}> Still Waiting</Text>}
-            </TouchableOpacity>
-          </>
-        )}
-
-        {/* ── Two-step: Enter Delivery Code (Buyer, rider arrived — step 1) ── */}
-        {detail.status === 'InProgress' && isBuyerView && deliveryRecord && deliveryRecord!.status === 'RiderArrived' && !showPinForm && (
-          <>
-            <TouchableOpacity style={styles.btnPrimary} onPress={() => setShowPinForm(true)} disabled={busy}>
-              <Text style={styles.btnPrimaryText}>Enter Delivery Code</Text>
-            </TouchableOpacity>
-            {/* Soft re-call: rider missed the arrival call / buyer didn't hear the code.
-                Same 6-digit code, state stays RiderArrived — NOT a reissue. */}
-            {deliveryRecord!.status === 'RiderArrived' && (
-              <TouchableOpacity style={styles.btnOutline} onPress={handleReAnnounceRiderCode} disabled={busy}>
-                {busy ? <ActivityIndicator color={Colors.dark.textMuted} /> : <Text style={styles.btnOutlineText}>Re-send rider code</Text>}
-              </TouchableOpacity>
-            )}
-          </>
-        )}
-
-        {detail.status === 'InProgress' && isBuyerView && showPinForm && (
-          <View style={styles.dispatchForm}>
-            <Text style={styles.dispatchTitle}>Verify Delivery Code</Text>
-            <Text style={{color: Colors.dark.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md}}>
-              Enter the 6-digit delivery code the rider read out to you. Once verified, a
-              “Package Received” button will appear to complete the handoff.
-            </Text>
-            <TextInput style={[styles.input, {fontSize: 24, letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
-              value={deliveryPin} onChangeText={setDeliveryPin}
-              placeholder="000000" maxLength={6} keyboardType="number-pad"
-              placeholderTextColor={Colors.dark.textMuted} />
-            <View style={styles.dispatchActions}>
-              <TouchableOpacity style={styles.btnPrimary} onPress={handleVerifyDeliveryCode}
-                disabled={busy || !/^[0-9]{6}$/.test(deliveryPin)}>
-                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Verify Code</Text>}
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.btnOutline} onPress={() => { setShowPinForm(false); setDeliveryPin(''); }}>
-                <Text style={styles.btnOutlineText}>Cancel</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
-        {/* ── Two-step: Package Received (Buyer, code verified — step 2) ── */}
-        {detail.status === 'InProgress' && isBuyerView && deliveryRecord && deliveryRecord!.status === 'DeliveryConfirmed' && (
-          <>
-            <Text style={{color: Colors.success, fontSize: FontSize.sm, marginBottom: Spacing.sm}}>
-              ✓ Delivery code verified.
-            </Text>
-            <TouchableOpacity style={styles.btnPrimary} onPress={handleConfirmDeliveryByPin} disabled={busy}>
-              {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Package Received</Text>}
             </TouchableOpacity>
           </>
         )}
@@ -1402,6 +1412,8 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg, padding: Spacing.md, color: Colors.dark.text, fontSize: FontSize.md},
   btnPrimary: {backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.lg,
     alignItems: 'center', minHeight: 48, justifyContent: 'center'},
+  btnPrimaryDisabled: {backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.lg,
+    alignItems: 'center', minHeight: 48, justifyContent: 'center', opacity: 0.4},
   btnPrimaryText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl,
     textAlign: 'center',},
   btnDanger: {backgroundColor: Colors.dangerDeep, borderRadius: Radius.lg, padding: Spacing.lg,
