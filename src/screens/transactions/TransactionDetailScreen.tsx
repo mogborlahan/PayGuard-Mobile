@@ -63,6 +63,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   const [success, setSuccess] = useState('');
   const [settlementRef, setSettlementRef] = useState('');
   const [releasePassword, setReleasePassword] = useState('');
+  const [disputeReason, setDisputeReason] = useState('');
   const [disputePassword, setDisputePassword] = useState('');
   const [cancelReason, setCancelReason] = useState('');
   // True once the buyer/seller taps Cancel — while a cancellation is being processed the
@@ -1369,10 +1370,13 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           {detail.canDispute && !cancelRequested && (
             <>
               <Text style={styles.actionSectionTitle}>Open dispute</Text>
+              <TextInput style={styles.input} value={disputeReason} onChangeText={setDisputeReason}
+                placeholder="What went wrong? This reason goes to the mediator..." placeholderTextColor={Colors.dark.textMuted}
+                multiline />
               <TextInput style={styles.input} value={disputePassword} onChangeText={setDisputePassword}
                 placeholder="Account password (authorizes this dispute)" placeholderTextColor={Colors.dark.textMuted}
                 secureTextEntry autoCapitalize="none" />
-              <TouchableOpacity style={styles.btnDanger} onPress={() => handleAction(() => escrowApi.dispute(id, disputePassword), 'Dispute opened.', () => setDisputePassword(''))} disabled={busy || cancelRequested || !disputePassword.trim()}>
+              <TouchableOpacity style={styles.btnDanger} onPress={() => handleAction(() => escrowApi.dispute(id, disputePassword, disputeReason), 'Dispute opened.', () => { setDisputeReason(''); setDisputePassword(''); })} disabled={busy || cancelRequested || !disputeReason.trim() || !disputePassword.trim()}>
                 {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnDangerText}>Open Dispute</Text>}
               </TouchableOpacity>
             </>

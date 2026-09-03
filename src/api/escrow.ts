@@ -71,11 +71,14 @@ export const escrowApi = {
     return data;
   },
 
-  async dispute(id: string, password?: string): Promise<any> {
+  async dispute(id: string, password?: string, reason?: string): Promise<any> {
     const client = await getApiClient();
     // Dispute is step-up protected ([RequireStepUp] → 401 without a valid step-up);
     // send the account password via X-Step-Up-Password (the step-up alternative path).
-    const {data} = await client.post(`/api/v1/escrow/${id}/dispute`, undefined,
+    // The reason is what the buyer describes went wrong — it is what admins see when
+    // mediating, so it must travel with the dispute, not be lost to a generic default.
+    const reasonBody = reason && reason.trim() ? {reason: reason.trim()} : undefined;
+    const {data} = await client.post(`/api/v1/escrow/${id}/dispute`, reasonBody,
       password ? {headers: {'X-Step-Up-Password': password}} : undefined);
     return data;
   },
