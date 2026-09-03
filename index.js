@@ -12,5 +12,10 @@ import 'react-native-url-polyfill/auto';
 
 import {registerRootComponent} from 'expo';
 import App from './App';
+import {installGlobalErrorHandler} from './src/services/errorReporter';
+
+// Capture unhandled JS exceptions and report them to the backend error-events
+// pipeline so they show up in the admin "Error Events" section under Source = Mobile.
+installGlobalErrorHandler();
 
 registerRootComponent(App);

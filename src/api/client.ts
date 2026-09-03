@@ -5,6 +5,7 @@ import axios, {
 } from 'axios';
 import {SecureStorage} from '../utils/storage';
 import {getDefaultBaseUrl, resolveApiBaseUrl} from '../utils/network';
+import {reportError} from '../services/errorReporter';
 
 let apiClient: AxiosInstance | null = null;
 let resolvedBaseUrl: string | null = null;
@@ -196,6 +197,13 @@ export async function getApiClient(): Promise<AxiosInstance> {
           aspects: ['system'],
           message: rawMessage,
         });
+      }
+
+      // ── Mobile-side network failures (no HTTP response) ──
+      // Genuine device-side errors (DNS, offline, timeout, TLS) never reach the
+      // server's logging pipeline — report them so they surface in Error Events.
+      if (!error.response) {
+        reportError(error, 'api-network');
       }
 
       // ── Token refresh on 401 (single-flight) ──
