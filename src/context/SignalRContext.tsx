@@ -13,6 +13,13 @@ interface SignalRContextType {
   leaveTransaction: (transactionId: string) => Promise<void>;
   /** Force reconnection attempt */
   reconnect: () => Promise<void>;
+  /**
+   * Subscribe to ANY transaction status change for this user (live SignalR push).
+   * Returns an unsubscribe function. List/dashboard screens use this to reload so a
+   * status change made on another device (e.g. the buyer opening a dispute) shows up
+   * without manual pull-to-refresh.
+   */
+  subscribeTransactionUpdates: (cb: () => void) => () => void;
 }
 
 const SignalRContext = createContext<SignalRContextType | undefined>(undefined);
@@ -23,6 +30,9 @@ export function SignalRProvider({children}: {children: React.ReactNode}) {
   const [txConnected, setTxConnected] = useState(false);
   const [notifConnected, setNotifConnected] = useState(false);
   const prevUserId = useRef<string | null>(null);
+  // Screens that want to live-refresh on any transaction status change
+  // (dashboard, transactions list). Invoked on every TransactionUpdated event.
+  const updateSubscribers = useRef(new Set<() => void>());
 
   // Keep the latest toast/logout in refs so their (potentially unstable) identity
   // never forces the lifecycle effect below to re-run. Only an actual auth change
@@ -60,6 +70,7 @@ export function SignalRProvider({children}: {children: React.ReactNode}) {
       // Show toast when a transaction status changes
       const statusLabels: Record<string, string> = {
         Funded: 'Transaction funded',
+        Disputed: 'Dispute opened on transaction',
         Released: 'Funds released',
         Delivered: 'Item delivered',
         Cancelled: 'Transaction cancelled',
@@ -67,6 +78,7 @@ export function SignalRProvider({children}: {children: React.ReactNode}) {
       };
       const label = statusLabels[status] || `Status changed to ${status}`;
       toastRef.current.show(`${label} (${txId.slice(0, 8)}...)`, 'info', 5000);
+      updateSubscribers.current.forEach(cb => { try { cb(); } catch {} });
     };
 
     signalrService.onNotificationReceived = () => {
@@ -85,6 +97,12 @@ export function SignalRProvider({children}: {children: React.ReactNode}) {
       try {
         await signalrService.init();
         await signalrService.startTransactionConnection();
+        // Join the user group on the transaction hub so list/dashboard screens
+        // receive TransactionUpdated pushes for any of this user's transactions
+        // (server broadcasts to user:{userId} in addition to per-transaction groups).
+        if (user.userId) {
+          await signalrService.joinTransactionUserGroup(user.userId);
+        }
         // Start the notification hub so real-time push alerts reach the device.
         const token = await SecureStorage.getAuthToken();
         if (token && user.userId) {
@@ -99,6 +117,11 @@ export function SignalRProvider({children}: {children: React.ReactNode}) {
     // Key on the user's stable id and auth state — NOT on function/object identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoggedIn, user?.userId, isLoading]);
+
+  const subscribeTransactionUpdates = useCallback((cb: () => void) => {
+    updateSubscribers.current.add(cb);
+    return () => { updateSubscribers.current.delete(cb); };
+  }, []);
 
   const joinTransaction = useCallback(async (txId: string) => {
     await signalrService.joinTransactionGroup(txId);
@@ -122,14 +145,31 @@ export function SignalRProvider({children}: {children: React.ReactNode}) {
       joinTransaction,
       leaveTransaction,
       reconnect,
+      subscribeTransactionUpdates,
     }}>
       {children}
     </SignalRContext.Provider>
   );
 }
 
+const noopUnsubscribe = () => {};
+
+/**
+ * No-op fallback used when a screen is rendered outside a SignalRProvider (unit
+ * tests, deep links). Mirrors the navigation?.addListener?.() degradation pattern:
+ * screens work without live updates instead of throwing.
+ */
+const fallbackSignalR: SignalRContextType = {
+  isTransactionConnected: false,
+  isNotificationConnected: false,
+  joinTransaction: async () => {},
+  leaveTransaction: async () => {},
+  reconnect: async () => {},
+  subscribeTransactionUpdates: () => noopUnsubscribe,
+};
+
 export function useSignalR(): SignalRContextType {
   const ctx = useContext(SignalRContext);
-  if (!ctx) throw new Error('useSignalR must be used within SignalRProvider');
+  if (!ctx) return fallbackSignalR;
   return ctx;
 }

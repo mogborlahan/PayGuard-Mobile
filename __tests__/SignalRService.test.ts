@@ -94,16 +94,20 @@ describe('SignalRService', () => {
     expect(signalrService.isTransactionConnected).toBe(false);
   });
 
-  it('registers TransactionStatusChanged handler', async () => {
+  it('registers TransactionUpdated handler and maps payload to (id, status)', async () => {
     const handler = jest.fn();
     signalrService.onTransactionStatusChanged = handler;
 
     await signalrService.init();
     await signalrService.startTransactionConnection();
 
-    // Trigger the registered handler via the mock's on method
-    mockShared.onHandlers['TransactionStatusChanged']?.('tx-123', 'Funded');
-    expect(handler).toHaveBeenCalledWith('tx-123', 'Funded');
+    // Server publishes TransactionUpdated with { transactionId, eventType, data }
+    mockShared.onHandlers['TransactionUpdated']?.({
+      transactionId: 'tx-123',
+      eventType: 'disputed',
+      data: {status: 'Disputed'},
+    });
+    expect(handler).toHaveBeenCalledWith('tx-123', 'Disputed');
   });
 
   it('joins transaction group when connected', async () => {

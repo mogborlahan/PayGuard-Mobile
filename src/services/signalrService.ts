@@ -7,6 +7,12 @@ import {
 } from '@microsoft/signalr';
 import {getDefaultBaseUrl} from '../utils/network';
 
+export interface TransactionUpdatePayload {
+  transactionId: string;
+  eventType: string;
+  data: {status?: string; [key: string]: any};
+}
+
 export type TransactionUpdateHandler = (transactionId: string, newStatus: string) => void;
 export type NotificationHandler = () => void;
 export type ForceDisconnectHandler = (message: string) => void;
@@ -73,8 +79,10 @@ class SignalRServiceClass {
       .configureLogging(LogLevel.Warning)
       .build();
 
-    this.transactionHub.on('TransactionStatusChanged', (transactionId: string, status: string) => {
-      this.onTransactionStatusChanged?.(transactionId, status);
+    this.transactionHub.on('TransactionUpdated', (payload: TransactionUpdatePayload) => {
+      const txId = payload?.transactionId ?? '';
+      const status = payload?.data?.status ?? payload?.eventType ?? '';
+      this.onTransactionStatusChanged?.(txId, status);
     });
 
     // Server-initiated force disconnect (session revoked, concurrent login, admin action)
@@ -106,6 +114,19 @@ class SignalRServiceClass {
     if (this.transactionHub?.state === HubConnectionState.Connected) {
       try {
         await this.transactionHub.invoke('JoinTransactionGroup', transactionId);
+      } catch {}
+    }
+  }
+
+  /**
+   * Join the user-scoped group on the transaction hub so list/dashboard screens get
+   * TransactionUpdated pushes for any of this user's transactions (the server
+   * broadcasts to user:{userId} in addition to the per-transaction group).
+   */
+  async joinTransactionUserGroup(userId: string): Promise<void> {
+    if (this.transactionHub?.state === HubConnectionState.Connected) {
+      try {
+        await this.transactionHub.invoke('JoinUserGroup', userId);
       } catch {}
     }
   }

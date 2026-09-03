@@ -13,6 +13,7 @@ import EmptyState from '../../components/EmptyState';
 import TransactionTimelineModal from '../../components/TransactionTimelineModal';
 import {parseDescription, sameUser, isRefundedTxn, sellerPayout} from '../../utils/transaction';
 import {useAuth} from '../../context/AuthContext';
+import {useSignalR} from '../../context/SignalRContext';
 import {useToast} from '../../context/ToastContext';
 
 const TABS = ['All', 'Created', 'Pending', 'Funded', 'InProgress', 'Delivered', 'Released', 'Cancelled'];
@@ -28,6 +29,7 @@ function shortId(id?: string) { return id ? `${id.substring(0, 8)}...` : '-'; }
 
 export default function TransactionsScreen({navigation}: any) {
   const {activeRole, user} = useAuth();
+  const {subscribeTransactionUpdates} = useSignalR();
   const toast = useToast();
   const isBuyer = activeRole === 'Buyer';
 
@@ -89,8 +91,11 @@ export default function TransactionsScreen({navigation}: any) {
     // here without a manual pull-to-refresh. Optional-chained so screens rendered
     // without a real navigator (unit tests) degrade to mount-only loading.
     const unsub = navigation?.addListener?.('focus', () => { loadData(); });
-    return () => { mountedRef.current = false; unsub?.(); };
-  }, [loadData, navigation]);
+    // Live-refresh on SignalR transaction updates (e.g. a counterparty opens a
+    // dispute — the row must flip to Disputed without pull-to-refresh).
+    const unsubUpdates = subscribeTransactionUpdates(() => { loadData(); });
+    return () => { mountedRef.current = false; unsub?.(); unsubUpdates?.(); };
+  }, [loadData, navigation, subscribeTransactionUpdates]);
 
   const onRefresh = async () => {
     setRefreshing(true);

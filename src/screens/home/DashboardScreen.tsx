@@ -3,6 +3,7 @@ import {
   View, Text, TextInput, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Modal, ActivityIndicator,
 } from 'react-native';
 import {useAuth} from '../../context/AuthContext';
+import {useSignalR} from '../../context/SignalRContext';
 import {useToast} from '../../context/ToastContext';
 import {escrowApi} from '../../api/escrow';
 import {trustScoreApi, scoreAppealApi} from '../../api/trustScore';
@@ -26,6 +27,7 @@ function tierMeta(score: number): {label: string; color: string; light: string} 
 
 export default function DashboardScreen({navigation}: any) {
   const {user, activeRole, switchRole, refreshProfile} = useAuth();
+  const {subscribeTransactionUpdates} = useSignalR();
   const toast = useToast();
   const [recentTxns, setRecentTxns] = useState<TransactionResult[]>([]);
   const [trustDetail, setTrustDetail] = useState<TrustScoreSelfViewResponse | null>(null);
@@ -94,8 +96,11 @@ export default function DashboardScreen({navigation}: any) {
     // listener is optional-chained so screens rendered without a real navigator
     // (unit tests) degrade to mount-only loading.
     const unsub = navigation?.addListener?.('focus', () => { loadData(); });
-    return () => { mountedRef.current = false; unsub?.(); };
-  }, [loadData, refreshProfile, navigation]);
+    // Live-refresh on SignalR transaction updates (e.g. the buyer opens a dispute on
+    // their own device — this dashboard must flip the card to Disputed immediately).
+    const unsubUpdates = subscribeTransactionUpdates(() => { loadData(); });
+    return () => { mountedRef.current = false; unsub?.(); unsubUpdates?.(); };
+  }, [loadData, refreshProfile, navigation, subscribeTransactionUpdates]);
 
   const onRefresh = async () => {
     setRefreshing(true);
