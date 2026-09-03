@@ -84,8 +84,13 @@ export default function TransactionsScreen({navigation}: any) {
       await loadData();
       if (mountedRef.current) setLoading(false);
     })();
-    return () => { mountedRef.current = false; };
-  }, [loadData]);
+    // Re-load whenever the list regains focus (returning from the detail screen):
+    // a dispatch/delivery/refund performed on the detail screen must be reflected
+    // here without a manual pull-to-refresh. Optional-chained so screens rendered
+    // without a real navigator (unit tests) degrade to mount-only loading.
+    const unsub = navigation?.addListener?.('focus', () => { loadData(); });
+    return () => { mountedRef.current = false; unsub?.(); };
+  }, [loadData, navigation]);
 
   const onRefresh = async () => {
     setRefreshing(true);

@@ -73,6 +73,7 @@ jest.mock('../src/api/trustScore', () => ({
 jest.mock('../src/api/paymentLink', () => ({
   paymentLinkApi: {
     get: jest.fn().mockResolvedValue(null),
+    getAnalytics: jest.fn().mockResolvedValue(null),
     decline: jest.fn().mockResolvedValue({}),
     redeem: jest.fn().mockResolvedValue({}),
   },

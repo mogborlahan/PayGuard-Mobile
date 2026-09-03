@@ -42,6 +42,15 @@ export default function DashboardScreen({navigation}: any) {
   const [verifyingLink, setVerifyingLink] = useState(false);
   const mountedRef = useRef(true);
 
+  // ── Escrow value visibility + seller release flow state ─────────────
+  const [escrowHidden, setEscrowHidden] = useState(false);
+  const [releaseTxn, setReleaseTxn] = useState<TransactionResult | null>(null);
+  const [releaseRef, setReleaseRef] = useState('');
+  const [releasePassword, setReleasePassword] = useState('');
+  const [releasing, setReleasing] = useState(false);
+  const [releaseError, setReleaseError] = useState('');
+  const initialProfileRef = useRef(false);
+
   const isKycVerified = kycComplete(user);
 
   const loadData = useCallback(async () => {
@@ -71,13 +80,22 @@ export default function DashboardScreen({navigation}: any) {
         // Pull the freshest profile BEFORE the first paint so a verified user's KYC
         // status is never rendered as "Incomplete" — the login response carries no
         // kycStatus, so painting first would flash the "Complete KYC" banner.
-        await refreshProfile();
+        if (!initialProfileRef.current) {
+          initialProfileRef.current = true;
+          await refreshProfile();
+        }
       } finally {
         if (mountedRef.current) setLoading(false);
       }
     })();
-    return () => { mountedRef.current = false; };
-  }, [loadData, refreshProfile]);
+    // Re-load whenever the dashboard regains focus (returning from the detail
+    // screen, switching tabs): a dispatch/delivery/refund that happened on the
+    // detail screen must show up here WITHOUT a manual pull-to-refresh. The
+    // listener is optional-chained so screens rendered without a real navigator
+    // (unit tests) degrade to mount-only loading.
+    const unsub = navigation?.addListener?.('focus', () => { loadData(); });
+    return () => { mountedRef.current = false; unsub?.(); };
+  }, [loadData, refreshProfile, navigation]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -175,6 +193,58 @@ export default function DashboardScreen({navigation}: any) {
       setAppealText('');
     } catch {
       toast.show('Failed to submit appeal', 'error');
+    }
+  };
+
+  // ── Release Payment (seller, Delivered) ─────────────────────────────
+  // The dashboard CTA no longer dumps the seller onto the "Details & Delivery"
+  // page: it verifies the transaction is actually Delivered with no open
+  // dispute, then triggers the funds release right here. The backend stays the
+  // authority (the F# state machine rejects release while a dispute is open).
+  const handleReleaseTap = async (t: TransactionResult) => {
+    let fresh;
+    try {
+      fresh = await escrowApi.getDetail(t.id);
+    } catch {
+      toast.show('Could not verify this transaction. Pull to refresh and try again.', 'error');
+      return;
+    }
+    const disputed = !!(fresh?.disputeId) || fresh?.status === 'Disputed' || fresh?.status === 'UnderReview';
+    if (disputed) {
+      toast.show('A dispute is open on this item — release is on hold until it is resolved.', 'warning');
+      navigation.navigate('Disputes');
+      return;
+    }
+    if (fresh?.status !== 'Delivered') {
+      toast.show('Funds can only be released after the buyer confirms delivery.', 'warning');
+      onRefresh();
+      return;
+    }
+    setReleaseTxn(t);
+    setReleaseRef('');
+    setReleasePassword('');
+    setReleaseError('');
+  };
+
+  const handleReleaseSubmit = async () => {
+    if (!releaseTxn) return;
+    if (!releaseRef.trim() || !releasePassword.trim()) {
+      setReleaseError('Settlement reference and account password are required');
+      return;
+    }
+    setReleasing(true);
+    setReleaseError('');
+    try {
+      await escrowApi.release(releaseTxn.id, {settlementReference: releaseRef.trim()}, releasePassword);
+      toast.show('Funds released to your bank account!', 'success');
+      setReleaseTxn(null);
+      setReleaseRef('');
+      setReleasePassword('');
+      await onRefresh();
+    } catch (e: any) {
+      setReleaseError(e?.response?.data?.error || e?.message || 'Release failed');
+    } finally {
+      setReleasing(false);
     }
   };
 
@@ -287,12 +357,24 @@ export default function DashboardScreen({navigation}: any) {
         <View style={styles.heroGlow} />
         <View style={styles.heroTop}>
           <Text style={styles.heroLabel}>Active Escrow Value</Text>
-          <View style={styles.heroBadge}>
-            <Icons.Shield size={11} color={Colors.accent} />
-            <Text style={styles.heroBadgeText}>{activeTxns.length} active</Text>
+          <View style={styles.heroTopRight}>
+            <View style={styles.heroBadge}>
+              <Icons.Shield size={11} color={Colors.accent} />
+              <Text style={styles.heroBadgeText}>{activeTxns.length} active</Text>
+            </View>
+            {/* Hide/show toggle for the active escrow value */}
+            <TouchableOpacity
+              style={styles.heroHideBtn}
+              onPress={() => setEscrowHidden(v => !v)}
+              hitSlop={TouchSlop.compact}
+              accessibilityLabel={escrowHidden ? 'Show escrow value' : 'Hide escrow value'}>
+              {escrowHidden
+                ? <Icons.EyeOff size={15} color={Colors.dark.textMuted} />
+                : <Icons.Eye size={15} color={Colors.dark.textMuted} />}
+            </TouchableOpacity>
           </View>
         </View>
-        <Text style={styles.heroAmount}>{formatMoney(fundsInEscrow)}</Text>
+        <Text style={styles.heroAmount}>{escrowHidden ? '••••••••••' : formatMoney(fundsInEscrow)}</Text>
         <Text style={styles.heroMicrocopy}>Held securely with our licensed banking partners</Text>
 
         {/* Pending Escrow strip — created-but-unfunded escrows awaiting deposit */}
@@ -336,20 +418,22 @@ export default function DashboardScreen({navigation}: any) {
       {!isBuyer && analytics && (
         <>
           <Text style={styles.sectionTitle}>Escrow Analytics</Text>
-          <View style={styles.analyticsGrid}>
+          {/* Horizontal scroll strip so the analytics never crowd the layout */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.analyticsScroller}
+            contentContainerStyle={styles.analyticsRow}>
+            {/* Total Links + Active merged into a single card */}
             <View style={styles.analyticsCard}>
               <Icons.PaymentLinks size={14} color={Colors.info} />
               <Text style={styles.analyticsValue}>{analytics.totalLinks || 0}</Text>
               <Text style={styles.analyticsLabel}>Total Links</Text>
-            </View>
-            <View style={styles.analyticsCard}>
-              <Icons.Transactions size={14} color={Colors.success} />
-              <Text style={styles.analyticsValue}>{analytics.activeLinks || 0}</Text>
-              <Text style={styles.analyticsLabel}>Active</Text>
+              <Text style={styles.analyticsSub}>{analytics.activeLinks || 0} active now</Text>
             </View>
             <View style={styles.analyticsCard}>
               <Icons.TrendingUp size={14} color={Colors.warning} />
-              <Text style={styles.analyticsValue}>{analytics.conversionRate != null ? ((analytics.conversionRate) * 100).toFixed(1) + '%' : '-'}</Text>
+              <Text style={styles.analyticsValue}>{analytics.conversionRate != null ? analytics.conversionRate.toFixed(1) + '%' : '-'}</Text>
               <Text style={styles.analyticsLabel}>Conversion</Text>
             </View>
             <View style={styles.analyticsCard}>
@@ -357,7 +441,7 @@ export default function DashboardScreen({navigation}: any) {
               <Text style={styles.analyticsValue}>{formatMoney(analytics.totalVolume || 0)}</Text>
               <Text style={styles.analyticsLabel}>Volume</Text>
             </View>
-          </View>
+          </ScrollView>
         </>
       )}
 
@@ -406,6 +490,10 @@ export default function DashboardScreen({navigation}: any) {
                         // the focus param (that left 'Start Delivery' just
                         // showing the detail page and no dispatch form).
                         e?.stopPropagation?.();
+                        // 'Release Payment' is handled in place on the dashboard
+                        // (dispute check + release modal) — it must NOT route to
+                        // the "Details & Delivery" page.
+                        if (action.focus === 'release') { handleReleaseTap(t); return; }
                         openDetail(action.focus);
                       }}>
                       <Text style={styles.txnCtaText}>{action.label}</Text>
@@ -714,6 +802,38 @@ export default function DashboardScreen({navigation}: any) {
           </View>
         </TouchableOpacity>
       </Modal>
+
+      {/* Release Funds Modal — seller triggers the release from the dashboard
+          (no open dispute confirmed) without leaving the active-transactions list */}
+      <Modal visible={!!releaseTxn} transparent animationType="fade" onRequestClose={() => setReleaseTxn(null)}>
+        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => !releasing && setReleaseTxn(null)}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Release Funds</Text>
+            <Text style={styles.modalDesc}>
+              {releaseTxn
+                ? `No dispute is open on "${itemNameOf(releaseTxn)}". Enter your settlement reference and password to release ${formatMoney(sellerPayout(releaseTxn))} to your bank account.`
+                : ''}
+            </Text>
+            <TextInput style={styles.input} value={releaseRef} onChangeText={setReleaseRef}
+              placeholder="Settlement reference" placeholderTextColor={Colors.dark.textMuted}
+              autoCapitalize="none" autoCorrect={false} />
+            <TextInput style={styles.input} value={releasePassword} onChangeText={setReleasePassword}
+              placeholder="Account password (authorizes this release)" placeholderTextColor={Colors.dark.textMuted}
+              secureTextEntry autoCapitalize="none" />
+            {releaseError ? (
+              <View style={styles.releaseErrorBox}><Text style={styles.releaseErrorText}>{releaseError}</Text></View>
+            ) : null}
+            <View style={styles.modalActions}>
+              <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setReleaseTxn(null)} disabled={releasing}>
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.modalDoneBtn} onPress={handleReleaseSubmit} disabled={releasing}>
+                {releasing ? <ActivityIndicator color="#000" size="small" /> : <Text style={styles.modalDoneText}>Release Funds</Text>}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </ScrollView>
   );
 }
@@ -746,9 +866,11 @@ const styles = StyleSheet.create({
   heroCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.xl, overflow: 'hidden'},
   heroGlow: {position: 'absolute', top: -60, right: -60, width: 180, height: 180, borderRadius: 90, backgroundColor: 'rgba(212,175,55,0.08)'},
   heroTop: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.sm},
+  heroTopRight: {flexDirection: 'row', alignItems: 'center', gap: 8},
   heroLabel: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5},
   heroBadge: {flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: Colors.accentLight, borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4},
   heroBadgeText: {fontSize: FontSize.xs, color: Colors.accent, fontWeight: '700'},
+  heroHideBtn: {width: 30, height: 30, borderRadius: 15, backgroundColor: Colors.dark.bgSecondary, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: Colors.dark.border},
   pendingEscrowStrip: {flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(212,175,55,0.08)', borderRadius: Radius.md, paddingHorizontal: 12, paddingVertical: 8, marginBottom: Spacing.lg},
   pendingEscrowText: {flex: 1, fontSize: FontSize.xs, color: Colors.dark.textSecondary, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5},
   pendingEscrowValue: {fontSize: FontSize.md, fontWeight: '700', color: Colors.warning},
@@ -761,11 +883,15 @@ const styles = StyleSheet.create({
   heroStatRow: {flexDirection: 'row', alignItems: 'center', gap: 5},
   heroStatValue: {fontSize: FontSize.lg, fontWeight: '700', color: Colors.dark.text},
 
-  // Analytics
-  analyticsGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.xl},
-  analyticsCard: {width: '47%', backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.xl, padding: Spacing.md, alignItems: 'center', gap: 4},
+  // Analytics — horizontal scroll strip; Total Links + Active merged into one card
+  analyticsScroller: {marginBottom: Spacing.xl},
+  analyticsRow: {gap: Spacing.sm, paddingRight: Spacing.sm},
+  analyticsCard: {width: 200, backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.xl, padding: Spacing.md, alignItems: 'center', gap: 4},
   analyticsValue: {fontSize: FontSize.lg, fontWeight: '700', color: Colors.dark.text},
   analyticsLabel: {fontSize: 10, color: Colors.dark.textMuted, textTransform: 'uppercase', letterSpacing: 0.5},
+  analyticsSub: {fontSize: 10, color: Colors.success, fontWeight: '600'},
+  releaseErrorBox: {backgroundColor: Colors.dangerLight, borderRadius: Radius.md, padding: Spacing.md, marginBottom: Spacing.sm},
+  releaseErrorText: {color: Colors.danger, fontSize: FontSize.sm},
 
   // Quick actions
   sectionTitle: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: Spacing.md},

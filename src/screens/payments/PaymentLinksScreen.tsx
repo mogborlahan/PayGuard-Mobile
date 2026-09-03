@@ -115,7 +115,12 @@ export default function PaymentLinksScreen({navigation}: any) {
     });
   };
 
-  const conversionRate = analytics ? ((analytics.conversionRate || 0) * 100).toFixed(1) + '%' : '-';
+  // conversionRate arrives from the backend ALREADY as a percentage (0-100),
+  // so it must be rendered as-is — multiplying by 100 again shows 5000% for a
+  // single 50% conversion (see DashboardScreen analytics too).
+  const conversionRate = analytics && analytics.conversionRate != null
+    ? analytics.conversionRate.toFixed(1) + '%'
+    : '-';
 
   if (loading) {
     return (
@@ -473,7 +478,7 @@ export default function PaymentLinksScreen({navigation}: any) {
                   <Text style={styles.linkDesc} numberOfLines={1}>{parsed.text}</Text>
                 </View>
                 <View style={styles.linkMetaRow}>
-                  <Text style={styles.linkAmount}>{formatAmount(link.totalPrice)}</Text>
+                  <Text style={styles.linkAmount}>{formatAmount(link.sellerPayout != null ? link.sellerPayout : link.totalPrice)}</Text>
                   <View style={[styles.statusBadge, {backgroundColor: statusColor(link.status) + '20'}]}>
                     <Text style={[styles.statusText, {color: statusColor(link.status)}]}>
                       {statusLabel(link.status)}
