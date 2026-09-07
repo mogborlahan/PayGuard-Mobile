@@ -2,8 +2,13 @@
  * @format
  *
  * Verifies the FAB / hamburger navigation contract:
- *  - tapping any FAB item routes to that section's DEFAULT (root) page, even
- *    when tapped from a deep screen inside the section's stack, and
+ *  - the FAB is HIDDEN on FLOW screens (details, chat, payment, KYC, settings —
+ *    pages with bottom-edge controls of their own), and reappears once the user
+ *    backs out to the section root;
+ *  - section pages — every stack root, plus the Escrow links (PaymentLinks) and
+ *    Profile — keep the FAB for quick tab jumps;
+ *  - from a section root, tapping any FAB item routes to that section's DEFAULT
+ *    (root) page, and
  *  - tapping any More menu item resets the More stack to [MoreMenu, target]
  *    so back navigation never lands on intermediate screens.
  *
@@ -18,6 +23,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import {Text} from 'react-native';
 import {NavigationContainer, createNavigationContainerRef} from '@react-navigation/native';
 import MainTabs from '../src/navigation/MainTabs';
+import {ThemeProvider} from '../src/context/ThemeContext';
 
 // ── Native-module mocks ────────────────────────────────────────────────
 // NOTE: react-native-safe-area-context and react-native-svg are NOT mocked —
@@ -99,6 +105,19 @@ function pressFab(label: string) {
   });
 }
 
+// The accessibilityLabel is mirrored onto several descendants of the FAB
+// TouchableOpacity, so assert visibility with 0 (hidden) vs >0 (present).
+function fabVisible() {
+  return tree.root.findAllByProps({accessibilityLabel: 'Open navigation menu'}).length > 0;
+}
+
+async function goBack() {
+  ReactTestRenderer.act(() => {
+    navRef.goBack();
+  });
+  await flush();
+}
+
 // Walk up from the matching menu Text to the TouchableOpacity carrying onPress.
 function pressMoreMenuItem(title: string) {
   const text = tree.root.findAll(
@@ -115,9 +134,11 @@ async function renderApp() {
   await ReactTestRenderer.act(async () => {
     navRef = createNavigationContainerRef();
     tree = ReactTestRenderer.create(
-      <NavigationContainer ref={navRef}>
-        <MainTabs />
-      </NavigationContainer>,
+      <ThemeProvider>
+        <NavigationContainer ref={navRef}>
+          <MainTabs />
+        </NavigationContainer>
+      </ThemeProvider>,
     );
     await new Promise<void>(r => setTimeout(() => r(), 20));
   });
@@ -148,8 +169,10 @@ async function buildDeepDisputes() {
 }
 
 async function buildDeepMore() {
+  // Tests share one live navigator (beforeAll renders once), so always start
+  // from a pristine [MoreMenu] — later pushes then stack exactly as expected.
   ReactTestRenderer.act(() => {
-    navRef.navigate('More');
+    navRef.navigate('More', {screen: 'MoreMenu', pop: true});
   });
   await flush();
   ReactTestRenderer.act(() => {
@@ -163,7 +186,7 @@ async function buildDeepMore() {
 }
 
 // ── Tests ───────────────────────────────────────────────────────────────
-describe('FAB navigation — always lands on the section default page', () => {
+describe('FAB nav — hidden on pushed screens, present at roots, defaults from roots', () => {
   beforeAll(async () => {
     await renderApp();
   });
@@ -172,61 +195,94 @@ describe('FAB navigation — always lands on the section default page', () => {
     await flush();
   });
 
-  it('Home FAB from a deep Transactions screen returns to the Home tab', async () => {
+  it('disappears on a pushed TransactionDetail and returns after back to the list', async () => {
     await buildDeepTransactions();
     expect(nestedIndex('Transactions')).toBe(1);
+    expect(fabVisible()).toBe(false); // never covers bottom controls on details
+
+    await goBack(); // the screen's own back affordance -> stack root
+    expect(nestedIndex('Transactions')).toBe(0);
+    expect(fabVisible()).toBe(true);
+  });
+
+  it('Home FAB from the Transactions list root returns to the Home tab', async () => {
+    await buildDeepTransactions();
+    await goBack();
 
     pressFab('Navigate to Home');
     await flush();
     expect(navRef.getRootState().index).toBe(0); // Home is tab index 0
   });
 
-  it('Transactions FAB pops a deep TransactionDetail back to TransactionsList', async () => {
-    await buildDeepTransactions();
-    expect(nestedIndex('Transactions')).toBe(1);
-
-    pressFab('Navigate to Transactions');
-    await flush();
-    expect(nestedIndex('Transactions')).toBe(0);
-    expect(nestedNames('Transactions')).toEqual(['TransactionsList']);
-  });
-
-  it('Disputes FAB pops a deep DisputeDetail back to DisputesList', async () => {
-    await buildDeepDisputes();
-    expect(nestedIndex('Disputes')).toBe(1);
-
+  it('Disputes FAB from the Home root lands on DisputesList', async () => {
     pressFab('Navigate to Disputes');
     await flush();
-    expect(nestedIndex('Disputes')).toBe(0);
     expect(nestedNames('Disputes')).toEqual(['DisputesList']);
+    expect(nestedIndex('Disputes')).toBe(0);
   });
 
-  it('Escrow FAB resets a deep More stack to [MoreMenu, PaymentLinks]', async () => {
+  it('FAB → Transactions from Home lands on the list root with the FAB present', async () => {
+    // The exact flow that regressed on device: expand the menu, tap
+    // "Transactions", and the page must land on the list ROOT (closing the menu,
+    // FAB visible, header back button available) — never a stranded stack
+    // position with neither a FAB nor a back button.
+    pressFab('Open navigation menu');
+    await flush();
+    pressFab('Navigate to Transactions');
+    await flush(200); // menu was open, so go() navigates after its 120ms reveal delay
+    expect(nestedNames('Transactions')).toEqual(['TransactionsList']);
+    expect(nestedIndex('Transactions')).toBe(0);
+    expect(fabVisible()).toBe(true);
+  });
+
+  it('deep DisputeDetail hides the FAB until backed out to the list', async () => {
+    await buildDeepDisputes();
+    expect(nestedIndex('Disputes')).toBe(1);
+    expect(fabVisible()).toBe(false);
+
+    await goBack();
+    expect(nestedIndex('Disputes')).toBe(0);
+    expect(fabVisible()).toBe(true);
+  });
+
+  it('More FAB is hidden deep in the More stack and resets from the menu root', async () => {
     await buildDeepMore();
     expect(nestedNames('More')).toEqual(['MoreMenu', 'Kyc', 'Notifications']);
+    expect(fabVisible()).toBe(false);
 
-    pressFab('Navigate to Escrow');
-    await flush();
-    expect(nestedNames('More')).toEqual(['MoreMenu', 'PaymentLinks']);
-    expect(nestedIndex('More')).toBe(1);
-  });
-
-  it('Profile FAB resets a deep More stack to [MoreMenu, Profile]', async () => {
-    await buildDeepMore();
-
-    pressFab('Navigate to Profile');
-    await flush();
-    expect(nestedNames('More')).toEqual(['MoreMenu', 'Profile']);
-    expect(nestedIndex('More')).toBe(1);
-  });
-
-  it('More FAB resets a deep More stack back to the menu root', async () => {
-    await buildDeepMore();
+    await goBack(); // Notifications -> Kyc
+    await goBack(); // Kyc -> MoreMenu root
+    expect(nestedNames('More')).toEqual(['MoreMenu']);
+    expect(fabVisible()).toBe(true);
 
     pressFab('Navigate to More');
     await flush();
     expect(nestedNames('More')).toEqual(['MoreMenu']);
     expect(nestedIndex('More')).toBe(0);
+  });
+
+  it('Escrow FAB from the More menu root resets to [MoreMenu, PaymentLinks]', async () => {
+    await buildDeepMore();
+    await goBack();
+    await goBack();
+
+    pressFab('Navigate to Escrow');
+    await flush();
+    expect(nestedNames('More')).toEqual(['MoreMenu', 'PaymentLinks']);
+    expect(nestedIndex('More')).toBe(1);
+    expect(fabVisible()).toBe(true); // Escrow (payment links) is a section page — FAB stays
+  });
+
+  it('Profile FAB from the More menu root resets to [MoreMenu, Profile]', async () => {
+    await buildDeepMore();
+    await goBack();
+    await goBack();
+
+    pressFab('Navigate to Profile');
+    await flush();
+    expect(nestedNames('More')).toEqual(['MoreMenu', 'Profile']);
+    expect(nestedIndex('More')).toBe(1);
+    expect(fabVisible()).toBe(true); // Profile is a section page — FAB stays
   });
 });
 
@@ -239,8 +295,13 @@ describe('More menu items — reset stack so back lands on the menu root', () =>
     await flush();
   });
 
+  // Land on the More menu ROOT directly (use the FAB's More item or the More
+  // tab; pushing flow screens from the menu hides the FAB, so pop back to the
+  // menu root rather than reaching it through a flow screen).
   async function goToMoreMenu() {
-    pressFab('Navigate to More');
+    ReactTestRenderer.act(() => {
+      navRef.navigate('More', {screen: 'MoreMenu', pop: true});
+    });
     await flush();
     expect(nestedNames('More')).toEqual(['MoreMenu']);
   }
@@ -294,9 +355,11 @@ describe('More menu items — reset stack so back lands on the menu root', () =>
   });
 
   it('tapping a More menu item when the stack is already deep still resets it', async () => {
-    // Build a deep More stack, then go home to the menu and tap an item.
+    // Build a deep More stack, back out to the menu, then tap an item.
     await buildDeepMore();
-    await goToMoreMenu();
+    await goBack();
+    await goBack();
+    expect(nestedNames('More')).toEqual(['MoreMenu']);
 
     pressMoreMenuItem('KYC Verification');
     await flush();

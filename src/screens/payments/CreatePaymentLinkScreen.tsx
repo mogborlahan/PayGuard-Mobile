@@ -9,6 +9,10 @@ import {escrowApi} from '../../api/escrow';
 import {paymentLinkApi} from '../../api/paymentLink';
 import {Icons} from '../../icons';
 import {Colors, Spacing, FontSize, Radius, TouchSlop} from '../../theme';
+import {useTheme} from '../../context/ThemeContext';
+import {useThemedStyles} from '../../theme/useThemedStyles';
+import type {ThemeTokens} from '../../theme';
+import {useSnapStrip} from '../../hooks/useSnapStrip';
 
 const CATEGORIES = ['Electronics','Fashion','Services','Vehicles','RealEstate','Food','Other'];
 const INSPECTION_OPTIONS = [
@@ -25,6 +29,8 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
   const {user, activeRole} = useAuth();
   const toast = useToast();
   const notice = useNotice();
+  const {colors} = useTheme();
+  const styles = useThemedStyles(makeStyles);
 
   // Step tracking
   const [step, setStep] = useState<Step>('verify-buyer');
@@ -41,6 +47,18 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
   // exactly 9 chars + checksum, which a GUID fails with 400).
   const [buyerPublicId, setBuyerPublicId] = useState('');
 
+  // Explicit link classification (spec §5.3): Directed = locked to a specific
+  // intended buyer; Open = any verified buyer may claim (first valid claim wins).
+  const [linkType, setLinkType] = useState<'Directed' | 'Open'>('Directed');
+  const selectLinkType = useCallback((t: 'Directed' | 'Open') => {
+    setLinkType(t);
+    if (t === 'Open') {
+      setVerifiedBuyer(null);
+      setBuyerPublicId('');
+      setEscrowIdInput('');
+    }
+  }, []);
+
   // Step 2: Create link form
   const [title, setTitle] = useState('');
   const [detailedDesc, setDetailedDesc] = useState('');
@@ -54,6 +72,10 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
   const [submitting, setSubmitting] = useState(false);
   const [createdUrl, setCreatedUrl] = useState<string | null>(null);
   const [showCopyModal, setShowCopyModal] = useState(false);
+
+  // Scroll-snap for the category + inspection-option chip strips
+  const categorySnap = useSnapStrip(0);
+  const inspectionSnap = useSnapStrip(0);
 
   const isKycOk = !!user?.kycEscrowId;
 
@@ -97,7 +119,8 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
 
   // Step 2: Create link
   const handleCreate = useCallback(async () => {
-    if (!verifiedBuyer) { toast.warning('Please verify the buyer first'); return; }
+    const isOpen = linkType === 'Open';
+    if (!isOpen && !verifiedBuyer) { toast.warning('Please verify the intended buyer first'); return; }
     if (!title.trim()) { toast.warning('Item title is required'); return; }
     if (priceNum <= 0) { toast.warning('Price must be positive'); return; }
     if (imageUrls.length === 0) { toast.warning('Please add at least 1 product image URL'); return; }
@@ -115,11 +138,14 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
         quantity: qtyNum,
         unitPrice: priceNum,
         currency: 'NGN',
-        expiresAt: new Date(Date.now() + 30 * 86400000).toISOString(),
+        // OPEN links omit an expiry so the server applies the shorter OPEN default
+        // (24h) and hard cap; DIRECTED links keep the 30-day client default.
+        expiresAt: isOpen ? undefined : new Date(Date.now() + 30 * 86400000).toISOString(),
         inspectionWindowHours: inspection,
         deliveryFee: deliveryNum,
         imageUrls: imageUrls.filter(Boolean),
-        buyerPublicId,
+        linkType,
+        buyerPublicId: isOpen ? undefined : buyerPublicId,
       } as any);
       setCreatedUrl(result.shareUrl);
       setShowCopyModal(true);
@@ -129,7 +155,7 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
     } finally {
       setSubmitting(false);
     }
-  }, [verifiedBuyer, buyerPublicId, title, detailedDesc, category, priceNum, qtyNum, deliveryNum, inspection, imageUrls, toast, notice]);
+  }, [verifiedBuyer, buyerPublicId, linkType, title, detailedDesc, category, priceNum, qtyNum, deliveryNum, inspection, imageUrls, toast, notice]);
 
   const addImageUrl = () => {
     const url = imageInput.trim();
@@ -154,7 +180,8 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
     return (
       <View style={styles.container}>
         <View style={styles.content}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}
+            accessibilityRole="button" accessibilityLabel="Go back">
             <Icons.ArrowLeft size={20} color={Colors.accent} />
           </TouchableOpacity>
           <View style={styles.successCard}>
@@ -169,11 +196,12 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
             <View style={styles.successActions}>
               <TouchableOpacity style={styles.copyBtn} onPress={() => {
                 notice.success('Copied', 'Link copied to clipboard');
-              }}>
-                <Icons.Copy size={16} color="#000" />
+              }} accessibilityRole="button" accessibilityLabel="Copy payment link">
+                <Icons.Copy size={16} color={colors.onAccent} />
                 <Text style={styles.copyBtnText}>Copy Link</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.doneBtn} onPress={() => navigation.navigate('PaymentLinks')}>
+              <TouchableOpacity style={styles.doneBtn} onPress={() => navigation.navigate('PaymentLinks')}
+                accessibilityRole="button" accessibilityLabel="View all links">
                 <Text style={styles.doneBtnText}>View All Links</Text>
               </TouchableOpacity>
             </View>
@@ -188,14 +216,16 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
     return (
       <View style={styles.container}>
         <View style={styles.content}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}
+            accessibilityRole="button" accessibilityLabel="Go back">
             <Icons.ArrowLeft size={20} color={Colors.accent} />
           </TouchableOpacity>
           <View style={styles.centerCard}>
             <Icons.Shield size={48} color={Colors.warning} />
             <Text style={styles.centerTitle}>Seller Role Required</Text>
             <Text style={styles.centerDesc}>Switch to Seller role to create payment links.</Text>
-            <TouchableOpacity style={styles.primaryBtn} onPress={() => navigation.goBack()}>
+            <TouchableOpacity style={styles.primaryBtn} onPress={() => navigation.goBack()}
+              accessibilityRole="button" accessibilityLabel="Go back">
               <Text style={styles.primaryBtnText}>Go Back</Text>
             </TouchableOpacity>
           </View>
@@ -208,16 +238,17 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {/* Header */}
       <View style={styles.headerRow}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}
+          accessibilityRole="button" accessibilityLabel="Go back">
           <Icons.ArrowLeft size={20} color={Colors.accent} />
         </TouchableOpacity>
         <View style={styles.headerTextWrap}>
           <Text style={styles.title}>
-            {step === 'verify-buyer' ? 'Verify Buyer' : 'Generate Escrow Link'}
+            {step === 'verify-buyer' ? 'Link Type & Buyer' : 'Generate Escrow Link'}
           </Text>
           <Text style={styles.subtitle}>
             {step === 'verify-buyer'
-              ? 'Enter the buyer EscrowID to verify they are on the platform'
+              ? 'Choose Directed (locked to a buyer) or Open (anyone can claim), then verify the buyer for Directed links'
               : 'Fill in the item details to create a payment link'}
           </Text>
         </View>
@@ -229,7 +260,7 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
           {step === 'verify-buyer' ? (
             <Text style={styles.stepDotText}>1</Text>
           ) : (
-            <Icons.Check size={12} color="#000" />
+            <Icons.Check size={12} color={colors.onAccent} />
           )}
         </View>
         <View style={styles.stepLine} />
@@ -238,79 +269,111 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
         </View>
       </View>
 
-      {/* ──────── STEP 1: Verify Buyer ──────── */}
+      {/* ──────── STEP 1: Link Type & (Directed) Buyer ──────── */}
       {step === 'verify-buyer' && (
         <>
           <View style={styles.verifyCard}>
             <Icons.Users size={20} color={Colors.accent} />
-            <Text style={styles.verifyCardTitle}>Verify Buyer</Text>
+            <Text style={styles.verifyCardTitle}>Link Type</Text>
             <Text style={styles.verifyCardDesc}>
-              Enter the EscrowID to verify the buyer is on the platform and view their trust score before creating a payment link.
+              Directed links are locked to one intended buyer (recommended). Open links can be claimed by the first verified buyer who accepts them — they expire sooner (24h default) and redemption is rate-limited.
             </Text>
 
-            <Text style={styles.inputLabel}>Buyer EscrowID *</Text>
-            <TextInput style={[styles.input, styles.monoInput]}
-              placeholder="e.g. 7K4M-8QRT-C"
-              autoCapitalize="characters"
-              autoCorrect={false}
-              value={escrowIdInput}
-              onChangeText={setEscrowIdInput}
-              onSubmitEditing={handleVerifyBuyer}
-              placeholderTextColor={Colors.dark.textMuted} />
+            <View style={styles.row}>
+              <TouchableOpacity style={[styles.chip, {flex: 1}, linkType === 'Directed' && styles.chipActive]}
+                onPress={() => selectLinkType('Directed')} hitSlop={TouchSlop.compact}
+                accessibilityRole="button" accessibilityState={{selected: linkType === 'Directed'}}
+                accessibilityLabel="Directed escrow link">
+                <Text style={[styles.chipText, linkType === 'Directed' && styles.chipTextActive]}>Directed</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.chip, {flex: 1}, linkType === 'Open' && styles.chipActive]}
+                onPress={() => selectLinkType('Open')} hitSlop={TouchSlop.compact}
+                accessibilityRole="button" accessibilityState={{selected: linkType === 'Open'}}
+                accessibilityLabel="Open escrow link">
+                <Text style={[styles.chipText, linkType === 'Open' && styles.chipTextActive]}>Open</Text>
+              </TouchableOpacity>
+            </View>
 
-            {verifiedBuyer && (
-              <View style={styles.verifiedBanner}>
-                <View style={styles.verifiedAvatar}>
-                  <Text style={styles.verifiedAvatarText}>
-                    {((verifiedBuyer.firstName?.[0] || 'B') + (verifiedBuyer.lastName?.[0] || '')).toUpperCase()}
-                  </Text>
-                </View>
-                <View style={styles.verifiedInfo}>
-                  <Text style={styles.verifiedName}>
-                    {verifiedBuyer.firstName} {verifiedBuyer.lastName}
-                  </Text>
-                  <View style={styles.verifiedTrustRow}>
-                    <Text style={styles.verifiedTrustLabel}>Trust Score: </Text>
-                    <Text style={[styles.verifiedTrustValue, {color: trustBandColor(verifiedBuyer.trustBand)}]}>
-                      {Math.round(verifiedBuyer.trustScore)}
-                    </Text>
-                    <View style={[styles.trustBadge, {backgroundColor: trustBandColor(verifiedBuyer.trustBand) + '20', borderColor: trustBandColor(verifiedBuyer.trustBand)}]}>
-                      <Text style={[styles.trustBadgeText, {color: trustBandColor(verifiedBuyer.trustBand)}]}>
-                        {verifiedBuyer.trustBand}
+            {linkType === 'Open' ? (
+              <Text style={styles.verifyCardDesc}>
+                No buyer is locked. Share the link anywhere — the first verified buyer who accepts it becomes the buyer.
+              </Text>
+            ) : (
+              <>
+                <Text style={styles.inputLabel}>Intended Buyer EscrowID *</Text>
+                <TextInput style={[styles.input, styles.monoInput]}
+                  placeholder="e.g. 7K4M-8QRT-C"
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  value={escrowIdInput}
+                  onChangeText={setEscrowIdInput}
+                  onSubmitEditing={handleVerifyBuyer}
+                  placeholderTextColor={colors.textMuted} />
+
+                {verifiedBuyer && (
+                  <View style={styles.verifiedBanner}>
+                    <View style={styles.verifiedAvatar}>
+                      <Text style={styles.verifiedAvatarText}>
+                        {((verifiedBuyer.firstName?.[0] || 'B') + (verifiedBuyer.lastName?.[0] || '')).toUpperCase()}
                       </Text>
                     </View>
+                    <View style={styles.verifiedInfo}>
+                      <Text style={styles.verifiedName}>
+                        {verifiedBuyer.firstName} {verifiedBuyer.lastName}
+                      </Text>
+                      <View style={styles.verifiedTrustRow}>
+                        <Text style={styles.verifiedTrustLabel}>Trust Score: </Text>
+                        <Text style={[styles.verifiedTrustValue, {color: trustBandColor(verifiedBuyer.trustBand)}]}>
+                          {Math.round(verifiedBuyer.trustScore)}
+                        </Text>
+                        <View style={[styles.trustBadge, {backgroundColor: trustBandColor(verifiedBuyer.trustBand) + '20', borderColor: trustBandColor(verifiedBuyer.trustBand)}]}>
+                          <Text style={[styles.trustBadgeText, {color: trustBandColor(verifiedBuyer.trustBand)}]}>
+                            {verifiedBuyer.trustBand}
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+                    <View style={styles.verifiedCheck}>
+                      <Icons.CheckCircle size={20} color={Colors.success} />
+                    </View>
                   </View>
-                </View>
-                <View style={styles.verifiedCheck}>
-                  <Icons.CheckCircle size={20} color={Colors.success} />
-                </View>
-              </View>
+                )}
+                <Text style={styles.errorText} id="verifyError" />
+              </>
             )}
-
-            <Text style={styles.errorText} id="verifyError" />
           </View>
 
           <View style={styles.actions}>
-            {!verifiedBuyer ? (
+            {linkType === 'Open' ? (
+              <TouchableOpacity style={styles.primaryBtn} onPress={() => setStep('create-link')}
+                accessibilityRole="button" accessibilityLabel="Continue to create link">
+                <Icons.ChevronRight size={16} color={colors.onAccent} />
+                <Text style={styles.primaryBtnText}>Continue to Create Link</Text>
+              </TouchableOpacity>
+            ) : !verifiedBuyer ? (
               <TouchableOpacity style={[styles.primaryBtn, verifying && {opacity: 0.6}]}
-                onPress={handleVerifyBuyer} disabled={verifying}>
+                onPress={handleVerifyBuyer} disabled={verifying}
+                accessibilityRole="button" accessibilityLabel="Verify buyer by Escrow ID"
+                accessibilityState={{disabled: verifying, busy: verifying}}>
                 {verifying ? (
-                  <ActivityIndicator color="#000" size="small" />
+                  <ActivityIndicator color={colors.onAccent} size="small" />
                 ) : (
                   <>
-                    <Icons.CheckCircle size={16} color="#000" />
+                    <Icons.CheckCircle size={16} color={colors.onAccent} />
                     <Text style={styles.primaryBtnText}>Verify Buyer</Text>
                   </>
                 )}
               </TouchableOpacity>
             ) : (
               <>
-                <TouchableOpacity style={styles.outlineBtn} onPress={() => {setVerifiedBuyer(null); setEscrowIdInput('');}}>
-                  <Icons.X size={16} color={Colors.dark.textMuted} />
+                <TouchableOpacity style={styles.outlineBtn} onPress={() => {setVerifiedBuyer(null); setEscrowIdInput('');}}
+                  accessibilityRole="button" accessibilityLabel="Change buyer">
+                  <Icons.X size={16} color={colors.textMuted} />
                   <Text style={styles.outlineBtnText}>Change Buyer</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.primaryBtn} onPress={() => setStep('create-link')}>
-                  <Icons.ChevronRight size={16} color="#000" />
+                <TouchableOpacity style={styles.primaryBtn} onPress={() => setStep('create-link')}
+                  accessibilityRole="button" accessibilityLabel="Continue to create link">
+                  <Icons.ChevronRight size={16} color={colors.onAccent} />
                   <Text style={styles.primaryBtnText}>Continue to Create Link</Text>
                 </TouchableOpacity>
               </>
@@ -320,9 +383,10 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
       )}
 
       {/* ──────── STEP 2: Create Link Form ──────── */}
-      {step === 'create-link' && verifiedBuyer && (
+      {step === 'create-link' && (linkType === 'Open' || verifiedBuyer) && (
         <>
-          {/* Buyer info banner */}
+          {/* Buyer info banner (Directed only — Open links have no intended buyer) */}
+          {verifiedBuyer && (
           <View style={styles.buyerBanner}>
             <View style={styles.buyerBannerAvatar}>
               <Text style={styles.buyerBannerAvatarText}>
@@ -342,39 +406,46 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
               <Text style={styles.buyerBannerTagText}>Locked To</Text>
             </View>
           </View>
+          )}
 
           {/* Item Title */}
           <Text style={styles.inputLabel}>Item Title *</Text>
           <TextInput style={styles.input} placeholder="e.g. iPhone 14 Pro"
-            value={title} onChangeText={setTitle} placeholderTextColor={Colors.dark.textMuted} />
+            value={title} onChangeText={setTitle} placeholderTextColor={colors.textMuted} />
 
           {/* Price + Quantity row */}
           <View style={styles.row}>
             <View style={{flex: 2}}>
               <Text style={styles.inputLabel}>Unit Price (₦) *</Text>
               <TextInput style={styles.input} placeholder="e.g. 500000" keyboardType="decimal-pad"
-                value={unitPrice} onChangeText={setUnitPrice} placeholderTextColor={Colors.dark.textMuted} />
+                value={unitPrice} onChangeText={setUnitPrice} placeholderTextColor={colors.textMuted} />
             </View>
             <View style={{flex: 1}}>
               <Text style={styles.inputLabel}>Quantity</Text>
               <TextInput style={styles.input} placeholder="1" keyboardType="number-pad"
-                value={quantity} onChangeText={v => setQuantity(v.replace(/[^0-9]/g, ''))} placeholderTextColor={Colors.dark.textMuted} />
+                value={quantity} onChangeText={v => setQuantity(v.replace(/[^0-9]/g, ''))} placeholderTextColor={colors.textMuted} />
             </View>
           </View>
 
           {/* Delivery Fee */}
           <Text style={styles.inputLabel}>Delivery Fee (₦) <Text style={styles.inputHintTag}>— no 1% fee on delivery</Text></Text>
           <TextInput style={styles.input} placeholder="0" keyboardType="decimal-pad"
-            value={deliveryFee} onChangeText={setDeliveryFee} placeholderTextColor={Colors.dark.textMuted} />
+            value={deliveryFee} onChangeText={setDeliveryFee} placeholderTextColor={colors.textMuted} />
 
           {/* Category + Inspection row */}
           <View style={styles.row}>
             <View style={{flex: 1}}>
               <Text style={styles.inputLabel}>Category</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}
+                onLayout={e => categorySnap.setViewport(e.nativeEvent.layout.width)}
+                {...categorySnap.snapProps}
+                contentContainerStyle={{paddingRight: categorySnap.contentPad}}>
                 {CATEGORIES.map(c => (
                   <TouchableOpacity key={c} style={[styles.chip, category === c && styles.chipActive]}
-                    onPress={() => setCategory(c)} hitSlop={TouchSlop.compact}>
+                    onPress={() => setCategory(c)} hitSlop={TouchSlop.compact}
+                    onLayout={e => categorySnap.registerItem(e.nativeEvent.layout.x, e.nativeEvent.layout.width)}
+                    accessibilityRole="button" accessibilityState={{selected: category === c}}
+                    accessibilityLabel={`Category ${c}`}>
                     <Text style={[styles.chipText, category === c && styles.chipTextActive]}>{c}</Text>
                   </TouchableOpacity>
                 ))}
@@ -393,11 +464,17 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
             </View>
             <View style={{flex: 2}}>
               <Text style={styles.inputLabel}>Inspection Window</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}
+                onLayout={e => inspectionSnap.setViewport(e.nativeEvent.layout.width)}
+                {...inspectionSnap.snapProps}
+                contentContainerStyle={{paddingRight: inspectionSnap.contentPad}}>
                 {INSPECTION_OPTIONS.map(opt => (
                   <TouchableOpacity key={opt.value}
                     style={[styles.chip, inspection === opt.value && styles.chipActive]}
-                    onPress={() => setInspection(opt.value)} hitSlop={TouchSlop.compact}>
+                    onPress={() => setInspection(opt.value)} hitSlop={TouchSlop.compact}
+                    onLayout={e => inspectionSnap.registerItem(e.nativeEvent.layout.x, e.nativeEvent.layout.width)}
+                    accessibilityRole="button" accessibilityState={{selected: inspection === opt.value}}
+                    accessibilityLabel={`Inspection window ${opt.label}`}>
                     <Text style={[styles.chipText, inspection === opt.value && styles.chipTextActive]}>{opt.label}</Text>
                   </TouchableOpacity>
                 ))}
@@ -409,7 +486,7 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
           <Text style={styles.inputLabel}>Detailed Description</Text>
           <TextInput style={[styles.input, styles.textarea]} placeholder="Describe the item in detail..."
             value={detailedDesc} onChangeText={setDetailedDesc} multiline
-            placeholderTextColor={Colors.dark.textMuted} />
+            placeholderTextColor={colors.textMuted} />
           <Text style={styles.inputHint}>{detailedDesc.length}/10 min chars</Text>
 
           {/* Product Images */}
@@ -417,8 +494,9 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
           <View style={styles.imageInputRow}>
             <TextInput style={[styles.input, {flex: 1}]} placeholder="https://example.com/product.jpg"
               value={imageInput} onChangeText={setImageInput} autoCapitalize="none" autoCorrect={false}
-              placeholderTextColor={Colors.dark.textMuted} />
-            <TouchableOpacity style={styles.addImageBtn} onPress={addImageUrl}>
+              placeholderTextColor={colors.textMuted} />
+            <TouchableOpacity style={styles.addImageBtn} onPress={addImageUrl}
+              accessibilityRole="button" accessibilityLabel="Add product image URL">
               <Icons.PlusCircle size={20} color={Colors.accent} />
             </TouchableOpacity>
           </View>
@@ -427,7 +505,8 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
               {imageUrls.map((url, i) => (
                 <View key={i} style={styles.imageItem}>
                   <Text style={styles.imageItemUrl} numberOfLines={1}>{url}</Text>
-                  <TouchableOpacity onPress={() => removeImage(i)}>
+                  <TouchableOpacity onPress={() => removeImage(i)}
+                    accessibilityRole="button" accessibilityLabel={`Remove image ${i + 1}`}>
                     <Icons.X size={14} color={Colors.danger} />
                   </TouchableOpacity>
                 </View>
@@ -439,7 +518,7 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
           {/* Fee Preview */}
           <View style={styles.feeCard}>
             <View style={styles.feeHeader}>
-              <Icons.Info size={14} color={Colors.dark.textMuted} />
+              <Icons.Info size={14} color={colors.textMuted} />
               <Text style={styles.feeTitle}>Fee Preview</Text>
             </View>
             <View style={styles.feeRow}>
@@ -465,12 +544,14 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
 
           {/* Submit */}
           <TouchableOpacity style={[styles.primaryBtn, styles.submitBtn, submitting && {opacity: 0.6}]}
-            onPress={handleCreate} disabled={submitting}>
+            onPress={handleCreate} disabled={submitting}
+            accessibilityRole="button" accessibilityLabel="Generate payment link"
+            accessibilityState={{disabled: submitting, busy: submitting}}>
             {submitting ? (
-              <ActivityIndicator color="#000" size="small" />
+              <ActivityIndicator color={colors.onAccent} size="small" />
             ) : (
               <>
-                <Icons.PlusCircle size={18} color="#000" />
+                <Icons.PlusCircle size={18} color={colors.onAccent} />
                 <Text style={styles.primaryBtnText}>Generate Link</Text>
               </>
             )}
@@ -481,36 +562,36 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: Colors.dark.bg},
+const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  container: {flex: 1, backgroundColor: colors.bg},
   content: {padding: Spacing.lg, paddingBottom: 100},
 
   // Header
   headerRow: {flexDirection: 'row', alignItems: 'flex-start', marginBottom: Spacing.xl, gap: Spacing.md},
-  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceHover,
     justifyContent: 'center', alignItems: 'center', marginTop: 2},
   headerTextWrap: {flex: 1},
-  title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.dark.text},
-  subtitle: {fontSize: FontSize.sm, color: Colors.dark.textMuted, marginTop: 2, lineHeight: 18},
+  title: {fontSize: FontSize['4xl'], fontWeight: '700', color: colors.text},
+  subtitle: {fontSize: FontSize.sm, color: colors.textMuted, marginTop: 2, lineHeight: 18},
 
   // Steps
   stepsRow: {flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.xl, gap: Spacing.sm},
-  stepDot: {width: 28, height: 28, borderRadius: 14, backgroundColor: Colors.dark.surfaceHover,
-    justifyContent: 'center', alignItems: 'center', borderWidth: 1.5, borderColor: Colors.dark.border},
+  stepDot: {width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surfaceHover,
+    justifyContent: 'center', alignItems: 'center', borderWidth: 1.5, borderColor: colors.border},
   stepDotDone: {backgroundColor: Colors.success, borderColor: Colors.success},
   stepDotActive: {borderColor: Colors.accent},
-  stepDotText: {fontSize: FontSize.sm, fontWeight: '700', color: Colors.dark.textMuted},
+  stepDotText: {fontSize: FontSize.sm, fontWeight: '700', color: colors.textMuted},
   stepDotTextActive: {color: Colors.accent},
-  stepLine: {flex: 1, height: 1.5, backgroundColor: Colors.dark.border},
+  stepLine: {flex: 1, height: 1.5, backgroundColor: colors.border},
 
   // Step 1: Verify buyer
-  verifyCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+  verifyCard: {backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.xl, gap: Spacing.md},
-  verifyCardTitle: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.dark.text},
-  verifyCardDesc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, lineHeight: 20},
-  inputLabel: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.dark.text, marginBottom: 6, marginTop: Spacing.md},
-  input: {backgroundColor: Colors.dark.bg, borderWidth: 1.5, borderColor: Colors.dark.border,
-    borderRadius: Radius.lg, padding: Spacing.md, color: Colors.dark.text, fontSize: FontSize.md, marginBottom: Spacing.sm},
+  verifyCardTitle: {fontSize: FontSize.xl, fontWeight: '700', color: colors.text},
+  verifyCardDesc: {fontSize: FontSize.sm, color: colors.textSecondary, lineHeight: 20},
+  inputLabel: {fontSize: FontSize.sm, fontWeight: '600', color: colors.text, marginBottom: 6, marginTop: Spacing.md},
+  input: {backgroundColor: colors.bg, borderWidth: 1.5, borderColor: colors.border,
+    borderRadius: Radius.lg, padding: Spacing.md, color: colors.text, fontSize: FontSize.md, marginBottom: Spacing.sm},
   monoInput: {fontFamily: 'monospace', letterSpacing: 1},
   errorText: {fontSize: FontSize.sm, color: Colors.danger},
 
@@ -521,68 +602,68 @@ const styles = StyleSheet.create({
     justifyContent: 'center', alignItems: 'center'},
   verifiedAvatarText: {fontSize: FontSize.lg, fontWeight: '700', color: Colors.success},
   verifiedInfo: {flex: 1},
-  verifiedName: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.text},
+  verifiedName: {fontSize: FontSize.md, fontWeight: '600', color: colors.text},
   verifiedTrustRow: {flexDirection: 'row', alignItems: 'center', marginTop: 2, flexWrap: 'wrap'},
-  verifiedTrustLabel: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
+  verifiedTrustLabel: {fontSize: FontSize.xs, color: colors.textMuted},
   verifiedTrustValue: {fontSize: FontSize.sm, fontWeight: '700'},
   trustBadge: {borderRadius: Radius.sm, paddingHorizontal: 6, paddingVertical: 2, marginLeft: 6, borderWidth: 1},
-  trustBadgeText: {fontSize: 10, fontWeight: '700'},
+  trustBadgeText: {fontSize: FontSize.xs2, fontWeight: '700'},
   verifiedCheck: {},
 
   // Step 2: Buyer banner
   buyerBanner: {flexDirection: 'row', alignItems: 'center', gap: Spacing.md,
-    backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.successLight,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: Colors.successLight,
     borderRadius: Radius.xl, padding: Spacing.lg, marginBottom: Spacing.xl},
   buyerBannerAvatar: {width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.successLight,
     justifyContent: 'center', alignItems: 'center'},
   buyerBannerAvatarText: {fontSize: FontSize.md, fontWeight: '700', color: Colors.success},
   buyerBannerInfo: {flex: 1},
-  buyerBannerName: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.text},
-  buyerBannerTrust: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 1},
+  buyerBannerName: {fontSize: FontSize.md, fontWeight: '600', color: colors.text},
+  buyerBannerTrust: {fontSize: FontSize.xs, color: colors.textMuted, marginTop: 1},
   buyerBannerBand: {fontWeight: '700'},
   buyerBannerTag: {backgroundColor: Colors.successLight, borderRadius: Radius.sm, paddingHorizontal: 6, paddingVertical: 3},
-  buyerBannerTagText: {fontSize: 9, fontWeight: '700', color: Colors.success},
+  buyerBannerTagText: {fontSize: FontSize.xs2, fontWeight: '700', color: Colors.success},
 
   // Form
   row: {flexDirection: 'row', gap: Spacing.md},
-  inputHintTag: {fontWeight: '400', fontSize: 11, color: Colors.dark.textMuted},
+  inputHintTag: {fontWeight: '400', fontSize: FontSize.xs2, color: colors.textMuted},
   chip: {paddingHorizontal: Spacing.lg, paddingVertical: Spacing.xs, minHeight: 32, borderRadius: Radius.pill,
-    borderWidth: 1.5, borderColor: Colors.dark.border, marginRight: Spacing.sm, marginTop: 4,
+    borderWidth: 1.5, borderColor: colors.border, marginRight: Spacing.sm, marginTop: 4,
     justifyContent: 'center',
     alignItems: 'center',},
   chipActive: {backgroundColor: Colors.accentLight, borderColor: Colors.accent},
-  chipText: {fontSize: FontSize.sm, color: Colors.dark.textSecondary,
+  chipText: {fontSize: FontSize.sm, color: colors.textSecondary,
     textAlign: 'center',},
   chipTextActive: {color: Colors.accent, fontWeight: '600'},
   textarea: {minHeight: 80, textAlignVertical: 'top'},
-  inputHint: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: -4, marginBottom: Spacing.sm},
+  inputHint: {fontSize: FontSize.xs, color: colors.textMuted, marginTop: -4, marginBottom: Spacing.sm},
 
   // Currency
   currencyBox: {flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: Colors.dark.bg, borderWidth: 1.5, borderColor: Colors.dark.border,
+    backgroundColor: colors.bg, borderWidth: 1.5, borderColor: colors.border,
     borderRadius: Radius.lg, padding: Spacing.md, marginTop: 4},
-  currencyText: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text},
+  currencyText: {fontSize: FontSize.md, fontWeight: '700', color: colors.text},
 
   // Images
   imageInputRow: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm},
-  addImageBtn: {width: 44, height: 44, borderRadius: Radius.lg, backgroundColor: Colors.dark.surfaceHover,
-    justifyContent: 'center', alignItems: 'center', borderWidth: 1.5, borderColor: Colors.dark.border},
+  addImageBtn: {width: 44, height: 44, borderRadius: Radius.lg, backgroundColor: colors.surfaceHover,
+    justifyContent: 'center', alignItems: 'center', borderWidth: 1.5, borderColor: colors.border},
   imageList: {gap: Spacing.xs, marginBottom: Spacing.sm},
   imageItem: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
-    backgroundColor: Colors.dark.surfaceHover, borderRadius: Radius.md, padding: Spacing.sm},
+    backgroundColor: colors.surfaceHover, borderRadius: Radius.md, padding: Spacing.sm},
   imageItemUrl: {flex: 1, fontSize: FontSize.xs, color: Colors.accent},
 
   // Fee preview
-  feeCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+  feeCard: {backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     borderRadius: Radius.xl, padding: Spacing.xl, marginVertical: Spacing.xl},
   feeHeader: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.md},
-  feeTitle: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.text},
+  feeTitle: {fontSize: FontSize.md, fontWeight: '600', color: colors.text},
   feeRow: {flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4},
-  feeLabel: {fontSize: FontSize.sm, color: Colors.dark.textSecondary},
-  feeValue: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.dark.text},
-  feeHint: {fontSize: 10, color: Colors.dark.textMuted, fontWeight: '400'},
-  feeDivider: {height: 1, backgroundColor: Colors.dark.border, marginVertical: Spacing.sm},
-  feeTotalLabel: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text},
+  feeLabel: {fontSize: FontSize.sm, color: colors.textSecondary},
+  feeValue: {fontSize: FontSize.sm, fontWeight: '600', color: colors.text},
+  feeHint: {fontSize: FontSize.xs2, color: colors.textMuted, fontWeight: '400'},
+  feeDivider: {height: 1, backgroundColor: colors.border, marginVertical: Spacing.sm},
+  feeTotalLabel: {fontSize: FontSize.md, fontWeight: '700', color: colors.text},
   feeTotalValue: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.success},
 
   // Actions
@@ -590,40 +671,40 @@ const styles = StyleSheet.create({
   primaryBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.xl, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start',
     justifyContent: 'center',},
-  primaryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md,
+  primaryBtnText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize.md,
     textAlign: 'center',},
   outlineBtn: {borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl,
-    flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: Colors.dark.border,
+    flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: colors.border,
     justifyContent: 'center',},
-  outlineBtnText: {color: Colors.dark.textMuted, fontWeight: '600', fontSize: FontSize.md,
+  outlineBtnText: {color: colors.textMuted, fontWeight: '600', fontSize: FontSize.md,
     textAlign: 'center',},
   submitBtn: {alignSelf: 'stretch', justifyContent: 'center', marginTop: Spacing.md},
 
   // Success/Done
-  successCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.successLight,
+  successCard: {backgroundColor: colors.surface, borderWidth: 1, borderColor: Colors.successLight,
     borderRadius: Radius.xl, padding: Spacing['2xl'], alignItems: 'center', marginTop: Spacing.xl},
   successIcon: {width: 64, height: 64, borderRadius: 32, backgroundColor: Colors.successLight,
     justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.lg},
-  successTitle: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.dark.text, marginBottom: Spacing.sm, textAlign: 'center'},
-  successDesc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, textAlign: 'center', marginBottom: Spacing.xl, lineHeight: 20},
-  urlBox: {backgroundColor: Colors.dark.bg, borderWidth: 1, borderColor: Colors.accent,
+  successTitle: {fontSize: FontSize['2xl'], fontWeight: '700', color: colors.text, marginBottom: Spacing.sm, textAlign: 'center'},
+  successDesc: {fontSize: FontSize.sm, color: colors.textSecondary, textAlign: 'center', marginBottom: Spacing.xl, lineHeight: 20},
+  urlBox: {backgroundColor: colors.bg, borderWidth: 1, borderColor: Colors.accent,
     borderRadius: Radius.md, padding: Spacing.md, width: '100%', marginBottom: Spacing.xl},
   urlText: {fontSize: FontSize.xs, color: Colors.accent, fontFamily: 'monospace'},
   successActions: {flexDirection: 'row', gap: Spacing.md, flexWrap: 'wrap', justifyContent: 'center'},
   copyBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.xl, flexDirection: 'row', alignItems: 'center', gap: 6,
     justifyContent: 'center',},
-  copyBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md,
+  copyBtnText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize.md,
     textAlign: 'center',},
   doneBtn: {borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl,
-    borderWidth: 1, borderColor: Colors.dark.border,
+    borderWidth: 1, borderColor: colors.border,
     justifyContent: 'center',
     alignItems: 'center',},
-  doneBtnText: {color: Colors.dark.textMuted, fontWeight: '600', fontSize: FontSize.md,
+  doneBtnText: {color: colors.textMuted, fontWeight: '600', fontSize: FontSize.md,
     textAlign: 'center',},
 
   // KYC / Role guard
   centerCard: {alignItems: 'center', gap: Spacing.md, padding: Spacing['2xl'], marginTop: '30%'},
-  centerTitle: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.dark.text, textAlign: 'center'},
-  centerDesc: {fontSize: FontSize.md, color: Colors.dark.textSecondary, textAlign: 'center', marginBottom: Spacing.lg},
+  centerTitle: {fontSize: FontSize['2xl'], fontWeight: '700', color: colors.text, textAlign: 'center'},
+  centerDesc: {fontSize: FontSize.md, color: colors.textSecondary, textAlign: 'center', marginBottom: Spacing.lg},
 });

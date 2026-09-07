@@ -1,10 +1,12 @@
 import React, {useState} from 'react';
 import {View, Text, StyleSheet, TouchableOpacity, ActivityIndicator} from 'react-native';
 import {useAuth} from '../../context/AuthContext';
-import {Colors, Spacing, FontSize, Radius} from '../../theme';
+import {Colors, Spacing, FontSize, Radius, type ThemeTokens} from '../../theme';
+import {useThemedStyles} from '../../theme/useThemedStyles';
 
 export default function AdminBlockedScreen() {
   const {user, logout} = useAuth();
+  const styles = useThemedStyles(makeStyles);
   const [loggingOut, setLoggingOut] = useState(false);
 
   const handleLogout = async () => {
@@ -52,9 +54,12 @@ export default function AdminBlockedScreen() {
         <Text style={styles.orText}> or </Text>
 
         {/* Sign Out */}
-        <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} disabled={loggingOut}>
+        <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} disabled={loggingOut}
+          accessibilityRole="button" accessibilityLabel="Sign out"
+          accessibilityState={{disabled: loggingOut, busy: loggingOut}}>
           {loggingOut ? (
-            <ActivityIndicator color={Colors.danger} size="small" />
+            <ActivityIndicator color={Colors.danger} size="small"
+              accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
           ) : (
             <Text style={styles.logoutText}>Sign Out</Text>
           )}
@@ -64,10 +69,10 @@ export default function AdminBlockedScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000',
+    backgroundColor: colors.bg,
     justifyContent: 'center',
   },
   content: {
@@ -84,18 +89,18 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xl,
   },
   icon: {
-    fontSize: 40,
+    fontSize: FontSize['7xl'],
   },
   title: {
     fontSize: FontSize['4xl'],
     fontWeight: '700',
-    color: Colors.dark.text,
+    color: colors.text,
     textAlign: 'center',
     marginBottom: Spacing.sm,
   },
   subtitle: {
     fontSize: FontSize.md,
-    color: Colors.dark.textSecondary,
+    color: colors.textSecondary,
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: Spacing['3xl'],
@@ -104,9 +109,9 @@ const styles = StyleSheet.create({
   infoCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#161b22',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#30363d',
+    borderColor: colors.border,
     borderRadius: Radius.xl,
     padding: Spacing.lg,
     width: '100%',
@@ -122,7 +127,7 @@ const styles = StyleSheet.create({
     marginRight: Spacing.md,
   },
   avatarText: {
-    color: '#000',
+    color: colors.onAccent,
     fontWeight: '700',
     fontSize: FontSize.xl,
   },
@@ -132,11 +137,11 @@ const styles = StyleSheet.create({
   infoName: {
     fontSize: FontSize.lg,
     fontWeight: '600',
-    color: Colors.dark.text,
+    color: colors.text,
   },
   infoEmail: {
     fontSize: FontSize.sm,
-    color: Colors.dark.textSecondary,
+    color: colors.textSecondary,
     marginTop: 2,
   },
   infoRole: {
@@ -149,30 +154,30 @@ const styles = StyleSheet.create({
   portalBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0d1117',
+    backgroundColor: colors.inputBg,
     borderWidth: 1.5,
     borderColor: Colors.accent,
     borderRadius: Radius.xl,
     padding: Spacing.lg,
     width: '100%',
     gap: Spacing.md,
-  
-    justifyContent: 'center',},
+    justifyContent: 'center',
+  },
   portalBtnTitle: {
     fontSize: FontSize.lg,
     fontWeight: '700',
     color: Colors.accent,
-  
-    textAlign: 'center',},
+    textAlign: 'center',
+  },
   portalBtnUrl: {
     fontSize: FontSize.xs,
-    color: Colors.dark.textMuted,
+    color: colors.textMuted,
     marginTop: 2,
-  
-    textAlign: 'center',},
+    textAlign: 'center',
+  },
   orText: {
     fontSize: FontSize.sm,
-    color: Colors.dark.textMuted,
+    color: colors.textMuted,
     marginVertical: Spacing.xl,
   },
   logoutBtn: {
@@ -183,12 +188,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing['4xl'],
     alignItems: 'center',
     minWidth: 200,
-  
-    justifyContent: 'center',},
+    justifyContent: 'center',
+  },
   logoutText: {
     color: Colors.danger,
     fontWeight: '700',
     fontSize: FontSize.xl,
-  
-    textAlign: 'center',},
+    textAlign: 'center',
+  },
 });

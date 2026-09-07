@@ -9,26 +9,30 @@ import {escrowApi} from '../../api/escrow';
 import {trustScoreApi, scoreAppealApi} from '../../api/trustScore';
 import {paymentLinkApi} from '../../api/paymentLink';
 import {TransactionResult, TrustScoreSelfViewResponse} from '../../types';
-import {Colors, Spacing, FontSize, Radius, TouchSlop} from '../../theme';
+import {Colors, Spacing, FontSize, Radius, TouchSlop, type ThemeTokens} from '../../theme';
+import {useTheme} from '../../context/ThemeContext';
+import {useThemedStyles} from '../../theme/useThemedStyles';
 import {Icons} from '../../icons';
 import {resetMoreStackTo} from '../../navigation/resetMoreStack';
 import {progressFor, parseDescription, sameUser, sellerPayout} from '../../utils/transaction';
 import {isKycVerified as kycComplete, kycDisplayStatus} from '../../utils/kyc';
+import {scoreTier} from '../../utils/score';
 import StatusBadge from '../../components/StatusBadge';
 import SkeletonLoader from '../../components/SkeletonLoader';
 import EmptyState from '../../components/EmptyState';
+import PasswordInput from '../../components/PasswordInput';
+import {useSnapStrip} from '../../hooks/useSnapStrip';
 
 function tierMeta(score: number): {label: string; color: string; light: string} {
-  if (score >= 75) return {label: 'Strong', color: '#22c55e', light: 'rgba(34,197,94,0.10)'};
-  if (score >= 55) return {label: 'Good', color: '#14b8a6', light: 'rgba(20,184,166,0.10)'};
-  if (score >= 30) return {label: 'Fair', color: '#f59e0b', light: 'rgba(245,158,11,0.10)'};
-  return {label: 'Developing', color: '#f87171', light: 'rgba(248,113,113,0.10)'};
+  return scoreTier(score, 75, 55, 30);
 }
 
 export default function DashboardScreen({navigation}: any) {
   const {user, activeRole, switchRole, refreshProfile} = useAuth();
   const {subscribeTransactionUpdates} = useSignalR();
   const toast = useToast();
+  const {colors} = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [recentTxns, setRecentTxns] = useState<TransactionResult[]>([]);
   const [trustDetail, setTrustDetail] = useState<TrustScoreSelfViewResponse | null>(null);
   const [analytics, setAnalytics] = useState<any>(null);
@@ -46,6 +50,9 @@ export default function DashboardScreen({navigation}: any) {
 
   // ── Escrow value visibility + seller release flow state ─────────────
   const [escrowHidden, setEscrowHidden] = useState(false);
+
+  // Scroll-snap for the Escrow Analytics card strip (seller view only)
+  const analyticsSnap = useSnapStrip(Spacing.sm);
   const [releaseTxn, setReleaseTxn] = useState<TransactionResult | null>(null);
   const [releaseRef, setReleaseRef] = useState('');
   const [releasePassword, setReleasePassword] = useState('');
@@ -374,8 +381,8 @@ export default function DashboardScreen({navigation}: any) {
               hitSlop={TouchSlop.compact}
               accessibilityLabel={escrowHidden ? 'Show escrow value' : 'Hide escrow value'}>
               {escrowHidden
-                ? <Icons.EyeOff size={15} color={Colors.dark.textMuted} />
-                : <Icons.Eye size={15} color={Colors.dark.textMuted} />}
+                ? <Icons.EyeOff size={15} color={colors.textMuted} />
+                : <Icons.Eye size={15} color={colors.textMuted} />}
             </TouchableOpacity>
           </View>
         </View>
@@ -408,7 +415,7 @@ export default function DashboardScreen({navigation}: any) {
               color: kycStatus === 'Verified' ? Colors.success
                 : kycStatus === 'Rejected' ? Colors.danger
                 : kycStatus === 'Pending' ? Colors.warning
-                : Colors.dark.textMuted,
+                : colors.textMuted,
             }]}>
               {kycStatus === 'Verified' ? 'Verified'
                 : kycStatus === 'Rejected' ? 'Rejected'
@@ -428,20 +435,25 @@ export default function DashboardScreen({navigation}: any) {
             horizontal
             showsHorizontalScrollIndicator={false}
             style={styles.analyticsScroller}
-            contentContainerStyle={styles.analyticsRow}>
+            onLayout={e => analyticsSnap.setViewport(e.nativeEvent.layout.width)}
+            {...analyticsSnap.snapProps}
+            contentContainerStyle={[styles.analyticsRow, {paddingRight: analyticsSnap.contentPad}]}>
             {/* Total Links + Active merged into a single card */}
-            <View style={styles.analyticsCard}>
+            <View style={styles.analyticsCard}
+              onLayout={e => analyticsSnap.registerItem(e.nativeEvent.layout.x, e.nativeEvent.layout.width)}>
               <Icons.PaymentLinks size={14} color={Colors.info} />
               <Text style={styles.analyticsValue}>{analytics.totalLinks || 0}</Text>
               <Text style={styles.analyticsLabel}>Total Links</Text>
               <Text style={styles.analyticsSub}>{analytics.activeLinks || 0} active now</Text>
             </View>
-            <View style={styles.analyticsCard}>
+            <View style={styles.analyticsCard}
+              onLayout={e => analyticsSnap.registerItem(e.nativeEvent.layout.x, e.nativeEvent.layout.width)}>
               <Icons.TrendingUp size={14} color={Colors.warning} />
               <Text style={styles.analyticsValue}>{analytics.conversionRate != null ? analytics.conversionRate.toFixed(1) + '%' : '-'}</Text>
               <Text style={styles.analyticsLabel}>Conversion</Text>
             </View>
-            <View style={styles.analyticsCard}>
+            <View style={styles.analyticsCard}
+              onLayout={e => analyticsSnap.registerItem(e.nativeEvent.layout.x, e.nativeEvent.layout.width)}>
               <Icons.DollarSign size={14} color={Colors.escrow} />
               <Text style={styles.analyticsValue}>{formatMoney(analytics.totalVolume || 0)}</Text>
               <Text style={styles.analyticsLabel}>Volume</Text>
@@ -502,7 +514,7 @@ export default function DashboardScreen({navigation}: any) {
                         openDetail(action.focus);
                       }}>
                       <Text style={styles.txnCtaText}>{action.label}</Text>
-                      <Icons.ChevronRight size={12} color="#000" />
+                      <Icons.ChevronRight size={12} color={colors.onAccent} />
                     </TouchableOpacity>
                   )}
                   {/* Buyer delivery CTA — rider arrived hint */}
@@ -515,8 +527,8 @@ export default function DashboardScreen({navigation}: any) {
                         e?.stopPropagation?.();
                         openDetail('confirm');
                       }}>
-                      <Text style={[styles.txnCtaText, {color: '#000'}]}>Rider Arrived</Text>
-                      <Icons.ChevronRight size={12} color="#000" />
+                      <Text style={[styles.txnCtaText, {color: colors.onAccent}]}>Rider Arrived</Text>
+                      <Icons.ChevronRight size={12} color={colors.onAccent} />
                     </TouchableOpacity>
                   )}
                 </View>
@@ -546,7 +558,7 @@ export default function DashboardScreen({navigation}: any) {
               style={[styles.quickTile, !isKycVerified && styles.quickTileDisabled]}
               onPress={() => isKycVerified ? setShowVerifyModal(true) : navigation.navigate('More', {screen: 'Kyc'})}
               activeOpacity={0.7}>
-              <View style={[styles.qaIconWrap, {backgroundColor: Colors.infoLight}, !isKycVerified && styles.qaIconWrapDisabled]}><Icons.PaymentLinks size={18} color={isKycVerified ? Colors.info : Colors.dark.textMuted} /></View>
+              <View style={[styles.qaIconWrap, {backgroundColor: Colors.infoLight}, !isKycVerified && styles.qaIconWrapDisabled]}><Icons.PaymentLinks size={18} color={isKycVerified ? Colors.info : colors.textMuted} /></View>
               <Text style={styles.qaLabel}>Verify Link</Text>
               <Text style={styles.qaDesc}>
                 {isKycVerified ? 'Accept a seller link' : 'Complete KYC to accept links'}
@@ -620,7 +632,7 @@ export default function DashboardScreen({navigation}: any) {
       )}
 
       {/* Trust Score Modal — bottom-sheet style */}
-      <Modal visible={showTrustModal} transparent animationType="slide" onRequestClose={() => setShowTrustModal(false)}>
+      <Modal visible={showTrustModal} transparent animationType="slide" onRequestClose={() => setShowTrustModal(false)} accessibilityViewIsModal>
         <View style={styles.trustModalOverlay}>
           <TouchableOpacity style={styles.trustModalBackdrop} activeOpacity={1} onPress={() => setShowTrustModal(false)} />
           <View style={styles.trustModalSheet}>
@@ -630,7 +642,7 @@ export default function DashboardScreen({navigation}: any) {
               <>
                 <View style={styles.trustGrid}>
                   <View style={styles.trustCard}>
-                    <View style={styles.trustCardHeader}><Icons.Users size={14} color={Colors.dark.textMuted} /><Text style={styles.trustCardLabel}>Experience</Text></View>
+                    <View style={styles.trustCardHeader}><Icons.Users size={14} color={colors.textMuted} /><Text style={styles.trustCardLabel}>Experience</Text></View>
                     <View style={{marginTop: 4}}>
                       <Text style={styles.trustCardBadge}>{trustDetail.experienceLevel}</Text>
                     </View>
@@ -638,14 +650,14 @@ export default function DashboardScreen({navigation}: any) {
                     <Text style={styles.trustCardStat}>{trustDetail.totalCompletedTransactions} completed transactions</Text>
                   </View>
                   <View style={styles.trustCard}>
-                    <View style={styles.trustCardHeader}><Icons.Shield size={14} color={Colors.dark.textMuted} /><Text style={styles.trustCardLabel}>Standing</Text></View>
+                    <View style={styles.trustCardHeader}><Icons.Shield size={14} color={colors.textMuted} /><Text style={styles.trustCardLabel}>Standing</Text></View>
                     <View style={{marginTop: 4}}>
                       <Text style={styles.trustCardBadge}>{trustDetail.standingTier}</Text>
                     </View>
                     <Text style={styles.trustCardSub}>{trustDetail.standingLabel}</Text>
                     <View style={{flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4}}>
                       {trustDetail.trend === 'Improving' ? <Icons.TrendingUp size={12} color={Colors.success} /> : trustDetail.trend === 'Declining' ? <Icons.TrendingDown size={12} color={Colors.danger} /> : null}
-                      <Text style={[styles.trustCardStat, {color: trustDetail.trend === 'Improving' ? Colors.success : trustDetail.trend === 'Declining' ? Colors.danger : Colors.dark.textSecondary}]}>
+                      <Text style={[styles.trustCardStat, {color: trustDetail.trend === 'Improving' ? Colors.success : trustDetail.trend === 'Declining' ? Colors.danger : colors.textSecondary}]}>
                         Trend: {trustDetail.trend}
                       </Text>
                     </View>
@@ -655,11 +667,11 @@ export default function DashboardScreen({navigation}: any) {
                   <Text style={styles.trustModalSectionTitle}>Factors</Text>
                   {trustDetail.factors.length > 0 ? trustDetail.factors.map((f, i) => (
                     <View key={i} style={styles.factorRow}>
-                      <Text style={[styles.factorIcon, {color: f.direction === 'POSITIVE' ? Colors.success : f.direction === 'NEGATIVE' ? Colors.danger : Colors.dark.textMuted}]}>
+                      <Text style={[styles.factorIcon, {color: f.direction === 'POSITIVE' ? Colors.success : f.direction === 'NEGATIVE' ? Colors.danger : colors.textMuted}]}>
                         {f.direction === 'POSITIVE' ? '+' : f.direction === 'NEGATIVE' ? '−' : '—'}
                       </Text>
                       <Text style={styles.factorLabel}>{f.label}</Text>
-                      <Text style={[styles.factorType, {color: f.direction === 'POSITIVE' ? Colors.success : f.direction === 'NEGATIVE' ? Colors.danger : Colors.dark.textMuted}]}>{f.type}</Text>
+                      <Text style={[styles.factorType, {color: f.direction === 'POSITIVE' ? Colors.success : f.direction === 'NEGATIVE' ? Colors.danger : colors.textMuted}]}>{f.type}</Text>
                     </View>
                   )) : <Text style={styles.emptyHint}>Not enough history yet</Text>}
                 </View>
@@ -667,7 +679,7 @@ export default function DashboardScreen({navigation}: any) {
                   <Text style={styles.trustModalSectionTitle}>Recent Changes</Text>
                   {trustDetail.recentChanges.length > 0 ? trustDetail.recentChanges.map((c, i) => (
                     <View key={i} style={styles.changeRow}>
-                      <Text style={{color: c.direction === 'UP' ? Colors.success : Colors.danger, fontSize: 10}}>{c.direction === 'UP' ? '▲' : '▼'}</Text>
+                      <Text style={{color: c.direction === 'UP' ? Colors.success : Colors.danger, fontSize: FontSize.xs2}}>{c.direction === 'UP' ? '▲' : '▼'}</Text>
                       <Text style={styles.changeDate}>{new Date(c.date).toLocaleDateString('en-US', {month: 'short', day: 'numeric'})}</Text>
                       <Text style={styles.changeLabel}>{c.label}</Text>
                       {c.appealable && (
@@ -690,12 +702,12 @@ export default function DashboardScreen({navigation}: any) {
       </Modal>
 
       {/* Score Appeal Modal */}
-      <Modal visible={showAppealModal} transparent animationType="fade" onRequestClose={() => setShowAppealModal(false)}>
+      <Modal visible={showAppealModal} transparent animationType="fade" onRequestClose={() => setShowAppealModal(false)} accessibilityViewIsModal>
         <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setShowAppealModal(false)}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Appeal Score Change</Text>
             <Text style={styles.modalDesc}>Provide a reason for appealing this score change. An admin will review your request.</Text>
-            <TextInput style={styles.input} value={appealText} onChangeText={setAppealText} placeholder="Explain why you believe this score change was incorrect..." placeholderTextColor={Colors.dark.textMuted} multiline numberOfLines={4} textAlignVertical="top" />
+            <TextInput style={styles.input} value={appealText} onChangeText={setAppealText} placeholder="Explain why you believe this score change was incorrect..." placeholderTextColor={colors.textMuted} multiline numberOfLines={4} textAlignVertical="top" />
             <View style={styles.modalActions}>
               <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setShowAppealModal(false)}>
                 <Text style={styles.modalCancelText}>Cancel</Text>
@@ -709,20 +721,20 @@ export default function DashboardScreen({navigation}: any) {
       </Modal>
 
       {/* Verify Payment Link Modal */}
-      <Modal visible={showVerifyModal} transparent animationType="fade" onRequestClose={() => { setShowVerifyModal(false); setVerifiedLink(null); setVerifyLinkToken(''); }}>
+      <Modal visible={showVerifyModal} transparent animationType="fade" onRequestClose={() => { setShowVerifyModal(false); setVerifiedLink(null); setVerifyLinkToken(''); }} accessibilityViewIsModal>
         <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => { setShowVerifyModal(false); setVerifiedLink(null); setVerifyLinkToken(''); }}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Verify Payment Link</Text>
             {!verifiedLink ? (
               <>
                 <Text style={styles.modalDesc}>Paste the seller's payment link or token below to view the item details and accept the transaction.</Text>
-                <TextInput style={styles.input} value={verifyLinkToken} onChangeText={setVerifyLinkToken} placeholder="Paste the full URL or token here..." placeholderTextColor={Colors.dark.textMuted} autoCapitalize="none" />
+                <TextInput style={styles.input} value={verifyLinkToken} onChangeText={setVerifyLinkToken} placeholder="Paste the full URL or token here..." placeholderTextColor={colors.textMuted} autoCapitalize="none" />
                 <View style={styles.modalActions}>
                   <TouchableOpacity style={styles.modalCancelBtn} onPress={() => { setShowVerifyModal(false); setVerifyLinkToken(''); }}>
                     <Text style={styles.modalCancelText}>Cancel</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={styles.modalDoneBtn} onPress={handleVerifyLink} disabled={verifyingLink}>
-                    {verifyingLink ? <ActivityIndicator color="#000" size="small" /> : <Text style={styles.modalDoneText}>Verify & View</Text>}
+                    {verifyingLink ? <ActivityIndicator color={colors.onAccent} size="small" /> : <Text style={styles.modalDoneText}>Verify & View</Text>}
                   </TouchableOpacity>
                 </View>
               </>
@@ -734,12 +746,12 @@ export default function DashboardScreen({navigation}: any) {
                 <View style={{flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.md}}>
                   <View style={{width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.accent,
                     justifyContent: 'center', alignItems: 'center'}}>
-                    <Text style={{color: '#000', fontWeight: '800', fontSize: 18}}>
+                    <Text style={{color: colors.onAccent, fontWeight: '800', fontSize: FontSize['2xl']}}>
                       {(verifiedLink.sellerName || 'S').charAt(0).toUpperCase()}
                     </Text>
                   </View>
                   <View style={{flex: 1}}>
-                    <Text style={{fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text}} numberOfLines={1}>
+                    <Text style={{fontSize: FontSize.md, fontWeight: '700', color: colors.text}} numberOfLines={1}>
                       {verifiedLink.sellerName || 'Verified Seller'}
                     </Text>
                     <Text style={{fontSize: FontSize.xs, color: Colors.success, marginTop: 2}}>
@@ -752,14 +764,14 @@ export default function DashboardScreen({navigation}: any) {
 
                 {/* Item */}
                 <View style={{marginBottom: Spacing.md}}>
-                  <Text style={{fontSize: 10, color: Colors.dark.textMuted, fontWeight: '600', textTransform: 'uppercase'}}>
+                  <Text style={{fontSize: FontSize.xs2, color: colors.textMuted, fontWeight: '600', textTransform: 'uppercase'}}>
                     {verifiedLink.category}
                   </Text>
-                  <Text style={{fontSize: FontSize.lg, fontWeight: '700', color: Colors.dark.text, marginTop: 2}}>
+                  <Text style={{fontSize: FontSize.lg, fontWeight: '700', color: colors.text, marginTop: 2}}>
                     {verifiedLink.description}
                   </Text>
                   {verifiedLink.detailedDescription ? (
-                    <Text style={{fontSize: FontSize.sm, color: Colors.dark.textSecondary, marginTop: 4, lineHeight: 18}}>
+                    <Text style={{fontSize: FontSize.sm, color: colors.textSecondary, marginTop: 4, lineHeight: 18}}>
                       {verifiedLink.detailedDescription}
                     </Text>
                   ) : null}
@@ -767,28 +779,28 @@ export default function DashboardScreen({navigation}: any) {
 
                 {/* Amounts */}
                 <View style={{flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5}}>
-                  <Text style={{fontSize: FontSize.sm, color: Colors.dark.textSecondary}}>Item amount</Text>
-                  <Text style={{fontSize: FontSize.sm, color: Colors.dark.text, fontWeight: '500'}}>
+                  <Text style={{fontSize: FontSize.sm, color: colors.textSecondary}}>Item amount</Text>
+                  <Text style={{fontSize: FontSize.sm, color: colors.text, fontWeight: '500'}}>
                     {formatMoney(verifiedLink.escrowAmount || verifiedLink.totalPrice)}
                   </Text>
                 </View>
                 {(verifiedLink.deliveryFee || 0) > 0 && (
                   <View style={{flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5}}>
-                    <Text style={{fontSize: FontSize.sm, color: Colors.dark.textSecondary}}>Delivery fee</Text>
-                    <Text style={{fontSize: FontSize.sm, color: Colors.dark.text, fontWeight: '500'}}>
+                    <Text style={{fontSize: FontSize.sm, color: colors.textSecondary}}>Delivery fee</Text>
+                    <Text style={{fontSize: FontSize.sm, color: colors.text, fontWeight: '500'}}>
                       {formatMoney(verifiedLink.deliveryFee)}
                     </Text>
                   </View>
                 )}
                 <View style={{flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5}}>
-                  <Text style={{fontSize: FontSize.sm, color: Colors.dark.textSecondary}}>Platform fee (1%)</Text>
-                  <Text style={{fontSize: FontSize.sm, color: Colors.dark.text, fontWeight: '500'}}>
+                  <Text style={{fontSize: FontSize.sm, color: colors.textSecondary}}>Platform fee (1%)</Text>
+                  <Text style={{fontSize: FontSize.sm, color: colors.text, fontWeight: '500'}}>
                     {formatMoney(verifiedLink.buyerFee)}
                   </Text>
                 </View>
                 <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-                  marginTop: Spacing.xs, paddingTop: Spacing.md, borderTopWidth: 1, borderTopColor: Colors.dark.border}}>
-                  <Text style={{fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text}}>Total</Text>
+                  marginTop: Spacing.xs, paddingTop: Spacing.md, borderTopWidth: 1, borderTopColor: colors.border}}>
+                  <Text style={{fontSize: FontSize.md, fontWeight: '700', color: colors.text}}>Total</Text>
                   <Text style={{fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.accent}}>
                     {formatMoney(verifiedLink.totalPrice)}
                   </Text>
@@ -810,7 +822,7 @@ export default function DashboardScreen({navigation}: any) {
 
       {/* Release Funds Modal — seller triggers the release from the dashboard
           (no open dispute confirmed) without leaving the active-transactions list */}
-      <Modal visible={!!releaseTxn} transparent animationType="fade" onRequestClose={() => setReleaseTxn(null)}>
+      <Modal visible={!!releaseTxn} transparent animationType="fade" onRequestClose={() => setReleaseTxn(null)} accessibilityViewIsModal>
         <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => !releasing && setReleaseTxn(null)}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Release Funds</Text>
@@ -820,11 +832,11 @@ export default function DashboardScreen({navigation}: any) {
                 : ''}
             </Text>
             <TextInput style={styles.input} value={releaseRef} onChangeText={setReleaseRef}
-              placeholder="Settlement reference" placeholderTextColor={Colors.dark.textMuted}
+              placeholder="Settlement reference" placeholderTextColor={colors.textMuted}
               autoCapitalize="none" autoCorrect={false} />
-            <TextInput style={styles.input} value={releasePassword} onChangeText={setReleasePassword}
-              placeholder="Account password (authorizes this release)" placeholderTextColor={Colors.dark.textMuted}
-              secureTextEntry autoCapitalize="none" />
+            <PasswordInput style={styles.input} value={releasePassword} onChangeText={setReleasePassword}
+              placeholder="Account password (authorizes this release)" placeholderTextColor={colors.textMuted}
+              autoCapitalize="none" />
             {releaseError ? (
               <View style={styles.releaseErrorBox}><Text style={styles.releaseErrorText}>{releaseError}</Text></View>
             ) : null}
@@ -833,7 +845,7 @@ export default function DashboardScreen({navigation}: any) {
                 <Text style={styles.modalCancelText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.modalDoneBtn} onPress={handleReleaseSubmit} disabled={releasing}>
-                {releasing ? <ActivityIndicator color="#000" size="small" /> : <Text style={styles.modalDoneText}>Release Funds</Text>}
+                {releasing ? <ActivityIndicator color={colors.onAccent} size="small" /> : <Text style={styles.modalDoneText}>Release Funds</Text>}
               </TouchableOpacity>
             </View>
           </View>
@@ -843,17 +855,17 @@ export default function DashboardScreen({navigation}: any) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: Colors.dark.bg},
+const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  container: {flex: 1, backgroundColor: colors.bg},
   content: {padding: Spacing.lg, paddingBottom: 120},
 
   // Header
   headerRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.lg},
   headerLeft: {flexDirection: 'row', alignItems: 'center', gap: Spacing.md},
   avatar: {width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.accent, justifyContent: 'center', alignItems: 'center'},
-  avatarText: {color: '#000', fontWeight: '800', fontSize: 18},
-  greeting: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
-  userName: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.dark.text},
+  avatarText: {color: colors.onAccent, fontWeight: '800', fontSize: FontSize['2xl']},
+  greeting: {fontSize: FontSize.xs, color: colors.textMuted},
+  userName: {fontSize: FontSize.xl, fontWeight: '700', color: colors.text},
   rolePill: {flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: Spacing.md, paddingVertical: 6, minHeight: 44, borderRadius: Radius.pill, borderWidth: 1.5,
     justifyContent: 'center',},
   rolePillBuyer: {borderColor: 'rgba(96,165,250,0.4)', backgroundColor: 'rgba(96,165,250,0.10)'},
@@ -865,109 +877,109 @@ const styles = StyleSheet.create({
   kycBanner: {flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.warningLight, borderWidth: 1, borderColor: 'rgba(245,158,11,0.2)', borderRadius: Radius.lg, padding: Spacing.md, marginBottom: Spacing.lg, gap: Spacing.sm},
   kycBannerIconWrap: {width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(245,158,11,0.15)', justifyContent: 'center', alignItems: 'center'},
   kycBannerTitle: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.warning},
-  kycBannerText: {fontSize: 11, color: Colors.dark.textSecondary, marginTop: 1},
+  kycBannerText: {fontSize: FontSize.xs2, color: colors.textSecondary, marginTop: 1},
 
   // Hero escrow card
-  heroCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.xl, overflow: 'hidden'},
+  heroCard: {backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.xl, overflow: 'hidden'},
   heroGlow: {position: 'absolute', top: -60, right: -60, width: 180, height: 180, borderRadius: 90, backgroundColor: 'rgba(212,175,55,0.08)'},
   heroTop: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.sm},
   heroTopRight: {flexDirection: 'row', alignItems: 'center', gap: 8},
-  heroLabel: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5},
+  heroLabel: {fontSize: FontSize.xs, color: colors.textMuted, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5},
   heroBadge: {flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: Colors.accentLight, borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4},
   heroBadgeText: {fontSize: FontSize.xs, color: Colors.accent, fontWeight: '700'},
-  heroHideBtn: {width: 30, height: 30, borderRadius: 15, backgroundColor: Colors.dark.bgSecondary, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: Colors.dark.border},
+  heroHideBtn: {width: 30, height: 30, borderRadius: 15, backgroundColor: colors.bgSecondary, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: colors.border},
   pendingEscrowStrip: {flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(212,175,55,0.08)', borderRadius: Radius.md, paddingHorizontal: 12, paddingVertical: 8, marginBottom: Spacing.lg},
-  pendingEscrowText: {flex: 1, fontSize: FontSize.xs, color: Colors.dark.textSecondary, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5},
+  pendingEscrowText: {flex: 1, fontSize: FontSize.xs, color: colors.textSecondary, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5},
   pendingEscrowValue: {fontSize: FontSize.md, fontWeight: '700', color: Colors.warning},
-  heroAmount: {fontSize: 32, fontWeight: '800', color: Colors.dark.text, letterSpacing: -0.5, marginBottom: 2},
-  heroMicrocopy: {fontSize: 11, color: Colors.dark.textMuted, marginBottom: Spacing.lg},
-  heroDivider: {height: 1, backgroundColor: Colors.dark.border, marginBottom: Spacing.lg},
+  heroAmount: {fontSize: FontSize['6xl'], fontWeight: '800', color: colors.text, letterSpacing: -0.5, marginBottom: 2},
+  heroMicrocopy: {fontSize: FontSize.xs2, color: colors.textMuted, marginBottom: Spacing.lg},
+  heroDivider: {height: 1, backgroundColor: colors.border, marginBottom: Spacing.lg},
   heroBottom: {flexDirection: 'row', justifyContent: 'space-between'},
   heroStat: {flex: 1},
-  heroStatLabel: {fontSize: 10, color: Colors.dark.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4},
+  heroStatLabel: {fontSize: FontSize.xs2, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4},
   heroStatRow: {flexDirection: 'row', alignItems: 'center', gap: 5},
-  heroStatValue: {fontSize: FontSize.lg, fontWeight: '700', color: Colors.dark.text},
+  heroStatValue: {fontSize: FontSize.lg, fontWeight: '700', color: colors.text},
 
   // Analytics — horizontal scroll strip; Total Links + Active merged into one card
   analyticsScroller: {marginBottom: Spacing.xl},
   analyticsRow: {gap: Spacing.sm, paddingRight: Spacing.sm},
-  analyticsCard: {width: 200, backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.xl, padding: Spacing.md, alignItems: 'center', gap: 4},
-  analyticsValue: {fontSize: FontSize.lg, fontWeight: '700', color: Colors.dark.text},
-  analyticsLabel: {fontSize: 10, color: Colors.dark.textMuted, textTransform: 'uppercase', letterSpacing: 0.5},
-  analyticsSub: {fontSize: 10, color: Colors.success, fontWeight: '600'},
+  analyticsCard: {width: 200, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: Radius.xl, padding: Spacing.md, alignItems: 'center', gap: 4},
+  analyticsValue: {fontSize: FontSize.lg, fontWeight: '700', color: colors.text},
+  analyticsLabel: {fontSize: FontSize.xs2, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5},
+  analyticsSub: {fontSize: FontSize.xs2, color: Colors.success, fontWeight: '600'},
   releaseErrorBox: {backgroundColor: Colors.dangerLight, borderRadius: Radius.md, padding: Spacing.md, marginBottom: Spacing.sm},
   releaseErrorText: {color: Colors.danger, fontSize: FontSize.sm},
 
   // Quick actions
-  sectionTitle: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: Spacing.md},
+  sectionTitle: {fontSize: FontSize.md, fontWeight: '600', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: Spacing.md},
   quickGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.xl},
-  quickTile: {width: '47%', backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.xl, padding: Spacing.md, alignItems: 'center', gap: 2},
-  quickTileDisabled: {opacity: 0.6, borderColor: Colors.dark.borderLight},
+  quickTile: {width: '47%', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: Radius.xl, padding: Spacing.md, alignItems: 'center', gap: 2},
+  quickTileDisabled: {opacity: 0.6, borderColor: colors.borderLight},
   qaIconWrap: {width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.xs},
-  qaIconWrapDisabled: {backgroundColor: Colors.dark.surfaceHover},
-  qaLabel: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.dark.text, textAlign: 'center'},
-  qaDesc: {fontSize: 10, color: Colors.dark.textMuted, marginTop: 1, textAlign: 'center'},
+  qaIconWrapDisabled: {backgroundColor: colors.surfaceHover},
+  qaLabel: {fontSize: FontSize.sm, fontWeight: '600', color: colors.text, textAlign: 'center'},
+  qaDesc: {fontSize: FontSize.xs2, color: colors.textMuted, marginTop: 1, textAlign: 'center'},
 
   // Recent transactions
-  card: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.xl, overflow: 'hidden', marginBottom: Spacing.xl},
-  cardHeaderRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.lg, borderBottomWidth: 1, borderBottomColor: Colors.dark.border},
-  cardTitle: {fontSize: FontSize.lg, fontWeight: '600', color: Colors.dark.text},
+  card: {backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: Radius.xl, overflow: 'hidden', marginBottom: Spacing.xl},
+  cardHeaderRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.lg, borderBottomWidth: 1, borderBottomColor: colors.border},
+  cardTitle: {fontSize: FontSize.lg, fontWeight: '600', color: colors.text},
   viewAllText: {fontSize: FontSize.sm, color: Colors.accent, fontWeight: '600'},
-  txnRow: {flexDirection: 'row', alignItems: 'center', padding: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.dark.border, gap: Spacing.md},
+  txnRow: {flexDirection: 'row', alignItems: 'center', padding: Spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border, gap: Spacing.md},
   txnIconWrap: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.infoLight, justifyContent: 'center', alignItems: 'center'},
-  txnItemName: {fontSize: FontSize.sm, color: Colors.dark.text, fontWeight: '600'},
-  txnParty: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 1},
-  txnAmountCell: {fontSize: FontSize.sm, fontWeight: '700', color: Colors.dark.text},
+  txnItemName: {fontSize: FontSize.sm, color: colors.text, fontWeight: '600'},
+  txnParty: {fontSize: FontSize.xs, color: colors.textMuted, marginTop: 1},
+  txnAmountCell: {fontSize: FontSize.sm, fontWeight: '700', color: colors.text},
   txnCta: {flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: Colors.accent,
     borderRadius: Radius.pill, paddingHorizontal: 12, paddingVertical: 4, minHeight: 30, marginTop: 2},
-  txnCtaText: {color: '#000', fontSize: 12, fontWeight: '700'},
-  txnProgressTrack: {position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, backgroundColor: Colors.dark.bgSecondary},
+  txnCtaText: {color: colors.onAccent, fontSize: FontSize.xs, fontWeight: '700'},
+  txnProgressTrack: {position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, backgroundColor: colors.bgSecondary},
   txnProgressFill: {height: '100%', backgroundColor: Colors.accent, borderRadius: 1},
 
   // Modal styles
-  modalOverlay: {flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center', padding: Spacing.xl},
-  modalContent: {backgroundColor: Colors.dark.surface, borderRadius: Radius.xl, borderWidth: 1, borderColor: Colors.dark.border, padding: Spacing.xl, width: '100%', maxWidth: 400},
-  modalTitle: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.dark.text, marginBottom: Spacing.md},
+  modalOverlay: {flex: 1, backgroundColor: colors.scrim, justifyContent: 'center', alignItems: 'center', padding: Spacing.xl},
+  modalContent: {backgroundColor: colors.surface, borderRadius: Radius.xl, borderWidth: 1, borderColor: colors.border, padding: Spacing.xl, width: '100%', maxWidth: 400},
+  modalTitle: {fontSize: FontSize.xl, fontWeight: '700', color: colors.text, marginBottom: Spacing.md},
   // Trust Profile bottom-sheet modal
   trustModalOverlay: {flex: 1, justifyContent: 'flex-end'},
   trustModalBackdrop: {flex: 1, backgroundColor: 'rgba(0,0,0,0.5)'},
-  trustModalSheet: {backgroundColor: Colors.dark.surface, borderTopLeftRadius: Radius.sheet, borderTopRightRadius: Radius.sheet, borderWidth: 1, borderBottomWidth: 0, borderColor: Colors.dark.border, padding: Spacing.xl, paddingBottom: Spacing['3xl'], maxHeight: '85%'},
-  trustModalHandle: {width: 40, height: 4, borderRadius: 2, backgroundColor: Colors.dark.borderLight, alignSelf: 'center', marginBottom: Spacing.lg},
-  trustModalTitle: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.dark.text, marginBottom: Spacing.md},
+  trustModalSheet: {backgroundColor: colors.surface, borderTopLeftRadius: Radius.sheet, borderTopRightRadius: Radius.sheet, borderWidth: 1, borderBottomWidth: 0, borderColor: colors.border, padding: Spacing.xl, paddingBottom: Spacing['3xl'], maxHeight: '85%'},
+  trustModalHandle: {width: 40, height: 4, borderRadius: 2, backgroundColor: colors.borderLight, alignSelf: 'center', marginBottom: Spacing.lg},
+  trustModalTitle: {fontSize: FontSize.xl, fontWeight: '700', color: colors.text, marginBottom: Spacing.md},
   trustModalSection: {marginTop: Spacing.lg},
-  trustModalSectionTitle: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.dark.textSecondary, marginBottom: Spacing.sm},
+  trustModalSectionTitle: {fontSize: FontSize.sm, fontWeight: '600', color: colors.textSecondary, marginBottom: Spacing.sm},
   trustModalCloseBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.lg, alignItems: 'center', justifyContent: 'center', marginTop: Spacing.xl, minHeight: 48},
-  trustModalCloseText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl, textAlign: 'center'},
-  modalDesc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, marginBottom: Spacing.lg, lineHeight: 20},
+  trustModalCloseText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize.xl, textAlign: 'center'},
+  modalDesc: {fontSize: FontSize.sm, color: colors.textSecondary, marginBottom: Spacing.lg, lineHeight: 20},
   modalSection: {marginTop: Spacing.lg},
-  modalSectionTitle: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.dark.textSecondary, marginBottom: Spacing.sm},
+  modalSectionTitle: {fontSize: FontSize.sm, fontWeight: '600', color: colors.textSecondary, marginBottom: Spacing.sm},
   modalActions: {flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.lg},
-  modalCancelBtn: {flex: 1, backgroundColor: Colors.dark.bgSecondary, borderRadius: Radius.lg, padding: Spacing.md, alignItems: 'center',
+  modalCancelBtn: {flex: 1, backgroundColor: colors.bgSecondary, borderRadius: Radius.lg, padding: Spacing.md, alignItems: 'center',
     justifyContent: 'center',},
-  modalCancelText: {color: Colors.dark.textSecondary, fontWeight: '600',
+  modalCancelText: {color: colors.textSecondary, fontWeight: '600',
     textAlign: 'center',},
   modalDoneBtn: {flex: 1, backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.md, alignItems: 'center', justifyContent: 'center'},
-  modalDoneText: {color: '#000', fontWeight: '700',
+  modalDoneText: {color: colors.onAccent, fontWeight: '700',
     textAlign: 'center',},
-  input: {backgroundColor: Colors.dark.bg, borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.lg, padding: Spacing.md, color: Colors.dark.text, fontSize: FontSize.md, minHeight: 100, textAlignVertical: 'top'},
+  input: {backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border, borderRadius: Radius.lg, padding: Spacing.md, color: colors.text, fontSize: FontSize.md, minHeight: 100, textAlignVertical: 'top'},
   trustGrid: {flexDirection: 'row', gap: Spacing.md, marginBottom: Spacing.md},
-  trustCard: {flex: 1, backgroundColor: Colors.dark.bg, borderRadius: Radius.lg, padding: Spacing.md, borderWidth: 1, borderColor: Colors.dark.border},
+  trustCard: {flex: 1, backgroundColor: colors.bg, borderRadius: Radius.lg, padding: Spacing.md, borderWidth: 1, borderColor: colors.border},
   trustCardHeader: {flexDirection: 'row', alignItems: 'center', gap: 6},
-  trustCardLabel: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
-  trustCardBadge: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text},
-  trustCardSub: {fontSize: FontSize.xs, color: Colors.dark.textSecondary, marginTop: 2},
-  trustCardStat: {fontSize: 11, color: Colors.dark.textSecondary, marginTop: 4},
-  factorRow: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: Colors.dark.border},
+  trustCardLabel: {fontSize: FontSize.xs, color: colors.textMuted},
+  trustCardBadge: {fontSize: FontSize.md, fontWeight: '700', color: colors.text},
+  trustCardSub: {fontSize: FontSize.xs, color: colors.textSecondary, marginTop: 2},
+  trustCardStat: {fontSize: FontSize.xs2, color: colors.textSecondary, marginTop: 4},
+  factorRow: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.border},
   factorIcon: {fontSize: FontSize.md, fontWeight: '700', width: 16, textAlign: 'center'},
-  factorLabel: {flex: 1, fontSize: FontSize.sm, color: Colors.dark.text},
+  factorLabel: {flex: 1, fontSize: FontSize.sm, color: colors.text},
   factorType: {fontSize: FontSize.xs, fontWeight: '500'},
-  emptyHint: {fontSize: FontSize.sm, color: Colors.dark.textMuted, textAlign: 'center', paddingVertical: Spacing.md},
-  changeRow: {flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: Colors.dark.border},
-  changeDate: {fontSize: 11, color: Colors.dark.textMuted, minWidth: 45},
-  changeLabel: {flex: 1, fontSize: FontSize.sm, color: Colors.dark.text},
+  emptyHint: {fontSize: FontSize.sm, color: colors.textMuted, textAlign: 'center', paddingVertical: Spacing.md},
+  changeRow: {flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: colors.border},
+  changeDate: {fontSize: FontSize.xs2, color: colors.textMuted, minWidth: 45},
+  changeLabel: {flex: 1, fontSize: FontSize.sm, color: colors.text},
   appealBtn: {backgroundColor: Colors.warningLight, borderRadius: Radius.pill, minHeight: 48, justifyContent: 'center', paddingHorizontal: Spacing.md, paddingVertical: 4},
   appealBtnText: {fontSize: FontSize.sm, color: Colors.warning, fontWeight: '700'},
   verifyAmount: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.accent},
-  verifySeller: {fontSize: FontSize.lg, fontWeight: '600', color: Colors.dark.text, marginTop: 4},
-  verifyDesc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary},
+  verifySeller: {fontSize: FontSize.lg, fontWeight: '600', color: colors.text, marginTop: 4},
+  verifyDesc: {fontSize: FontSize.sm, color: colors.textSecondary},
 });

@@ -8,6 +8,7 @@ export const Colors = {
   accent: '#d4af37',
   accentHover: '#e6c84a',
   accentLight: 'rgba(212, 175, 55, 0.10)',
+  accentTrack: 'rgba(212, 175, 55, 0.30)',
 
   // Status (aligned with web app semantic colors)
   success: '#22c55e',
@@ -39,6 +40,11 @@ export const Colors = {
     textSecondary: '#475569' as string,
     textMuted: '#6b7280' as string,
     textInverse: '#ffffff' as string,
+    inputBg: '#ffffff' as string,
+    inputBorder: '#e2e8f0' as string,
+    onAccent: '#000000' as string,
+    scrim: 'rgba(15, 23, 42, 0.55)' as string,
+    skeleton: '#e2e8f0' as string,
   },
 
   // Dark theme palette — deep fintech dark, no pure black
@@ -53,6 +59,11 @@ export const Colors = {
     textSecondary: '#8899b4' as string,
     textMuted: '#7a8ba8' as string,
     textInverse: '#080c18' as string,
+    inputBg: '#0d1117' as string,
+    inputBorder: '#30363d' as string,
+    onAccent: '#000000' as string,
+    scrim: 'rgba(0, 0, 0, 0.7)' as string,
+    skeleton: '#161e30' as string,
   },
 } as const;
 
@@ -87,6 +98,7 @@ export const FontFamily = {
 } as const;
 
 export const FontSize = {
+  xs2: 11,
   xs: 12,
   sm: 13,
   md: 14,

@@ -1,6 +1,8 @@
 import React, {useState, useEffect, useRef} from 'react';
 import {View, Text, StyleSheet} from 'react-native';
-import {Colors, Spacing, FontSize, Radius} from '../theme';
+import {Colors, Spacing, FontSize, Radius, type ThemeTokens} from '../theme';
+import {useTheme} from '../context/ThemeContext';
+import {useThemedStyles} from '../theme/useThemedStyles';
 
 interface DeadlineTimerProps {
   deliveredAt: string | null | undefined;
@@ -38,7 +40,10 @@ export default function DeadlineTimer({
   const [remaining, setRemaining] = useState<TimeRemaining | null>(null);
   const [label, setLabel] = useState('');
   const [urgency, setUrgency] = useState<'normal' | 'warning' | 'critical'>('normal');
+  const [isExpired, setIsExpired] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const {colors} = useTheme();
+  const styles = useThemedStyles(makeStyles);
 
   useEffect(() => {
     // Determine the deadline based on status
@@ -60,10 +65,13 @@ export default function DeadlineTimer({
       return;
     }
 
+    let intervalMs = 1000;
+
     const update = () => {
       const rem = computeRemaining(deadlineMs!);
       setRemaining(rem);
       setLabel(timerLabel);
+      setIsExpired(rem.days === 0 && rem.hours === 0 && rem.minutes === 0 && rem.seconds === 0);
 
       const totalHours = rem.days * 24 + rem.hours;
       if (totalHours < 2) {
@@ -73,10 +81,19 @@ export default function DeadlineTimer({
       } else {
         setUrgency('normal');
       }
+
+      // Adaptive cadence: seconds-level precision is only needed near the deadline.
+      // ≥ 24h out, a once-a-minute tick is plenty (saves battery + re-renders).
+      const next = totalHours >= 24 ? 60000 : 1000;
+      if (next !== intervalMs && timerRef.current) {
+        clearInterval(timerRef.current);
+        intervalMs = next;
+        timerRef.current = setInterval(update, intervalMs);
+      }
     };
 
     update();
-    timerRef.current = setInterval(update, 1000);
+    timerRef.current = setInterval(update, intervalMs);
 
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
@@ -85,26 +102,31 @@ export default function DeadlineTimer({
 
   if (!remaining) return null;
 
-  const isExpired = remaining.days === 0 && remaining.hours === 0 &&
-    remaining.minutes === 0 && remaining.seconds === 0;
-
   const urgencyColor =
     urgency === 'critical' ? Colors.danger :
     urgency === 'warning' ? Colors.warning :
-    Colors.dark.textSecondary;
+    colors.textSecondary;
 
   const urgencyBg =
-    urgency === 'critical' ? 'rgba(248,113,113,0.1)' :
-    urgency === 'warning' ? 'rgba(245,158,11,0.1)' :
-    '#0f1525';
+    urgency === 'critical' ? Colors.dangerLight :
+    urgency === 'warning' ? Colors.warningLight :
+    colors.bgSecondary;
 
   const urgencyBorder =
     urgency === 'critical' ? 'rgba(248,113,113,0.25)' :
     urgency === 'warning' ? 'rgba(245,158,11,0.25)' :
-    '#1e2a45';
+    colors.border;
 
   return (
-    <View style={[styles.container, {backgroundColor: urgencyBg, borderColor: urgencyBorder}]}>
+    <View
+      style={[styles.container, {backgroundColor: urgencyBg, borderColor: urgencyBorder}]}
+      accessible
+      {...(isExpired ? {accessibilityLiveRegion: 'assertive' as const} : {})}
+      accessibilityLabel={
+        isExpired
+          ? `${label || 'Timeline'}: auto-release is pending`
+          : `${label || 'Timeline'}: ${remaining.days} days, ${remaining.hours} hours, ${remaining.minutes} minutes, ${remaining.seconds} seconds remaining${urgency === 'critical' ? ', urgent' : urgency === 'warning' ? ', due soon' : ''}`
+      }>
       <View style={styles.header}>
         <Text style={styles.label}>{label}</Text>
         {isExpired ? (
@@ -148,10 +170,12 @@ function TimeBlock({value, unit, urgency}: {
   unit: string;
   urgency: 'normal' | 'warning' | 'critical';
 }) {
+  const {colors} = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const color =
     urgency === 'critical' ? Colors.danger :
     urgency === 'warning' ? Colors.warning :
-    Colors.dark.text;
+    colors.text;
 
   return (
     <View style={[styles.timeBlock, {borderColor: `${color}22`}]}>
@@ -163,7 +187,7 @@ function TimeBlock({value, unit, urgency}: {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   container: {
     borderWidth: 1,
     borderRadius: Radius.xl,
@@ -177,26 +201,26 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   label: {
-    fontSize: 10,
+    fontSize: FontSize.xs,
     fontWeight: '700',
-    color: Colors.dark.textMuted,
+    color: colors.textMuted,
     letterSpacing: 1.5,
     textTransform: 'uppercase',
   },
   urgencyBadge: {
-    fontSize: 10,
+    fontSize: FontSize.xs,
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   expiredBadge: {
-    backgroundColor: 'rgba(248,113,113,0.12)',
+    backgroundColor: Colors.dangerLight,
     borderRadius: Radius.pill,
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
   expiredText: {
-    fontSize: 10,
+    fontSize: FontSize.xs,
     fontWeight: '600',
     color: Colors.danger,
   },
@@ -209,7 +233,7 @@ const styles = StyleSheet.create({
   },
   timeBlock: {
     alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.3)',
+    backgroundColor: colors.surface,
     borderRadius: Radius.md,
     borderWidth: 1,
     paddingHorizontal: 10,
@@ -217,26 +241,26 @@ const styles = StyleSheet.create({
     minWidth: 56,
   },
   timeValue: {
-    fontSize: 24,
+    fontSize: FontSize['4xl'],
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
     letterSpacing: -0.5,
   },
   timeUnit: {
-    fontSize: 9,
-    color: Colors.dark.textMuted,
+    fontSize: FontSize.xs2,
+    color: colors.textMuted,
     fontWeight: '600',
     textTransform: 'uppercase',
     marginTop: 1,
   },
   separator: {
-    fontSize: 24,
+    fontSize: FontSize['4xl'],
     fontWeight: '700',
     marginTop: -12,
   },
   hint: {
-    fontSize: 11,
-    color: Colors.dark.textMuted,
+    fontSize: FontSize.xs2,
+    color: colors.textMuted,
     textAlign: 'center',
     lineHeight: 16,
   },

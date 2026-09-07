@@ -1,15 +1,18 @@
 import React, {useState, useEffect, useCallback, useRef} from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  RefreshControl, ActivityIndicator, Modal,
+  RefreshControl, ActivityIndicator, Modal, FlatList,
 } from 'react-native';
 import {notificationApi} from '../../api/notification';
 import {NotificationResult, NotificationPreference} from '../../types';
 import {Icons} from '../../icons';
-import {Colors, Spacing, FontSize, Radius} from '../../theme';
+import {Colors, Spacing, FontSize, Radius, type ThemeTokens} from '../../theme';
+import {useTheme} from '../../context/ThemeContext';
+import {useThemedStyles} from '../../theme/useThemedStyles';
 import SkeletonLoader from '../../components/SkeletonLoader';
 import EmptyState from '../../components/EmptyState';
 import {useNotice} from '../../context/NoticeContext';
+import {useSnapStrip} from '../../hooks/useSnapStrip';
 
 const EVENT_TYPES = [
   {value: '*', label: 'All Events'},
@@ -42,7 +45,7 @@ function formatEventType(eventType: string): string {
   return map[eventType] || eventType.replace(/\./g, ' ').replace(/\b\w/g, (l: string) => l.toUpperCase());
 }
 
-function typeIcon(type?: string) {
+function typeIcon(type: string | undefined, colors: ThemeTokens) {
   if (type === 'dispute.opened' || type === 'DisputeOpened') return <Icons.Flag size={18} color={Colors.danger} />;
   if (type === 'dispute.resolved' || type === 'DisputeResolved') return <Icons.CheckCircle size={18} color={Colors.success} />;
   if (type === 'kyc.verified' || type === 'KycApproved') return <Icons.Shield size={18} color={Colors.success} />;
@@ -54,11 +57,13 @@ function typeIcon(type?: string) {
   if (type === 'escrow.expiring' || type === 'EscrowExpiring') return <Icons.Clock size={18} color={Colors.warning} />;
   if (type === 'delivery.confirmed' || type === 'DeliveryConfirmed') return <Icons.Check size={18} color={Colors.success} />;
   if (type === 'Welcome') return <Icons.Users size={18} color={Colors.accent} />;
-  return <Icons.Notifications size={18} color={Colors.dark.textMuted} />;
+  return <Icons.Notifications size={18} color={colors.textMuted} />;
 }
 
 export default function NotificationsScreen({navigation}: any) {
   const notice = useNotice();
+  const {colors} = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [notifs, setNotifs] = useState<NotificationResult[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [prefs, setPrefs] = useState<NotificationPreference[]>([]);
@@ -78,6 +83,10 @@ export default function NotificationsScreen({navigation}: any) {
   const [newPrefEnabled, setNewPrefEnabled] = useState(true);
 
   const mountedRef = useRef(true);
+
+  // Scroll-snap for the Add-Preference chip strips (event types + channels)
+  const eventSnap = useSnapStrip(0);
+  const channelSnap = useSnapStrip(0);
 
   const loadData = useCallback(async () => {
     try {
@@ -169,14 +178,16 @@ export default function NotificationsScreen({navigation}: any) {
       <View style={styles.container}>
         <View style={styles.content}>
           <View style={styles.headerRow}>
-            <TouchableOpacity onPress={togglePrefs} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
+            <TouchableOpacity onPress={togglePrefs} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}
+              accessibilityRole="button" accessibilityLabel="Go back">
               <Icons.ArrowLeft size={20} color={Colors.accent} />
             </TouchableOpacity>
             <View style={styles.headerTextWrap}>
               <Text style={styles.title}>Preferences</Text>
               <Text style={styles.subtitle}>Choose which events and channels you want to receive</Text>
             </View>
-            <TouchableOpacity style={styles.refreshBtn} onPress={() => { loadPrefs(); setShowAddPref(true); }}>
+            <TouchableOpacity style={styles.refreshBtn} onPress={() => { loadPrefs(); setShowAddPref(true); }}
+              accessibilityRole="button" accessibilityLabel="Add notification preference">
               <Icons.PlusCircle size={18} color={Colors.accent} />
             </TouchableOpacity>
           </View>
@@ -187,7 +198,9 @@ export default function NotificationsScreen({navigation}: any) {
             prefs.map((p, i) => (
               <TouchableOpacity key={`${p.eventType}-${p.channel}-${i}`}
                 style={styles.prefCard}
-                onPress={() => togglePref(p.eventType, p.channel, p.isEnabled)}>
+                onPress={() => togglePref(p.eventType, p.channel, p.isEnabled)}
+                accessibilityRole="switch" accessibilityState={{checked: p.isEnabled}}
+                accessibilityLabel={`${(p as any).displayName || formatEventType(p.eventType)} via ${p.channel}`}>
                 <View style={styles.prefInfo}>
                   <View style={styles.prefEventRow}>
                     <View style={[styles.prefEventBadge, {backgroundColor: Colors.accentLight}]}>
@@ -204,7 +217,7 @@ export default function NotificationsScreen({navigation}: any) {
           )}
 
           {/* Add Preference Modal */}
-          <Modal visible={showAddPref} transparent animationType="fade" onRequestClose={() => setShowAddPref(false)}>
+          <Modal visible={showAddPref} transparent animationType="fade" onRequestClose={() => setShowAddPref(false)} accessibilityViewIsModal>
             <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setShowAddPref(false)}>
               <View style={styles.modalContent}>
                 <View style={styles.modalHeader}>
@@ -212,37 +225,53 @@ export default function NotificationsScreen({navigation}: any) {
                   <Text style={styles.modalTitle}>Add Preference</Text>
                 </View>
                 <Text style={styles.inputLabel}>Event Type</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}
+                  onLayout={e => eventSnap.setViewport(e.nativeEvent.layout.width)}
+                  {...eventSnap.snapProps}
+                  contentContainerStyle={{paddingRight: eventSnap.contentPad}}>
                   {EVENT_TYPES.map(et => (
                     <TouchableOpacity key={et.value}
                       style={[styles.chip, newPrefEvent === et.value && styles.chipActive]}
-                      onPress={() => setNewPrefEvent(et.value)}>
+                      onPress={() => setNewPrefEvent(et.value)}
+                      onLayout={e => eventSnap.registerItem(e.nativeEvent.layout.x, e.nativeEvent.layout.width)}
+                      accessibilityRole="button" accessibilityState={{selected: newPrefEvent === et.value}}
+                      accessibilityLabel={`Event: ${et.label}`}>
                       <Text style={[styles.chipText, newPrefEvent === et.value && styles.chipTextActive]}>{et.label}</Text>
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
                 <Text style={styles.inputLabel}>Channel</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}
+                  onLayout={e => channelSnap.setViewport(e.nativeEvent.layout.width)}
+                  {...channelSnap.snapProps}
+                  contentContainerStyle={{paddingRight: channelSnap.contentPad}}>
                   {CHANNELS.map(ch => (
                     <TouchableOpacity key={ch}
                       style={[styles.chip, newPrefChannel === ch && styles.chipActive]}
-                      onPress={() => setNewPrefChannel(ch)}>
+                      onPress={() => setNewPrefChannel(ch)}
+                      onLayout={e => channelSnap.registerItem(e.nativeEvent.layout.x, e.nativeEvent.layout.width)}
+                      accessibilityRole="button" accessibilityState={{selected: newPrefChannel === ch}}
+                      accessibilityLabel={`Channel: ${ch}`}>
                       <Text style={[styles.chipText, newPrefChannel === ch && styles.chipTextActive]}>{ch}</Text>
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
                 <TouchableOpacity style={[styles.enableToggle, newPrefEnabled && {backgroundColor: Colors.successLight}]}
-                  onPress={() => setNewPrefEnabled(!newPrefEnabled)}>
-                  <Text style={{color: newPrefEnabled ? Colors.success : Colors.dark.textMuted, fontWeight: '600'}}>
+                  onPress={() => setNewPrefEnabled(!newPrefEnabled)}
+                  accessibilityRole="switch" accessibilityState={{checked: newPrefEnabled}}
+                  accessibilityLabel="Enable new preference">
+                  <Text style={{color: newPrefEnabled ? Colors.success : colors.textMuted, fontWeight: '600'}}>
                     {newPrefEnabled ? 'Enabled' : 'Disabled'}
                   </Text>
                 </TouchableOpacity>
                 <View style={styles.modalActions}>
-                  <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setShowAddPref(false)}>
+                  <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setShowAddPref(false)}
+                    accessibilityRole="button" accessibilityLabel="Cancel adding preference">
                     <Text style={styles.modalCancelText}>Cancel</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={styles.modalDoneBtn} onPress={handleAddPref}>
-                    <Icons.Check size={16} color="#000" />
+                  <TouchableOpacity style={styles.modalDoneBtn} onPress={handleAddPref}
+                    accessibilityRole="button" accessibilityLabel="Add preference">
+                    <Icons.Check size={16} color={colors.onAccent} />
                     <Text style={styles.modalDoneText}>Add</Text>
                   </TouchableOpacity>
                 </View>
@@ -255,12 +284,21 @@ export default function NotificationsScreen({navigation}: any) {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />}>
-
+    <View style={styles.container}>
+      <FlatList
+        data={notifs}
+        keyExtractor={(n: NotificationResult) => n.id}
+        initialNumToRender={12}
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.accent} />
+        }
+        ListHeaderComponent={
+          <>
       {/* Header */}
       <View style={styles.headerRow}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}
+          accessibilityRole="button" accessibilityLabel="Go back">
           <Icons.ArrowLeft size={20} color={Colors.accent} />
         </TouchableOpacity>
         <View style={styles.headerTextWrap}>
@@ -271,13 +309,17 @@ export default function NotificationsScreen({navigation}: any) {
 
       {/* Action Row */}
       <View style={styles.actionRow}>
-        <TouchableOpacity style={styles.actionBadge} onPress={handleShowDigest}>
+        <TouchableOpacity style={styles.actionBadge} onPress={handleShowDigest}
+          accessibilityRole="button" accessibilityLabel="Show notification digest">
           <Icons.Clock size={14} color={Colors.accent} />
           <Text style={styles.actionBadgeText}>Digest</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.actionBadge} onPress={handleMarkAllRead} disabled={markingAllRead}>
+        <TouchableOpacity style={styles.actionBadge} onPress={handleMarkAllRead} disabled={markingAllRead}
+          accessibilityRole="button" accessibilityLabel="Mark all notifications as read"
+          accessibilityState={{disabled: markingAllRead, busy: markingAllRead}}>
           {markingAllRead ? (
-            <ActivityIndicator size="small" color={Colors.success} />
+            <ActivityIndicator size="small" color={Colors.success}
+              accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
           ) : (
             <>
               <Icons.CheckCircle size={14} color={Colors.success} />
@@ -285,8 +327,9 @@ export default function NotificationsScreen({navigation}: any) {
             </>
           )}
         </TouchableOpacity>
-        <TouchableOpacity style={styles.actionBadge} onPress={togglePrefs}>
-          <Icons.Shield size={14} color={Colors.dark.textMuted} />
+        <TouchableOpacity style={styles.actionBadge} onPress={togglePrefs}
+          accessibilityRole="button" accessibilityLabel="Open notification preferences">
+          <Icons.Shield size={14} color={colors.textMuted} />
           <Text style={styles.actionBadgeText}>Preferences</Text>
         </TouchableOpacity>
       </View>
@@ -294,50 +337,54 @@ export default function NotificationsScreen({navigation}: any) {
       {/* Filter */}
       <View style={styles.filterRow}>
         <TouchableOpacity style={[styles.filterBtn, filter === 'all' && styles.filterActive]}
-          onPress={() => setFilter('all')}>
+          onPress={() => setFilter('all')}
+          accessibilityRole="button" accessibilityState={{selected: filter === 'all'}} accessibilityLabel="Filter: all notifications">
           <Text style={[styles.filterText, filter === 'all' && styles.filterTextActive]}>All</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[styles.filterBtn, filter === 'unread' && styles.filterActive]}
-          onPress={() => setFilter('unread')}>
+          onPress={() => setFilter('unread')}
+          accessibilityRole="button" accessibilityState={{selected: filter === 'unread'}} accessibilityLabel="Filter: unread notifications">
           <Text style={[styles.filterText, filter === 'unread' && styles.filterTextActive]}>
             Unread {unreadCount > 0 ? `(${unreadCount})` : ''}
           </Text>
         </TouchableOpacity>
       </View>
-
-      {/* List */}
-      {notifs.length === 0 ? (
-        <EmptyState icon="" title={filter === 'unread' ? 'No unread notifications' : 'No notifications'}
-          message="You're all caught up! Notifications about your escrows will appear here." />
-      ) : (
-        notifs.map(n => (
-          <TouchableOpacity key={n.id} style={[styles.notifCard, !n.isRead && styles.unread]}
-            onPress={() => !n.isRead && handleMarkRead(n.id)}>
+          </>
+        }
+        ListEmptyComponent={
+          <EmptyState icon="" title={filter === 'unread' ? 'No unread notifications' : 'No notifications'}
+            message="You're all caught up! Notifications about your escrows will appear here." />
+        }
+        renderItem={({item}) => (
+          <TouchableOpacity style={[styles.notifCard, !item.isRead && styles.unread]}
+            onPress={() => !item.isRead && handleMarkRead(item.id)}
+            accessibilityRole="button" accessibilityState={{disabled: item.isRead}}
+            accessibilityLabel={item.isRead ? `${item.subject}. Read notification` : `${item.subject}. Unread. Tap to mark as read`}>
             <View style={styles.notifRow}>
-              <View style={[styles.notifIconWrap, !n.isRead && styles.notifIconUnread]}>
-                {typeIcon(n.type)}
+              <View style={[styles.notifIconWrap, !item.isRead && styles.notifIconUnread]}>
+                {typeIcon(item.type, colors)}
               </View>
               <View style={styles.notifContent}>
-                <Text style={styles.notifSubject}>{n.subject}</Text>
-                <Text style={styles.notifBody} numberOfLines={2}>{n.body}</Text>
+                <Text style={styles.notifSubject}>{item.subject}</Text>
+                <Text style={styles.notifBody} numberOfLines={2}>{item.body}</Text>
                 <View style={styles.notifMeta}>
                   <Text style={styles.notifTime}>
-                    {new Date(n.createdAt).toLocaleDateString('en-NG', {
+                    {new Date(item.createdAt).toLocaleDateString('en-NG', {
                       month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'})}
                   </Text>
                   <View style={[styles.notifTypeBadge, {backgroundColor: Colors.accentLight}]}>
-                    <Text style={styles.notifTypeText}>{n.type?.replace(/\./g, ' ') || 'Info'}</Text>
+                    <Text style={styles.notifTypeText}>{item.type?.replace(/\./g, ' ') || 'Info'}</Text>
                   </View>
                 </View>
               </View>
-              {!n.isRead && <View style={styles.unreadDot} />}
+              {!item.isRead && <View style={styles.unreadDot} />}
             </View>
           </TouchableOpacity>
-        ))
-      )}
+        )}
+      />
 
       {/* Digest Modal */}
-      <Modal visible={showDigest} transparent animationType="fade" onRequestClose={() => setShowDigest(false)}>
+      <Modal visible={showDigest} transparent animationType="fade" onRequestClose={() => setShowDigest(false)} accessibilityViewIsModal>
         <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setShowDigest(false)}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
@@ -370,126 +417,127 @@ export default function NotificationsScreen({navigation}: any) {
             ) : (
               <Text style={styles.digestError}>Could not load digest.</Text>
             )}
-            <TouchableOpacity style={styles.modalDoneBtn} onPress={() => setShowDigest(false)}>
+            <TouchableOpacity style={styles.modalDoneBtn} onPress={() => setShowDigest(false)}
+              accessibilityRole="button" accessibilityLabel="Close digest">
               <Text style={styles.modalDoneText}>Got it</Text>
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
       </Modal>
-    </ScrollView>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: Colors.dark.bg},
+const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  container: {flex: 1, backgroundColor: colors.bg},
   content: {padding: Spacing.lg, paddingBottom: 100},
 
   // Header
   headerRow: {flexDirection: 'row', alignItems: 'flex-start', marginBottom: Spacing.md, gap: Spacing.md},
-  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceHover,
     justifyContent: 'center', alignItems: 'center', marginTop: 2},
   headerTextWrap: {flex: 1},
-  title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.dark.text},
-  subtitle: {fontSize: FontSize.sm, color: Colors.dark.textMuted, marginTop: 2, lineHeight: 18},
-  refreshBtn: {width: 48, height: 48, borderRadius: 24, backgroundColor: Colors.dark.surfaceHover,
+  title: {fontSize: FontSize['4xl'], fontWeight: '700', color: colors.text},
+  subtitle: {fontSize: FontSize.sm, color: colors.textMuted, marginTop: 2, lineHeight: 18},
+  refreshBtn: {width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surfaceHover,
     justifyContent: 'center', alignItems: 'center', marginTop: 2},
 
   // Action row
   actionRow: {flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.md, flexWrap: 'wrap'},
   actionBadge: {flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     borderRadius: Radius.pill, paddingVertical: 8, paddingHorizontal: Spacing.md, minHeight: 48,
     justifyContent: 'center',},
-  actionBadgeText: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontWeight: '500',
+  actionBadgeText: {fontSize: FontSize.xs, color: colors.textMuted, fontWeight: '500',
     textAlign: 'center',},
 
   // Filter
   filterRow: {flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.lg},
   filterBtn: {paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, borderRadius: Radius.pill,
-    borderWidth: 1.5, borderColor: Colors.dark.border,
+    borderWidth: 1.5, borderColor: colors.border,
     justifyContent: 'center',
     alignItems: 'center',},
   filterActive: {backgroundColor: Colors.accentLight, borderColor: Colors.accent},
-  filterText: {fontSize: FontSize.sm, fontWeight: '500', color: Colors.dark.textMuted,
+  filterText: {fontSize: FontSize.sm, fontWeight: '500', color: colors.textMuted,
     textAlign: 'center',},
   filterTextActive: {color: Colors.accent},
 
   // Notifications
-  notifCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+  notifCard: {backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     borderRadius: Radius.xl, padding: Spacing.lg, marginBottom: Spacing.sm},
-  unread: {borderColor: Colors.accent, backgroundColor: Colors.dark.surfaceHover},
+  unread: {borderColor: Colors.accent, backgroundColor: colors.surfaceHover},
   notifRow: {flexDirection: 'row', gap: Spacing.md, alignItems: 'flex-start'},
-  notifIconWrap: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+  notifIconWrap: {width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceHover,
     justifyContent: 'center', alignItems: 'center'},
   notifIconUnread: {backgroundColor: Colors.accentLight},
   notifContent: {flex: 1},
-  notifSubject: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.text, marginBottom: 2,
+  notifSubject: {fontSize: FontSize.md, fontWeight: '600', color: colors.text, marginBottom: 2,
     textAlign: 'center',},
-  notifBody: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, lineHeight: 20,
+  notifBody: {fontSize: FontSize.sm, color: colors.textSecondary, lineHeight: 20,
     textAlign: 'center',},
   notifMeta: {flexDirection: 'row', gap: Spacing.sm, marginTop: 4, alignItems: 'center'},
-  notifTime: {fontSize: 11, color: Colors.dark.textMuted,
+  notifTime: {fontSize: FontSize.xs2, color: colors.textMuted,
     textAlign: 'center',},
   notifTypeBadge: {borderRadius: Radius.sm, paddingHorizontal: 6, paddingVertical: 2},
-  notifTypeText: {fontSize: 9, color: Colors.accent, fontWeight: '600',
+  notifTypeText: {fontSize: FontSize.xs2, color: Colors.accent, fontWeight: '600',
     textAlign: 'center',},
   unreadDot: {width: 10, height: 10, borderRadius: 5, backgroundColor: Colors.accent, marginTop: 8},
 
   // Preferences
-  prefCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+  prefCard: {backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     borderRadius: Radius.xl, padding: Spacing.lg, marginBottom: Spacing.sm,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
   prefInfo: {flex: 1},
   prefEventRow: {flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs},
   prefEventBadge: {borderRadius: Radius.sm, paddingHorizontal: 6, paddingVertical: 2},
   prefEventText: {fontSize: FontSize.xs, color: Colors.accent, fontWeight: '600'},
-  prefChannel: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 2},
+  prefChannel: {fontSize: FontSize.xs, color: colors.textMuted, marginTop: 2},
   prefToggle: {fontSize: FontSize.sm, fontWeight: '700', paddingHorizontal: 12, paddingVertical: 4, borderRadius: Radius.pill},
   prefOn: {color: Colors.success, backgroundColor: Colors.successLight},
-  prefOff: {color: Colors.dark.textMuted, backgroundColor: Colors.dark.bg},
+  prefOff: {color: colors.textMuted, backgroundColor: colors.bg},
 
   // Add preference
   chipScroll: {marginBottom: Spacing.md},
   chip: {paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, borderRadius: Radius.pill,
-    borderWidth: 1, borderColor: Colors.dark.border, marginRight: Spacing.sm,
+    borderWidth: 1, borderColor: colors.border, marginRight: Spacing.sm,
     justifyContent: 'center',
     alignItems: 'center',},
   chipActive: {backgroundColor: Colors.accentLight, borderColor: Colors.accent},
-  chipText: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontWeight: '500',
+  chipText: {fontSize: FontSize.xs, color: colors.textMuted, fontWeight: '500',
     textAlign: 'center',},
   chipTextActive: {color: Colors.accent, fontWeight: '700'},
-  inputLabel: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.dark.text, marginBottom: 6, marginTop: Spacing.md},
-  enableToggle: {backgroundColor: Colors.dark.bg, borderWidth: 1.5, borderColor: Colors.dark.border,
+  inputLabel: {fontSize: FontSize.sm, fontWeight: '600', color: colors.text, marginBottom: 6, marginTop: Spacing.md},
+  enableToggle: {backgroundColor: colors.bg, borderWidth: 1.5, borderColor: colors.border,
     borderRadius: Radius.lg, padding: Spacing.md, alignItems: 'center', marginBottom: Spacing.sm,
     justifyContent: 'center',},
 
   // Modal
-  modalOverlay: {flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center',
+  modalOverlay: {flex: 1, backgroundColor: colors.scrim, justifyContent: 'center',
     alignItems: 'center', padding: Spacing.xl},
-  modalContent: {backgroundColor: Colors.dark.surface, borderRadius: Radius.xl,
-    borderWidth: 1, borderColor: Colors.dark.border, padding: Spacing.xl, width: '100%', maxWidth: 400},
+  modalContent: {backgroundColor: colors.surface, borderRadius: Radius.xl,
+    borderWidth: 1, borderColor: colors.border, padding: Spacing.xl, width: '100%', maxWidth: 400},
   modalHeader: {flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.md},
-  modalTitle: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.dark.text, flex: 1},
+  modalTitle: {fontSize: FontSize.xl, fontWeight: '700', color: colors.text, flex: 1},
   modalActions: {flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.lg},
-  modalCancelBtn: {flex: 1, backgroundColor: Colors.dark.surfaceHover, borderRadius: Radius.lg,
+  modalCancelBtn: {flex: 1, backgroundColor: colors.surfaceHover, borderRadius: Radius.lg,
     padding: Spacing.md, alignItems: 'center',
     justifyContent: 'center',},
-  modalCancelText: {color: Colors.dark.textMuted, fontWeight: '600',
+  modalCancelText: {color: colors.textMuted, fontWeight: '600',
     textAlign: 'center',},
   modalDoneBtn: {flex: 1, backgroundColor: Colors.accent, borderRadius: Radius.lg,
     padding: Spacing.md, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6},
-  modalDoneText: {color: '#000', fontWeight: '700',
+  modalDoneText: {color: colors.onAccent, fontWeight: '700',
     textAlign: 'center',},
 
   // Digest
-  digestUnread: {fontSize: FontSize.md, color: Colors.dark.textSecondary, marginBottom: Spacing.lg},
+  digestUnread: {fontSize: FontSize.md, color: colors.textSecondary, marginBottom: Spacing.lg},
   digestRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingVertical: Spacing.sm, borderBottomWidth: 1, borderBottomColor: Colors.dark.border},
-  digestEvent: {fontSize: FontSize.sm, color: Colors.dark.text, fontWeight: '500'},
+    paddingVertical: Spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border},
+  digestEvent: {fontSize: FontSize.sm, color: colors.text, fontWeight: '500'},
   digestCountWrap: {backgroundColor: Colors.accentLight, borderRadius: Radius.pill,
     paddingHorizontal: 10, paddingVertical: 2},
   digestCount: {fontSize: FontSize.md, fontWeight: '700', color: Colors.accent},
   digestEmpty: {alignItems: 'center', gap: Spacing.md, marginVertical: 40},
-  digestEmptyText: {fontSize: FontSize.sm, color: Colors.dark.textMuted, textAlign: 'center'},
+  digestEmptyText: {fontSize: FontSize.sm, color: colors.textMuted, textAlign: 'center'},
   digestError: {fontSize: FontSize.sm, color: Colors.danger, textAlign: 'center', marginVertical: 40},
 });

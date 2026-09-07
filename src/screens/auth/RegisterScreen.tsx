@@ -5,13 +5,17 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useAuth} from '../../context/AuthContext';
+import {useTheme} from '../../context/ThemeContext';
 import {Icons} from '../../icons';
-import {Colors, Spacing, FontSize, Radius, TouchSlop} from '../../theme';
+import {Colors, Spacing, FontSize, Radius, TouchSlop, type ThemeTokens} from '../../theme';
+import {useThemedStyles} from '../../theme/useThemedStyles';
 
 type Step = 'nin' | 'ninConfirm' | 'email' | 'otp' | 'phone' | 'phoneOtp' | 'credentials' | 'done';
 
 export default function RegisterScreen({navigation, route}: any) {
   const {registerNin, setEmail, verifyEmail, setPhone, verifyPhone, setupCredentials} = useAuth();
+  const {colors} = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const contractVersion = route?.params?.contractVersion;
   const contractAccepted = route?.params?.contractAccepted === true && typeof contractVersion === 'string' && contractVersion.length > 0;
   const startFresh = route?.params?.startFresh === true;
@@ -252,7 +256,7 @@ export default function RegisterScreen({navigation, route}: any) {
             <View>
               <Text style={styles.label}>NIN</Text>
               <TextInput style={styles.input} value={nin} onChangeText={setNin}
-                placeholder="11-digit NIN" placeholderTextColor={Colors.dark.textMuted}
+                placeholder="11-digit NIN" placeholderTextColor={colors.textMuted}
                 keyboardType="number-pad" maxLength={11} />
             </View>
             <TouchableOpacity style={styles.consentBox} onPress={() => setConsent(!consent)} activeOpacity={0.7}
@@ -278,7 +282,7 @@ export default function RegisterScreen({navigation, route}: any) {
               accessibilityLabel="Continue with NIN verification"
               testID="register-nin-continue"
               activeOpacity={0.8}>
-              {loading ? <ActivityIndicator color="#000" size="small" /> :
+              {loading ? <ActivityIndicator color={colors.onAccent} size="small" /> :
                 <Text style={styles.buttonText}>Continue</Text>}
             </TouchableOpacity>
           </>
@@ -293,7 +297,7 @@ export default function RegisterScreen({navigation, route}: any) {
             </Text>
             <View style={styles.confirmCard}>
               {ninIdentity?.photoUrl ? (
-                <Image source={{uri: ninIdentity.photoUrl}} style={styles.confirmPhoto} blurRadius={12} />
+                <Image source={{uri: ninIdentity.photoUrl}} style={styles.confirmPhoto} blurRadius={6} />
               ) : (
                 <View style={[styles.confirmPhoto, styles.confirmPhotoPlaceholder]}>
                   <Text style={styles.confirmPhotoPlaceholderText}>No photo</Text>
@@ -327,12 +331,12 @@ export default function RegisterScreen({navigation, route}: any) {
             <View>
               <Text style={styles.label}>Email</Text>
               <TextInput style={styles.input} value={email} onChangeText={setEmailField}
-                placeholder="you@example.com" placeholderTextColor={Colors.dark.textMuted}
+                placeholder="you@example.com" placeholderTextColor={colors.textMuted}
                 keyboardType="email-address" autoCapitalize="none" />
             </View>
             <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]}
               onPress={handleSetEmail} disabled={loading} activeOpacity={0.8}>
-              {loading ? <ActivityIndicator color="#000" size="small" /> :
+              {loading ? <ActivityIndicator color={colors.onAccent} size="small" /> :
                 <Text style={styles.buttonText}>Send Verification Code</Text>}
             </TouchableOpacity>
             <TouchableOpacity onPress={startOver} activeOpacity={0.7}>
@@ -349,12 +353,12 @@ export default function RegisterScreen({navigation, route}: any) {
             <View>
               <Text style={styles.label}>Verification Code</Text>
               <TextInput style={styles.input} value={otp} onChangeText={setOtp}
-                placeholder="6-digit code" placeholderTextColor={Colors.dark.textMuted}
+                placeholder="6-digit code" placeholderTextColor={colors.textMuted}
                 keyboardType="number-pad" maxLength={6} />
             </View>
             <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]}
               onPress={handleVerifyEmail} disabled={loading} activeOpacity={0.8}>
-              {loading ? <ActivityIndicator color="#000" size="small" /> :
+              {loading ? <ActivityIndicator color={colors.onAccent} size="small" /> :
                 <Text style={styles.buttonText}>Verify Email</Text>}
             </TouchableOpacity>
             <TouchableOpacity onPress={() => {setOtp(''); setError(null); setStep('email');}} activeOpacity={0.7}>
@@ -374,13 +378,13 @@ export default function RegisterScreen({navigation, route}: any) {
             <View>
               <Text style={styles.label}>Phone Number</Text>
               <TextInput style={styles.input} value={phone} onChangeText={setPhoneField}
-                placeholder="08012345678" placeholderTextColor={Colors.dark.textMuted}
+                placeholder="08012345678" placeholderTextColor={colors.textMuted}
                 keyboardType="phone-pad" maxLength={15} />
               <Text style={styles.hint}>A voice OTP will be sent to this number</Text>
             </View>
             <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]}
               onPress={handleSetPhone} disabled={loading} activeOpacity={0.8}>
-              {loading ? <ActivityIndicator color="#000" size="small" /> :
+              {loading ? <ActivityIndicator color={colors.onAccent} size="small" /> :
                 <Text style={styles.buttonText}>Send Voice OTP</Text>}
             </TouchableOpacity>
             <TouchableOpacity onPress={startOver} activeOpacity={0.7}>
@@ -397,12 +401,12 @@ export default function RegisterScreen({navigation, route}: any) {
             <View>
               <Text style={styles.label}>Verification Code</Text>
               <TextInput style={styles.input} value={phoneOtp} onChangeText={setPhoneOtp}
-                placeholder="6-digit code" placeholderTextColor={Colors.dark.textMuted}
+                placeholder="6-digit code" placeholderTextColor={colors.textMuted}
                 keyboardType="number-pad" maxLength={6} />
             </View>
             <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]}
               onPress={handleVerifyPhone} disabled={loading} activeOpacity={0.8}>
-              {loading ? <ActivityIndicator color="#000" size="small" /> :
+              {loading ? <ActivityIndicator color={colors.onAccent} size="small" /> :
                 <Text style={styles.buttonText}>Verify Phone</Text>}
             </TouchableOpacity>
             <TouchableOpacity onPress={() => {setPhoneOtp(''); setError(null); setStep('phone');}} activeOpacity={0.7}>
@@ -422,7 +426,7 @@ export default function RegisterScreen({navigation, route}: any) {
             <View>
               <Text style={styles.label}>Username</Text>
               <TextInput style={styles.input} value={username} onChangeText={setUsername}
-                placeholder="johndoe (3-20 chars, lowercase)" placeholderTextColor={Colors.dark.textMuted}
+                placeholder="johndoe (3-20 chars, lowercase)" placeholderTextColor={colors.textMuted}
                 autoCapitalize="none" autoCorrect={false}
                 maxLength={20} testID="register-username" />
               {username !== '' && !usernameIsValid && (
@@ -436,7 +440,7 @@ export default function RegisterScreen({navigation, route}: any) {
               <Text style={styles.label}>Password</Text>
               <View style={styles.passwordWrapper}>
                 <TextInput style={[styles.input, styles.passwordInput]} value={password} onChangeText={setPassword}
-                  placeholder="Min 12 characters" placeholderTextColor={Colors.dark.textMuted}
+                  placeholder="Min 12 characters" placeholderTextColor={colors.textMuted}
                   secureTextEntry={!showPassword} autoCapitalize="none" autoCorrect={false}
                   testID="register-password" />
                 <TouchableOpacity
@@ -447,8 +451,8 @@ export default function RegisterScreen({navigation, route}: any) {
                   accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
                   activeOpacity={0.7}>
                   {showPassword
-                    ? <Icons.EyeOff size={20} color={Colors.dark.textSecondary} />
-                    : <Icons.Eye size={20} color={Colors.dark.textSecondary} />}
+                    ? <Icons.EyeOff size={20} color={colors.textSecondary} />
+                    : <Icons.Eye size={20} color={colors.textSecondary} />}
                 </TouchableOpacity>
               </View>
 
@@ -475,7 +479,7 @@ export default function RegisterScreen({navigation, route}: any) {
               <Text style={styles.label}>Confirm Password</Text>
               <View style={styles.passwordWrapper}>
                 <TextInput style={[styles.input, styles.passwordInput]} value={confirmPassword} onChangeText={setConfirmPassword}
-                  placeholder="Re-enter your password" placeholderTextColor={Colors.dark.textMuted}
+                  placeholder="Re-enter your password" placeholderTextColor={colors.textMuted}
                   secureTextEntry={!showPassword} autoCapitalize="none" autoCorrect={false}
                   testID="register-confirm-password" />
               </View>
@@ -489,7 +493,7 @@ export default function RegisterScreen({navigation, route}: any) {
 
             <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]}
               onPress={handleSetupCredentials} disabled={loading} activeOpacity={0.8}>
-              {loading ? <ActivityIndicator color="#000" size="small" /> :
+              {loading ? <ActivityIndicator color={colors.onAccent} size="small" /> :
                 <Text style={styles.buttonText}>Create Account</Text>}
             </TouchableOpacity>
             <TouchableOpacity onPress={startOver} activeOpacity={0.7}>
@@ -540,22 +544,22 @@ export default function RegisterScreen({navigation, route}: any) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: '#000'},
+const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  container: {flex: 1, backgroundColor: colors.bg},
   scroll: {flexGrow: 1, justifyContent: 'center', padding: Spacing.xl},
   brand: {alignItems: 'center', marginBottom: Spacing['3xl']},
-  brandName: {fontSize: 28, fontWeight: '700', color: Colors.accent, letterSpacing: -0.5},
-  title: {fontSize: 18, fontWeight: '700', color: '#e6edf3', marginBottom: 4},
-  subtitle: {fontSize: 14, color: Colors.dark.textSecondary, marginBottom: Spacing.lg},
+  brandName: {fontSize: FontSize['5xl'], fontWeight: '700', color: Colors.accent, letterSpacing: -0.5},
+  title: {fontSize: FontSize['2xl'], fontWeight: '700', color: colors.text, marginBottom: 4},
+  subtitle: {fontSize: FontSize.md, color: colors.textSecondary, marginBottom: Spacing.lg},
   alert: {backgroundColor: Colors.dangerLight, borderRadius: Radius.md,
     padding: Spacing.md, marginBottom: Spacing.lg, borderWidth: 1, borderColor: 'rgba(239,68,68,0.2)'},
   alertText: {color: Colors.danger, fontSize: FontSize.md, fontWeight: '500'},
   form: {gap: Spacing.lg},
-  label: {fontSize: FontSize.md, fontWeight: '500', color: Colors.dark.text, marginBottom: 4},
-  input: {backgroundColor: '#0d1117', borderWidth: 1.5, borderColor: '#30363d',
-    borderRadius: Radius.lg, padding: Spacing.md, color: '#e6edf3',
+  label: {fontSize: FontSize.md, fontWeight: '500', color: colors.text, marginBottom: 4},
+  input: {backgroundColor: colors.inputBg, borderWidth: 1.5, borderColor: colors.inputBorder,
+    borderRadius: Radius.lg, padding: Spacing.md, color: colors.text,
     fontSize: FontSize.lg, minHeight: 48},
-  hint: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 4},
+  hint: {fontSize: FontSize.xs, color: colors.textMuted, marginTop: 4},
   fieldError: {fontSize: FontSize.xs, color: Colors.danger, marginTop: Spacing.sm},
   passwordWrapper: {flexDirection: 'row', alignItems: 'center'},
   passwordInput: {flex: 1, paddingRight: 44},
@@ -563,42 +567,40 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center'},
   checklist: {marginTop: Spacing.sm, gap: Spacing.xs},
   checkRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
-  checkMark: {fontSize: FontSize.xs, color: Colors.dark.textMuted, width: 14},
+  checkMark: {fontSize: FontSize.xs, color: colors.textMuted, width: 14},
   checkMarkOk: {color: Colors.success},
-  checkLabel: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
+  checkLabel: {fontSize: FontSize.xs, color: colors.textMuted},
   checkLabelOk: {color: Colors.success},
   complexityPassed: {fontSize: FontSize.xs, color: Colors.success, fontWeight: '700', marginTop: Spacing.sm},
   matchOk: {fontSize: FontSize.xs, color: Colors.success, fontWeight: '700', marginTop: Spacing.sm},
-  consentHint: {fontSize: FontSize.xs, color: Colors.dark.textMuted, textAlign: 'center', marginTop: -6},
+  consentHint: {fontSize: FontSize.xs, color: colors.textMuted, textAlign: 'center', marginTop: -6},
   consentBox: {flexDirection: 'row', alignItems: 'flex-start', gap: 10,
-    backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     borderRadius: Radius.md, padding: Spacing.md},
-  checkbox: {width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, borderColor: Colors.dark.border,
+  checkbox: {width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, borderColor: colors.border,
     alignItems: 'center', justifyContent: 'center', marginTop: 1},
   checkboxChecked: {backgroundColor: Colors.accent, borderColor: Colors.accent},
-  checkboxMark: {color: '#000', fontSize: 13, fontWeight: '800'},
-  consentText: {flex: 1, fontSize: FontSize.xs, color: Colors.dark.textSecondary, lineHeight: 17},
+  checkboxMark: {color: colors.onAccent, fontSize: FontSize.sm, fontWeight: '800'},
+  consentText: {flex: 1, fontSize: FontSize.xs, color: colors.textSecondary, lineHeight: 17},
   confirmCard: {flexDirection: 'row', alignItems: 'center', gap: Spacing.lg,
-    backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     borderRadius: Radius.xl, padding: Spacing.lg},
-  confirmPhoto: {width: 72, height: 72, borderRadius: Radius.lg, overflow: 'hidden', backgroundColor: Colors.dark.surfaceHover},
+  confirmPhoto: {width: 72, height: 72, borderRadius: Radius.lg, overflow: 'hidden', backgroundColor: colors.surfaceHover},
   confirmPhotoPlaceholder: {alignItems: 'center', justifyContent: 'center'},
-  confirmPhotoPlaceholderText: {color: Colors.dark.textMuted, fontSize: FontSize.xs},
+  confirmPhotoPlaceholderText: {color: colors.textMuted, fontSize: FontSize.xs},
   confirmInfo: {flex: 1},
-  confirmName: {fontSize: FontSize.lg, fontWeight: '700', color: Colors.dark.text, letterSpacing: 0.5},
-  confirmSub: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 4},
+  confirmName: {fontSize: FontSize.lg, fontWeight: '700', color: colors.text, letterSpacing: 0.5},
+  confirmSub: {fontSize: FontSize.xs, color: colors.textMuted, marginTop: 4},
   confirmActions: {flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.md},
   confirmBtn: {flex: 1},
-  buttonSecondary: {backgroundColor: 'transparent', borderWidth: 1.5, borderColor: Colors.dark.border},
-  buttonSecondaryText: {color: Colors.dark.text, fontWeight: '700', fontSize: FontSize.xl,
-    textAlign: 'center',},
+  buttonSecondary: {backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.border},
+  buttonSecondaryText: {color: colors.text, fontWeight: '700', fontSize: FontSize.xl, textAlign: 'center'},
   button: {backgroundColor: Colors.accent, borderRadius: Radius.lg,
     padding: Spacing.lg, alignItems: 'center', minHeight: 48, justifyContent: 'center', marginTop: Spacing.sm},
   buttonDisabled: {opacity: 0.5},
-  buttonText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl,
-    textAlign: 'center',},
+  buttonText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize.xl, textAlign: 'center'},
   doneContainer: {alignItems: 'center', paddingVertical: Spacing['2xl']},
   doneIcon: {fontSize: 48, marginBottom: Spacing.lg},
   link: {color: Colors.accent, textAlign: 'center', marginTop: Spacing.xl, fontWeight: '500'},
-  linkMuted: {color: Colors.dark.textMuted},
+  linkMuted: {color: colors.textMuted},
 });

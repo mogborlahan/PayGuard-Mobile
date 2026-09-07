@@ -5,7 +5,9 @@ import {
 } from 'react-native';
 import {useAuth} from '../../context/AuthContext';
 import {useToast} from '../../context/ToastContext';
-import {Colors, Spacing, FontSize, Radius} from '../../theme';
+import {useTheme} from '../../context/ThemeContext';
+import {Colors, Spacing, FontSize, Radius, type ThemeTokens} from '../../theme';
+import {useThemedStyles} from '../../theme/useThemedStyles';
 import {Icons} from '../../icons';
 
 export default function ForgotPasswordScreen({navigation}: any) {
@@ -14,6 +16,8 @@ export default function ForgotPasswordScreen({navigation}: any) {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
+  const {colors} = useTheme();
+  const styles = useThemedStyles(makeStyles);
 
   const handleSend = async () => {
     if (!email.trim()) { toast.show('Enter your email address', 'warning'); return; }
@@ -34,10 +38,12 @@ export default function ForgotPasswordScreen({navigation}: any) {
           <Text style={styles.sentMessage}>
             A password reset code has been sent to {email}.{'\n'}Enter the reset code from the email and choose a new password.
           </Text>
-          <TouchableOpacity style={styles.button} onPress={() => navigation.navigate('ResetPassword', {email})} activeOpacity={0.8}>
+          <TouchableOpacity style={styles.button} onPress={() => navigation.navigate('ResetPassword', {email})} activeOpacity={0.8}
+            accessibilityRole="button" accessibilityLabel="Enter reset code">
             <Text style={styles.buttonText}>Enter Reset Code</Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={() => { setSent(false); setEmail(''); }}>
+          <TouchableOpacity onPress={() => { setSent(false); setEmail(''); }}
+            accessibilityRole="button" accessibilityLabel="Send to a different email">
             <Text style={styles.link}>Send to a different email</Text>
           </TouchableOpacity>
         </View>
@@ -48,7 +54,8 @@ export default function ForgotPasswordScreen({navigation}: any) {
   return (
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}
+          accessibilityRole="button" accessibilityLabel="Go back">
           <Icons.ArrowLeft size={20} color={Colors.accent} />
         </TouchableOpacity>
         <View style={styles.brand}>
@@ -62,16 +69,23 @@ export default function ForgotPasswordScreen({navigation}: any) {
             value={email}
             onChangeText={setEmail}
             placeholder="you@example.com"
-            placeholderTextColor={Colors.dark.textMuted}
+            placeholderTextColor={colors.textMuted}
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
+            accessibilityLabel="Email"
           />
-          <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]} onPress={handleSend} disabled={loading} activeOpacity={0.8}>
-            {loading ? <ActivityIndicator color="#000" size="small" /> : <Text style={styles.buttonText}>Send Reset Code</Text>}
+          <TouchableOpacity
+            style={[styles.button, loading && styles.buttonDisabled]}
+            onPress={handleSend} disabled={loading} activeOpacity={0.8}
+            accessibilityRole="button" accessibilityLabel="Send reset code"
+            accessibilityState={{disabled: loading, busy: loading}}>
+            {loading ? <ActivityIndicator color={colors.onAccent} size="small"
+              accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : <Text style={styles.buttonText}>Send Reset Code</Text>}
           </TouchableOpacity>
         </View>
-        <TouchableOpacity onPress={() => navigation.navigate('Login')}>
+        <TouchableOpacity onPress={() => navigation.navigate('Login')}
+          accessibilityRole="link" accessibilityLabel="Back to sign in">
           <Text style={styles.link}>Back to Sign In</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -79,19 +93,19 @@ export default function ForgotPasswordScreen({navigation}: any) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: '#000'},
+const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  container: {flex: 1, backgroundColor: colors.bg},
   scroll: {flexGrow: 1, justifyContent: 'center', padding: Spacing.xl},
-  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceHover,
     justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.lg},
   brand: {alignItems: 'center', marginBottom: Spacing['3xl']},
-  title: {fontSize: 28, fontWeight: '700', color: Colors.accent, letterSpacing: -0.5},
-  subtitle: {fontSize: FontSize.md, color: Colors.dark.textSecondary, marginTop: 8, textAlign: 'center'},
+  title: {fontSize: FontSize['5xl'], fontWeight: '700', color: Colors.accent, letterSpacing: -0.5},
+  subtitle: {fontSize: FontSize.md, color: colors.textSecondary, marginTop: 8, textAlign: 'center'},
   form: {gap: Spacing.lg},
-  label: {fontSize: FontSize.md, fontWeight: '500', color: Colors.dark.text},
+  label: {fontSize: FontSize.md, fontWeight: '500', color: colors.text},
   input: {
-    backgroundColor: '#0d1117', borderWidth: 1.5, borderColor: '#30363d',
-    borderRadius: Radius.lg, padding: Spacing.md, color: '#e6edf3',
+    backgroundColor: colors.inputBg, borderWidth: 1.5, borderColor: colors.inputBorder,
+    borderRadius: Radius.lg, padding: Spacing.md, color: colors.text,
     fontSize: FontSize.lg, minHeight: 48,
   },
   button: {
@@ -100,11 +114,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center', marginTop: Spacing.sm,
   },
   buttonDisabled: {opacity: 0.5},
-  buttonText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl,
-    textAlign: 'center',},
+  buttonText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize.xl, textAlign: 'center'},
   link: {color: Colors.accent, textAlign: 'center', marginTop: Spacing.xl, fontWeight: '500'},
-  sentContainer: {flex: 1, justifyContent: 'center', alignItems: 'center', padding: Spacing.xl, backgroundColor: '#000'},
+  sentContainer: {flex: 1, justifyContent: 'center', alignItems: 'center', padding: Spacing.xl, backgroundColor: colors.bg},
   sentIcon: {fontSize: 48, color: Colors.success, marginBottom: Spacing.lg},
-  sentTitle: {fontSize: 24, fontWeight: '700', color: Colors.dark.text, marginBottom: Spacing.md},
-  sentMessage: {fontSize: FontSize.md, color: Colors.dark.textSecondary, textAlign: 'center', lineHeight: 22, marginBottom: Spacing.xl},
+  sentTitle: {fontSize: FontSize['4xl'], fontWeight: '700', color: colors.text, marginBottom: Spacing.md},
+  sentMessage: {fontSize: FontSize.md, color: colors.textSecondary, textAlign: 'center', lineHeight: 22, marginBottom: Spacing.xl},
 });

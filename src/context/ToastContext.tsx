@@ -2,7 +2,8 @@ import React, {createContext, useContext, useState, useEffect, useCallback, useR
 import {
   View, Text, StyleSheet, Animated, TouchableOpacity,
 } from 'react-native';
-import {FontSize, Radius} from '../theme';
+import {FontSize, Radius, type ThemeTokens} from '../theme';
+import {useThemedStyles} from '../theme/useThemedStyles';
 
 export type ToastType = 'info' | 'success' | 'warning' | 'error';
 
@@ -73,6 +74,7 @@ export function ToastProvider({children}: {children: React.ReactNode}) {
 
 //  Toast UI Component 
 function ToastContainer({toasts, onDismiss}: {toasts: Toast[]; onDismiss: (id: string) => void}) {
+  const styles = useThemedStyles(makeStyles);
   if (toasts.length === 0) return null;
 
   const typeConfig: Record<ToastType, {icon: string; bg: string; border: string}> = {
@@ -100,7 +102,7 @@ function ToastContainer({toasts, onDismiss}: {toasts: Toast[]; onDismiss: (id: s
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   container: {
     position: 'absolute',
     top: 60,
@@ -122,10 +124,10 @@ const styles = StyleSheet.create({
     shadowOffset: {width: 0, height: 4},
     elevation: 8,
   },
-  icon: {fontSize: 16, marginRight: 10},
-  text: {flex: 1, color: '#e6edf3', fontSize: FontSize.sm, fontWeight: '500', lineHeight: 18},
+  icon: {fontSize: FontSize.xl, marginRight: 10},
+  text: {flex: 1, color: colors.text, fontSize: FontSize.sm, fontWeight: '500', lineHeight: 18},
   closeBtn: {padding: 4, marginLeft: 8},
-  closeText: {fontSize: 20, color: '#8b949e', fontWeight: '700'},
+  closeText: {fontSize: FontSize['3xl'], color: colors.textMuted, fontWeight: '700'},
 });
 
 //  Hook 

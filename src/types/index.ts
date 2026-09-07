@@ -10,7 +10,8 @@ export interface UserInfo {
   username?: string;
   kycStatus?: string;
   kycEscrowId?: string;
-  buyerEscrowId?: string;
+  // Credential/authorization rotation counter — one escrow identity per user (spec §2.1).
+  credentialVersion?: number;
   trustScore?: number;
   emailVerified?: boolean;
   phoneVerified?: boolean;
@@ -233,6 +234,10 @@ export interface DisputeResult {
   adminNotes?: string;
   evidence: DisputeEvidence[];
   messages: DisputeMessage[];
+  appealed?: boolean;
+  escalated?: boolean;
+  appealDeadline?: string;
+  evidenceDeadline?: string;
 }
 
 export interface DisputeEvidence {
@@ -241,6 +246,7 @@ export interface DisputeEvidence {
   fileUrl: string;
   description?: string;
   uploadedAt: string;
+  fileHash?: string;
 }
 
 export interface DisputeMessage {
@@ -249,6 +255,8 @@ export interface DisputeMessage {
   message: string;
   isAdminMessage: boolean;
   createdAt: string;
+  flagged?: boolean;
+  flaggedReason?: string | null;
 }
 
 //  Notifications 
@@ -400,6 +408,9 @@ export interface PaymentLinkResult {
   transactionId?: string;
   paidAt?: string;
   imageUrls?: string[];
+  // Explicit link classification (spec §5.3)
+  linkType?: 'Directed' | 'Open';
+  authorizationVersion?: number;
   // Enriched seller profile (from GET /payment-links/{token})
   sellerName?: string;
   sellerUsername?: string;
@@ -453,8 +464,13 @@ export interface CreatePaymentLinkRequest {
   quantity: number;
   unitPrice: number;
   currency: string;
-  expiresAt: string;
+  expiresAt?: string;
   inspectionWindowHours: number;
+  // "Directed" (default) locks to buyerPublicId; "Open" allows any verified buyer to claim.
+  linkType?: 'Directed' | 'Open';
+  buyerPublicId?: string;
+  deliveryFee?: number;
+  imageUrls?: string[];
 }
 
 export interface FeePreview {

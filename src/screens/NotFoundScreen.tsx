@@ -1,10 +1,15 @@
 import React from 'react';
 import {View, Text, StyleSheet, TouchableOpacity} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAuth} from '../context/AuthContext';
-import {Colors, Spacing, FontSize, Radius} from '../theme';
+import {Icons} from '../icons';
+import {Colors, Spacing, FontSize, Radius, type ThemeTokens} from '../theme';
+import {useThemedStyles} from '../theme/useThemedStyles';
 
 export default function NotFoundScreen({navigation}: any) {
   const {isLoggedIn} = useAuth();
+  const insets = useSafeAreaInsets();
+  const styles = useThemedStyles(makeStyles);
 
   const handleGoHome = () => {
     if (isLoggedIn) {
@@ -14,8 +19,24 @@ export default function NotFoundScreen({navigation}: any) {
     }
   };
 
+  // Always let the user step back to the previous screen first; only fall back
+  // to Home/Login when there is nowhere to go back to.
+  const handleBack = () => {
+    if (navigation.canGoBack()) navigation.goBack();
+    else handleGoHome();
+  };
+
   return (
     <View style={styles.container}>
+      <TouchableOpacity
+        onPress={handleBack}
+        style={[styles.backBtn, {top: insets.top + 16}]}
+        hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel="Go back">
+        <Icons.ArrowLeft size={20} color={Colors.accent} />
+      </TouchableOpacity>
       <View style={styles.content}>
         <Text style={styles.errorCode}>404</Text>
         <Text style={styles.title}>Page Not Found</Text>
@@ -38,11 +59,21 @@ export default function NotFoundScreen({navigation}: any) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000',
+    backgroundColor: colors.bg,
     justifyContent: 'center',
+  },
+  backBtn: {
+    position: 'absolute',
+    left: 16,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.surfaceHover,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   content: {
     padding: Spacing['2xl'],
@@ -59,13 +90,13 @@ const styles = StyleSheet.create({
   title: {
     fontSize: FontSize['3xl'],
     fontWeight: '700',
-    color: Colors.dark.text,
+    color: colors.text,
     textAlign: 'center',
     marginBottom: Spacing.sm,
   },
   subtitle: {
     fontSize: FontSize.md,
-    color: Colors.dark.textSecondary,
+    color: colors.textSecondary,
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: Spacing['3xl'],
@@ -82,7 +113,7 @@ const styles = StyleSheet.create({
   illustrationLine: {
     width: 120,
     height: 4,
-    backgroundColor: '#30363d',
+    backgroundColor: colors.inputBorder,
     borderRadius: 2,
     overflow: 'hidden',
   },
@@ -102,7 +133,7 @@ const styles = StyleSheet.create({
   
     justifyContent: 'center',},
   homeBtnText: {
-    color: '#000',
+    color: colors.onAccent,
     fontWeight: '700',
     fontSize: FontSize.xl,
   

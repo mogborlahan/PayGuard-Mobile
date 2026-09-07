@@ -34,4 +34,9 @@ export const disputeApi = {
     const client = await getApiClient();
     await client.post(`/api/v1/dispute/${disputeId}/messages`, {message});
   },
+
+  async appeal(disputeId: string, notes?: string): Promise<void> {
+    const client = await getApiClient();
+    await client.post(`/api/v1/dispute/${disputeId}/appeal`, notes ? {notes} : undefined);
+  },
 };

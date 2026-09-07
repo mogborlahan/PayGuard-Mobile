@@ -33,9 +33,10 @@ describe('isKycVerified', () => {
     expect(isKycVerified({kycStatus: 'Incomplete', kycEscrowId: 'ESC-1'})).toBe(true);
   });
 
-  it('is true when the buyer escrow ID is present even if kycStatus is stale/absent', () => {
-    expect(isKycVerified({buyerEscrowId: 'ESC-9'})).toBe(true);
-    expect(isKycVerified({kycStatus: 'Incomplete', buyerEscrowId: 'ESC-9'})).toBe(true);
+  it('is true when the single escrow identity is present even if kycStatus is stale/absent', () => {
+    // One escrow identity per user (spec §2.1) — there is no separate buyer ID.
+    expect(isKycVerified({kycEscrowId: 'ESC-9'})).toBe(true);
+    expect(isKycVerified({kycStatus: 'Incomplete', kycEscrowId: 'ESC-9'})).toBe(true);
   });
 });
 

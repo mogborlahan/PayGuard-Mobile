@@ -5,6 +5,7 @@ import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import {Text, TouchableOpacity, View} from 'react-native';
 import {ToastProvider, useToast} from '../src/context/ToastContext';
+import {ThemeProvider} from '../src/context/ThemeContext';
 
 // ── Test helper component ──────────────────────────────────────
 function TestButton({testID, onPress, label}: {testID: string; onPress: () => void; label: string}) {
@@ -33,9 +34,11 @@ function createTestTree() {
   let tree: ReactTestRenderer.ReactTestRenderer;
   ReactTestRenderer.act(() => {
     tree = ReactTestRenderer.create(
-      <ToastProvider>
-        <TestHarness />
-      </ToastProvider>,
+      <ThemeProvider>
+        <ToastProvider>
+          <TestHarness />
+        </ToastProvider>
+      </ThemeProvider>,
     );
   });
   return tree!;

@@ -15,6 +15,7 @@ import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import {Text} from 'react-native';
 import TransactionsScreen from '../src/screens/transactions/TransactionsScreen';
+import {ThemeProvider} from '../src/context/ThemeContext';
 import {escrowApi} from '../src/api/escrow';
 
 // ── Network / context mocks ───────────────────────────────────────────
@@ -64,7 +65,9 @@ const flush = async (ms = 30) => {
 async function renderList() {
   await ReactTestRenderer.act(async () => {
     tree = ReactTestRenderer.create(
-      <TransactionsScreen navigation={{navigate: jest.fn()}} />,
+      <ThemeProvider>
+        <TransactionsScreen navigation={{navigate: jest.fn()}} />
+      </ThemeProvider>,
     );
   });
   //.loadData() resolves the mock promise, then setTxns/setLoading fire.

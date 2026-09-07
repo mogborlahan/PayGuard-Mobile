@@ -10,7 +10,8 @@ import {
   View,
 } from 'react-native';
 import {ConsentContractResponse} from '../../types';
-import {Colors, FontSize, Radius, Spacing} from '../../theme';
+import {Colors, FontSize, Radius, Spacing, type ThemeTokens} from '../../theme';
+import {useThemedStyles} from '../../theme/useThemedStyles';
 import {resolveApiBaseUrl} from '../../utils/network';
 
 type NetStatus = 'probing' | 'resolving' | 'ok' | 'offline';
@@ -81,6 +82,7 @@ async function probeHealth(baseUrl: string, timeoutMs = 3000): Promise<{reachabl
 }
 
 export default function AcceptanceContractScreen({navigation}: any) {
+  const styles = useThemedStyles(makeStyles);
   const [contract, setContract] = useState<ConsentContractResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -288,8 +290,8 @@ export default function AcceptanceContractScreen({navigation}: any) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: '#000'},
+const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  container: {flex: 1, backgroundColor: colors.bg},
   scroll: {flex: 1},
   content: {padding: Spacing.xl, paddingBottom: Spacing['3xl']},
   brandMark: {
@@ -301,10 +303,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: Spacing.xl,
   },
-  brandMarkText: {color: '#000', fontSize: FontSize['2xl'], fontWeight: '800'},
+  brandMarkText: {color: colors.onAccent, fontSize: FontSize['2xl'], fontWeight: '800'},
   eyebrow: {color: Colors.accent, fontSize: FontSize.xs, fontWeight: '700', letterSpacing: 1.2},
-  title: {color: Colors.dark.text, fontSize: FontSize['4xl'], fontWeight: '700', lineHeight: 31, marginTop: Spacing.sm},
-  intro: {color: Colors.dark.textSecondary, fontSize: FontSize.md, lineHeight: 21, marginTop: Spacing.md},
+  title: {color: colors.text, fontSize: FontSize['4xl'], fontWeight: '700', lineHeight: 31, marginTop: Spacing.sm},
+  intro: {color: colors.textSecondary, fontSize: FontSize.md, lineHeight: 21, marginTop: Spacing.md},
   notice: {
     backgroundColor: Colors.accentLight,
     borderWidth: 1,
@@ -314,13 +316,13 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xl,
   },
   noticeTitle: {color: Colors.accent, fontSize: FontSize.md, fontWeight: '700', marginBottom: Spacing.xs},
-  noticeBody: {color: Colors.dark.textSecondary, fontSize: FontSize.sm, lineHeight: 19},
+  noticeBody: {color: colors.textSecondary, fontSize: FontSize.sm, lineHeight: 19},
   section: {marginTop: Spacing.xl},
-  sectionTitle: {color: Colors.dark.text, fontSize: FontSize.lg, fontWeight: '700', marginBottom: Spacing.sm},
-  sectionBody: {color: Colors.dark.textSecondary, fontSize: FontSize.sm, lineHeight: 21},
+  sectionTitle: {color: colors.text, fontSize: FontSize.lg, fontWeight: '700', marginBottom: Spacing.sm},
+  sectionBody: {color: colors.textSecondary, fontSize: FontSize.sm, lineHeight: 21},
   endMarker: {
     borderTopWidth: 1,
-    borderTopColor: Colors.dark.border,
+    borderTopColor: colors.border,
     marginTop: Spacing['3xl'],
     paddingTop: Spacing.xl,
     alignItems: 'center',
@@ -330,24 +332,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     alignSelf: 'flex-start',
     gap: Spacing.xs,
-    backgroundColor: Colors.dark.surface,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: Colors.dark.border,
+    borderColor: colors.border,
     borderRadius: Radius.sm,
     paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.xs,
     marginBottom: Spacing.md,
   },
   netStatusDot: {width: 8, height: 8, borderRadius: 4},
-  netStatusText: {color: Colors.dark.textSecondary, fontSize: FontSize.xs},
+  netStatusText: {color: colors.textSecondary, fontSize: FontSize.xs},
   endMarkerText: {color: Colors.success, fontSize: FontSize.xs, fontWeight: '700', letterSpacing: 1},
-  endMarkerHint: {color: Colors.dark.textMuted, fontSize: FontSize.xs, textAlign: 'center', marginTop: Spacing.sm},
+  endMarkerHint: {color: colors.textMuted, fontSize: FontSize.xs, textAlign: 'center', marginTop: Spacing.sm},
   loadingState: {minHeight: 260, alignItems: 'center', justifyContent: 'center'},
   errorText: {color: Colors.danger, fontSize: FontSize.md, textAlign: 'center', lineHeight: 21},
   footer: {
-    backgroundColor: Colors.dark.surface,
+    backgroundColor: colors.surface,
     borderTopWidth: 1,
-    borderTopColor: Colors.dark.border,
+    borderTopColor: colors.border,
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.md,
     paddingBottom: Spacing.lg,
@@ -397,9 +399,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
   },
   buttonDisabled: {opacity: 0.45},
-  buttonText: {color: '#000', fontSize: FontSize.lg, fontWeight: '700'},
+  buttonText: {color: colors.onAccent, fontSize: FontSize.lg, fontWeight: '700'},
   backButton: {minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: Spacing.xs},
-  backText: {color: Colors.dark.textSecondary, fontSize: FontSize.sm},
+  backText: {color: colors.textSecondary, fontSize: FontSize.sm},
   retryButton: {
     backgroundColor: 'transparent',
     borderWidth: 1,

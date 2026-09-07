@@ -24,6 +24,7 @@ import {
   Animated,
 } from 'react-native';
 import {globalLockdownStatus, onLockdownChange, LockdownStatus} from '../api/client';
+import {Colors, FontSize, Shadow} from '../theme';
 
 const LockdownBanner: React.FC = () => {
   const [status, setStatus] = useState<LockdownStatus>(globalLockdownStatus);
@@ -63,35 +64,41 @@ const LockdownBanner: React.FC = () => {
   if (!status.active) return null;
 
   return (
-    <Animated.View style={[styles.container, {opacity: fadeAnim}]}>
+    <Animated.View style={[styles.container, {opacity: fadeAnim}]} accessibilityLiveRegion="polite">
       <TouchableOpacity
         style={styles.banner}
         activeOpacity={0.9}
-        onPress={() => setExpanded(!expanded)}>
+        onPress={() => setExpanded(!expanded)}
+        accessibilityRole="button"
+        accessibilityLabel={expanded ? 'Collapse lockdown details' : 'Expand lockdown details'}
+        accessibilityState={{expanded}}>
         <View style={styles.bannerContent}>
           <View style={styles.iconContainer}>
             <Text style={styles.icon}>🔒</Text>
           </View>
-          <View style={styles.textContainer}>
-            <Text style={styles.title}>System Lockdown Active</Text>
-            <Text style={styles.subtitle} numberOfLines={expanded ? undefined : 1}>
-              {status.message || 'Some system features may be temporarily unavailable'}
-            </Text>
-            {expanded && status.aspects.length > 0 && (
-              <View style={styles.aspectsList}>
-                <Text style={styles.aspectsTitle}>Affected aspects:</Text>
-                {status.aspects.map((a, i) => (
-                  <Text key={i} style={styles.aspectItem}>• {a}</Text>
-                ))}
-              </View>
-            )}
-          </View>
-          <TouchableOpacity
-            style={styles.dismissBtn}
-            onPress={handleDismiss}
-            hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
+        <View style={styles.textContainer}>
+          <Text style={styles.title}>System Lockdown Active</Text>
+          <Text style={styles.subtitle} numberOfLines={expanded ? undefined : 1}>
+            {status.message || 'Some system features may be temporarily unavailable'}
+          </Text>
+          {expanded && status.aspects.length > 0 && (
+            <View style={styles.aspectsList}>
+              <Text style={styles.aspectsTitle}>Affected aspects:</Text>
+              {status.aspects.map((a, i) => (
+                <Text key={i} style={styles.aspectItem}>• {a}</Text>
+              ))}
+            </View>
+          )}
+        </View>
+        <TouchableOpacity
+          style={styles.dismissBtn}
+          onPress={handleDismiss}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss lockdown banner">
+          <View style={styles.dismissCircle}>
             <Text style={styles.dismissText}>✕</Text>
-          </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
         </View>
         <Text style={styles.tapHint}>
           {expanded ? 'Tap to collapse' : 'Tap for details'}
@@ -111,16 +118,12 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   banner: {
-    backgroundColor: '#7C3AED',
+    backgroundColor: Colors.escrow,
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomLeftRadius: 16,
     borderBottomRightRadius: 16,
-    shadowColor: '#7C3AED',
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
+    ...Shadow.md,
   },
   bannerContent: {
     flexDirection: 'row',
@@ -136,19 +139,19 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   icon: {
-    fontSize: 16,
+    fontSize: FontSize.xl,
   },
   textContainer: {
     flex: 1,
   },
   title: {
-    fontSize: 14,
+    fontSize: FontSize.md,
     fontWeight: '700',
     color: '#FFFFFF',
     marginBottom: 2,
   },
   subtitle: {
-    fontSize: 12,
+    fontSize: FontSize.xs,
     color: 'rgba(255,255,255,0.85)',
     lineHeight: 16,
   },
@@ -159,32 +162,37 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(255,255,255,0.2)',
   },
   aspectsTitle: {
-    fontSize: 11,
+    fontSize: FontSize.xs2,
     fontWeight: '600',
     color: 'rgba(255,255,255,0.7)',
     marginBottom: 4,
   },
   aspectItem: {
-    fontSize: 11,
+    fontSize: FontSize.xs2,
     color: '#FFFFFF',
     marginBottom: 2,
   },
   dismissBtn: {
+    width: 44,
+    height: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  dismissCircle: {
     width: 28,
     height: 28,
     borderRadius: 14,
     backgroundColor: 'rgba(255,255,255,0.2)',
     justifyContent: 'center',
     alignItems: 'center',
-    marginLeft: 8,
   },
   dismissText: {
     color: '#FFFFFF',
-    fontSize: 12,
+    fontSize: FontSize.md,
     fontWeight: '700',
   },
   tapHint: {
-    fontSize: 10,
+    fontSize: FontSize.xs2,
     color: 'rgba(255,255,255,0.5)',
     textAlign: 'center',
     marginTop: 6,

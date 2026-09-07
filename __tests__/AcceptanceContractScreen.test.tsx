@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import AcceptanceContractScreen from '../src/screens/auth/AcceptanceContractScreen';
+import {ThemeProvider} from '../src/context/ThemeContext';
 
 jest.mock('../src/utils/network', () => ({
   resolveApiBaseUrl: jest.fn().mockResolvedValue('http://localhost:5001'),
@@ -44,7 +45,9 @@ function renderContract() {
   let tree!: ReactTestRenderer.ReactTestRenderer;
   ReactTestRenderer.act(() => {
     tree = ReactTestRenderer.create(
-      <AcceptanceContractScreen navigation={navigation} />,
+      <ThemeProvider>
+        <AcceptanceContractScreen navigation={navigation} />
+      </ThemeProvider>,
     );
   });
   return {tree, navigation};

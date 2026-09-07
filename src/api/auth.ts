@@ -99,7 +99,7 @@ export const authApi = {
       ...data,
       userId: data?.userId || data?.id || undefined,
       kycEscrowId: data?.kycEscrowId || data?.escrowId || undefined,
-      buyerEscrowId: data?.buyerEscrowId || undefined,
+      credentialVersion: data?.credentialVersion ?? 1,
       // The backend serializes UserProfileResult.KYCStatus as `kycStatus`, but map
       // defensively against any casing the API could emit (kYCStatus/KYCStatus) so
       // a verified user is never rendered "Incomplete" because of a field-name drift.

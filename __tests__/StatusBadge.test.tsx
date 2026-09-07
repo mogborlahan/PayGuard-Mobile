@@ -2,6 +2,7 @@ import React from 'react';
 import renderer from 'react-test-renderer';
 import {Text} from 'react-native';
 import StatusBadge from '../src/components/StatusBadge';
+import {ThemeProvider} from '../src/context/ThemeContext';
 
 // The SVG icon components render as null hosts in the test renderer, which
 // collapses the serialized tree — mock them out so the badge's Text is reachable.
@@ -13,7 +14,11 @@ jest.mock('../src/icons', () => {
 function badgeText(status?: string | null): string {
   let tree: renderer.ReactTestRenderer;
   renderer.act(() => {
-    tree = renderer.create(<StatusBadge status={status} />);
+    tree = renderer.create(
+      <ThemeProvider>
+        <StatusBadge status={status} />
+      </ThemeProvider>,
+    );
   });
   return tree!.root
     .findAllByType(Text)

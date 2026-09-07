@@ -1,6 +1,7 @@
 import React from 'react';
 import {View, Text, StyleSheet} from 'react-native';
-import {Colors, Radius, FontSize} from '../theme';
+import {Colors, Radius, FontSize, type ThemeTokens} from '../theme';
+import {useTheme} from '../context/ThemeContext';
 import {Icons, IconName} from '../icons';
 
 interface Props {
@@ -33,7 +34,7 @@ function humanize(status: string | null | undefined): string {
 // The icon dot pairs with color so statuses never rely on color alone.
 type StatusConfig = {bg: string; text: string; icon: IconName};
 
-const getConfig = (s: string | null | undefined): StatusConfig => {
+const getConfig = (s: string | null | undefined, colors: ThemeTokens): StatusConfig => {
   switch (s) {
     case 'Pending':
     case 'AwaitingFunding':
@@ -79,22 +80,25 @@ const getConfig = (s: string | null | undefined): StatusConfig => {
     case 'Rejected':
     case 'Dismissed':
     case 'Refunded':
-      return {bg: 'rgba(122,139,168,0.12)', text: Colors.dark.textMuted, icon: 'XCircle'};
+      return {bg: 'rgba(122,139,168,0.12)', text: colors.textMuted, icon: 'XCircle'};
     case 'Open':
     case 'UnderReview':
       return {bg: Colors.warningLight, text: Colors.warning, icon: 'Clock'};
     default:
-      return {bg: Colors.accentLight, text: Colors.dark.textSecondary, icon: 'Info'};
+      return {bg: Colors.accentLight, text: colors.textSecondary, icon: 'Info'};
   }
 };
 
 export default function StatusBadge({status, size = 'md'}: Props) {
-  const config = getConfig(status);
+  const {colors} = useTheme();
+  const config = getConfig(status, colors);
   const isSmall = size === 'sm';
   const Icon = Icons[config.icon];
 
   return (
     <View
+      accessible
+      accessibilityLabel={`Status: ${humanize(status)}`}
       style={[
         styles.badge,
         {backgroundColor: config.bg},
@@ -127,5 +131,5 @@ const styles = StyleSheet.create({
   },
   small: {paddingVertical: 2, paddingHorizontal: 8, minHeight: 20, gap: 4},
   text: {fontSize: FontSize.xs, fontWeight: '700', letterSpacing: 0.2},
-  smallText: {fontSize: 11},
+  smallText: {fontSize: FontSize.xs2},
 });

@@ -9,15 +9,14 @@ import {
 } from 'react-native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
-import {CommonActions} from '@react-navigation/native';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   MainTabParamList,
   TxnStackParamList,
   DisputeStackParamList,
   MoreStackParamList,
 } from '../types';
-import {Colors, FontSize, Radius} from '../theme';
+import {Colors, FontSize, Radius, Shadow, type ThemeTokens} from '../theme';
+import {useThemedStyles} from '../theme/useThemedStyles';
 
 import {Icons} from '../icons';
 import {useAuth} from '../context/AuthContext';
@@ -84,25 +83,15 @@ function MoreStackScreen() {
   );
 }
 
-// Resets the More stack (the navigator this screen lives in) to its root
-// menu + the target screen, so back navigation never lands on intermediate
-// screens (Kyc, TrustScore, etc.). This is called from MoreMenuScreen with
-// the More stack's own navigation, so an UNTARGETED CommonActions.reset
-// applies to the current navigator. (Dispatching with target: 'MoreStack'
-// — the navigator id — is a silent no-op in React Navigation v7.)
-function resetMoreStack(navigation: any, screen: string) {
-  navigation?.dispatch(
-    CommonActions.reset({
-      index: 1,
-      routes: [{name: 'MoreMenu'}, {name: screen}],
-    }),
-  );
-}
-
+// Resets the More stack to its root menu + the target screen, so back
+// navigation never lands on intermediate screens (Kyc, TrustScore, etc.).
+// Same-util as the FAB; context-aware (MoreMenuScreen's stack navigation vs
+// the tab-level navigation object) via resetMoreStackTo.
 function MoreMenuScreen({navigation}: any) {
   // Mock Flow creates escrows — hidden for buyers (escrow creation is seller-only).
   const {activeRole} = useAuth();
   const isBuyer = activeRole === 'Buyer';
+  const styles = useThemedStyles(makeMoreStyles);
 
   const menuItems = [
     {title: 'Trust Profile', route: 'TrustScore'},
@@ -115,25 +104,25 @@ function MoreMenuScreen({navigation}: any) {
   ];
 
   return (
-    <View style={moreStyles.container}>
-      <Text style={moreStyles.title}>More</Text>
+    <View style={styles.container}>
+      <Text style={styles.title}>More</Text>
       {menuItems.map((item, i) => (
-        <TouchableOpacity key={i} style={moreStyles.menuItem}
-          onPress={() => resetMoreStack(navigation, item.route)} activeOpacity={0.6}>
-          <Text style={moreStyles.menuText}>{item.title}</Text>
-          <Text style={moreStyles.arrow}>›</Text>
+        <TouchableOpacity key={i} style={styles.menuItem}
+          onPress={() => resetMoreStackTo(navigation, item.route)} activeOpacity={0.6}>
+          <Text style={styles.menuText}>{item.title}</Text>
+          <Text style={styles.arrow}>›</Text>
         </TouchableOpacity>
       ))}
     </View>
   );
 }
 
-const moreStyles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: '#000', padding: 16},
-  title: {fontSize: 28, fontWeight: '700', color: '#e6edf3', marginBottom: 20, marginTop: 10},
-  menuItem: {flexDirection: 'row', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: Colors.dark.border},
-  menuText: {flex: 1, fontSize: 16, color: '#e6edf3'},
-  arrow: {fontSize: 20, color: '#8b949e'},
+const makeMoreStyles = (colors: ThemeTokens) => StyleSheet.create({
+  container: {flex: 1, backgroundColor: colors.bg, padding: 16},
+  title: {fontSize: FontSize['5xl'], fontWeight: '700', color: colors.text, marginBottom: 20, marginTop: 10},
+  menuItem: {flexDirection: 'row', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: colors.border},
+  menuText: {flex: 1, fontSize: FontSize.xl, color: colors.text},
+  arrow: {fontSize: FontSize['3xl'], color: colors.textMuted},
 });
 
 // ── Expanded Floating Action Button (FAB) tab navigation ───────────────────
@@ -146,8 +135,19 @@ const FAB_ITEMS = [
   {name: 'More', label: 'More', icon: <Icons.MoreHorizontal size={20} color="#000" />},
 ] as const;
 
+// Screens that push onto a stack as standalone FLOW pages (details, chat,
+// payment, forms) own the full screen and often have bottom-edge controls of
+// their own — the floating FAB would hover over them and steal taps (e.g. it
+// covered the dispute-chat Send button at the bottom-right). Hide the whole
+// FAB (plus its backdrop) on those. Section pages — every stack root, plus the
+// Escrow links page (PaymentLinks) and Profile — keep the FAB for quick tab
+// jumps, since they have no competing bottom-right controls.
+const FAB_HIDDEN_FLOW_SCREENS = new Set([
+  'TransactionDetail', 'DisputeDetail', 'Payment', 'CreatePaymentLink', 'Kyc',
+  'Notifications', 'Settings', 'TrustScore', 'MockFlow', 'About', 'NotFound',
+]);
+
 function FloatingTabBar({state, navigation}: any) {
-  const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const busyRef = useRef(false);
   const progress = useRef(new Animated.Value(0)).current;
@@ -157,12 +157,16 @@ function FloatingTabBar({state, navigation}: any) {
   // Resolve the active FAB item from both the tab and its nested stack state,
   // so Profile (not More) highlights when the More stack is showing Profile,
   // and the Escrow item highlights on the Escrow Links / create pages.
+  const activeTabState = state?.routes?.[state?.index ?? 0]?.state;
   const activeRoute = state?.routes?.[state?.index ?? 0]?.name;
-  const activeNested = state?.routes?.[state?.index ?? 0]?.state?.routes?.[state?.routes?.[state?.index ?? 0]?.state?.index ?? 0]?.name;
+  const activeNested = activeTabState?.routes?.[activeTabState?.index ?? 0]?.name;
   const activeKey =
     activeNested === 'Profile' ? 'Profile'
     : (activeNested === 'PaymentLinks' || activeNested === 'CreatePaymentLink') ? 'Escrow'
     : activeRoute;
+
+  const isPushedScreen = activeNested != null && FAB_HIDDEN_FLOW_SCREENS.has(activeNested);
+  if (isPushedScreen) return null;
 
   const toggle = () => {
     if (busyRef.current) return; // ignore taps during the close-then-navigate window
@@ -250,14 +254,16 @@ function FloatingTabBar({state, navigation}: any) {
         />
       </Animated.View>
 
-      {/* FAB cluster anchored bottom-right (above the safe-area inset) */}
-      <View style={[fabStyles.cluster, {paddingBottom: 16 + insets.bottom}]} pointerEvents="box-none">
+      {/* FAB cluster anchored bottom-right; the App-level SafeAreaView 'bottom'
+          edge already keeps it off the home indicator */}
+      <View style={[fabStyles.cluster, {paddingBottom: 16}]} pointerEvents="box-none">
         {/* Revealed items */}
         <Animated.View
           style={[fabStyles.items, {opacity: itemOpacity, transform: [{translateY: itemTranslate}]}]}
           pointerEvents={open ? 'auto' : 'none'}
           accessibilityElementsHidden={!open}
-          importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}>
+          importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
+          accessibilityViewIsModal={open}>
           {FAB_ITEMS.map(item => {
             const isActive = item.name === activeKey;
             return (
@@ -370,11 +376,7 @@ const fabStyles = StyleSheet.create({
     borderColor: Colors.dark.border,
     justifyContent: 'center',
     alignItems: 'center',
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    shadowOffset: {width: 0, height: 4},
+    ...Shadow.sm,
   },
   itemCircleActive: {
     backgroundColor: Colors.accent,
@@ -412,6 +414,9 @@ export default function MainTabs() {
       screenOptions={{
         headerShown: false,
       }}
+      // Android back at a tab root returns to the previously viewed tab (not the
+      // first route / app exit), so "previous screen" stays reachable everywhere.
+      backBehavior="history"
       tabBar={props => <FloatingTabBar {...props} />}>
       <Tab.Screen name="Home" component={DashboardScreen} />
       <Tab.Screen name="Transactions" component={TransactionStackScreen} />

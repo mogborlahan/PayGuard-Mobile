@@ -13,11 +13,11 @@ import {ThemeProvider, useTheme} from './src/context/ThemeContext';
 import RootNavigator from './src/navigation/RootNavigator';
 
 function AppContent() {
-  const {isDark} = useTheme();
+  const {isDark, colors} = useTheme();
   return (
     <>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <SafeAreaView edges={['top']} style={{flex: 1, backgroundColor: isDark ? '#080c18' : '#f8fafc'}}>
+      <SafeAreaView edges={['top', 'bottom']} style={{flex: 1, backgroundColor: colors.bg}}>
         <RootNavigator />
       </SafeAreaView>
     </>

@@ -1,7 +1,8 @@
 import React, {createContext, useContext, useState, useCallback, useMemo} from 'react';
 import {Modal, View, Text, TouchableOpacity, StyleSheet} from 'react-native';
 import {Icons} from '../icons';
-import {Colors, FontSize, Radius, Spacing} from '../theme';
+import {Colors, FontSize, Radius, Spacing, type ThemeTokens} from '../theme';
+import {useThemedStyles} from '../theme/useThemedStyles';
 
 export type NoticeType = 'info' | 'success' | 'error' | 'confirm';
 
@@ -31,6 +32,7 @@ const NoticeContext = createContext<NoticeContextType | undefined>(undefined);
 // and show a large broken-item icon.
 export function NoticeProvider({children}: {children: React.ReactNode}) {
   const [notice, setNotice] = useState<Notice | null>(null);
+  const styles = useThemedStyles(makeStyles);
 
   const close = useCallback(() => setNotice(null), []);
 
@@ -82,9 +84,9 @@ export function NoticeProvider({children}: {children: React.ReactNode}) {
   return (
     <NoticeContext.Provider value={value}>
       {children}
-      <Modal visible={notice !== null} transparent animationType="slide" onRequestClose={close}>
+      <Modal visible={notice !== null} transparent animationType="slide" onRequestClose={close} accessibilityViewIsModal>
         <View style={styles.modalOverlay}>
-          <View style={styles.modal}>
+          <View style={styles.modal} accessibilityRole="alert">
             <View style={styles.iconWrap}>{renderIcon()}</View>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>{notice?.title}</Text>
@@ -92,11 +94,13 @@ export function NoticeProvider({children}: {children: React.ReactNode}) {
             <Text style={styles.modalDesc}>{notice?.message}</Text>
             <View style={styles.modalActions}>
               {showSecondary ? (
-                <TouchableOpacity style={styles.cancelBtn} onPress={close}>
+                <TouchableOpacity style={styles.cancelBtn} onPress={close}
+                  accessibilityRole="button" accessibilityLabel={notice?.cancelLabel || 'Cancel'}>
                   <Text style={styles.cancelBtnText}>{notice?.cancelLabel}</Text>
                 </TouchableOpacity>
               ) : null}
-              <TouchableOpacity style={styles.primaryBtn} onPress={handlePrimary}>
+              <TouchableOpacity style={styles.primaryBtn} onPress={handlePrimary}
+                accessibilityRole="button" accessibilityLabel={notice?.actionLabel || (isError ? 'OK' : 'Got It')}>
                 <Text style={styles.primaryBtnText}>{notice?.actionLabel || (isError ? 'OK' : 'Got It')}</Text>
               </TouchableOpacity>
             </View>
@@ -107,10 +111,10 @@ export function NoticeProvider({children}: {children: React.ReactNode}) {
   );
 }
 
-const styles = StyleSheet.create({
-  modalOverlay: {flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end'},
+const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  modalOverlay: {flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end'},
   modal: {
-    backgroundColor: Colors.dark.surface,
+    backgroundColor: colors.surface,
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
     padding: Spacing.xl,
@@ -119,8 +123,8 @@ const styles = StyleSheet.create({
   },
   iconWrap: {marginTop: Spacing.md, marginBottom: Spacing.md},
   modalHeader: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.sm},
-  modalTitle: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.dark.text, textAlign: 'center'},
-  modalDesc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, textAlign: 'center', lineHeight: 20},
+  modalTitle: {fontSize: FontSize['2xl'], fontWeight: '700', color: colors.text, textAlign: 'center'},
+  modalDesc: {fontSize: FontSize.sm, color: colors.textSecondary, textAlign: 'center', lineHeight: 20},
   modalActions: {flexDirection: 'row', justifyContent: 'center', gap: Spacing.md, marginTop: Spacing.xl, width: '100%'},
   cancelBtn: {
     paddingVertical: Spacing.md,
@@ -128,10 +132,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: Colors.dark.border,
+    borderColor: colors.border,
     borderRadius: Radius.lg,
   },
-  cancelBtnText: {color: Colors.dark.textMuted, fontSize: FontSize.md, fontWeight: '600'},
+  cancelBtnText: {color: colors.textMuted, fontSize: FontSize.md, fontWeight: '600'},
   primaryBtn: {
     backgroundColor: Colors.accent,
     borderRadius: Radius.lg,
@@ -141,7 +145,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flex: 1,
   },
-  primaryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md, textAlign: 'center'},
+  primaryBtnText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize.md, textAlign: 'center'},
 });
 
 //  Hook 

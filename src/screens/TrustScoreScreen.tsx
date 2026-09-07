@@ -20,6 +20,9 @@ import {
 import {useAuth} from '../context/AuthContext';
 import {useToast} from '../context/ToastContext';
 import {Colors, Spacing, FontSize, Radius} from '../theme';
+import {useTheme} from '../context/ThemeContext';
+import {useThemedStyles} from '../theme/useThemedStyles';
+import type {ThemeTokens} from '../theme';
 import {Icons} from '../icons';
 
 // ── Color maps for Standing tiers ──────────────────────────────────────────
@@ -86,6 +89,8 @@ function formatDate(dateStr: string): string {
 export default function TrustScoreScreen({navigation}: any) {
   const {logout} = useAuth();
   const toast = useToast();
+  const {colors} = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [data, setData] = useState<TrustScoreSelfViewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -181,15 +186,19 @@ export default function TrustScoreScreen({navigation}: any) {
             setLoggingOut(true);
             await logout();
             if (mountedRef.current) setLoggingOut(false);
-          }} disabled={loggingOut}>
+          }} disabled={loggingOut}
+            accessibilityRole="button" accessibilityLabel="Sign in again"
+            accessibilityState={{disabled: loggingOut, busy: loggingOut}}>
             {loggingOut ? (
-              <ActivityIndicator color="#000" size="small" />
+              <ActivityIndicator color={colors.onAccent} size="small"
+                accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
             ) : (
               <Text style={styles.retryBtnText}>Sign In Again</Text>
             )}
           </TouchableOpacity>
         ) : (
-          <TouchableOpacity style={styles.retryBtn} onPress={loadScore}>
+          <TouchableOpacity style={styles.retryBtn} onPress={loadScore}
+            accessibilityRole="button" accessibilityLabel="Try loading trust score again">
             <Text style={styles.retryBtnText}>Try Again</Text>
           </TouchableOpacity>
         )}
@@ -214,7 +223,8 @@ export default function TrustScoreScreen({navigation}: any) {
         />
       }>
       {/* Header */}
-      <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
+      <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}
+        accessibilityRole="button" accessibilityLabel="Go back">
         <Icons.ArrowLeft size={20} color={Colors.accent} />
       </TouchableOpacity>
 
@@ -434,7 +444,8 @@ export default function TrustScoreScreen({navigation}: any) {
                   onPress={() => {
                     setAppealEventId(change.eventId);
                     setShowAppealModal(true);
-                  }}>
+                  }}
+                  accessibilityRole="button" accessibilityLabel={`Appeal change: ${change.label}`}>
                   <Text style={styles.appealBtnText}>Appeal this</Text>
                 </TouchableOpacity>
               )}
@@ -461,12 +472,14 @@ export default function TrustScoreScreen({navigation}: any) {
         visible={showAppealModal}
         transparent
         animationType="fade"
-        onRequestClose={() => setShowAppealModal(false)}>
+        onRequestClose={() => setShowAppealModal(false)}
+        accessibilityViewIsModal>
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
-          onPress={() => setShowAppealModal(false)}>
-          <View style={styles.modalContent}>
+          onPress={() => setShowAppealModal(false)}
+          accessibilityRole="button" accessibilityLabel="Close appeal">
+          <View style={styles.modalContent} accessible={false}>
             <Text style={styles.modalTitle}>Appeal Score Change</Text>
             <Text style={styles.modalDesc}>
               Provide a reason for appealing this score change. An admin will
@@ -477,23 +490,28 @@ export default function TrustScoreScreen({navigation}: any) {
               value={appealText}
               onChangeText={setAppealText}
               placeholder="Explain why you believe this score change was incorrect..."
-              placeholderTextColor={Colors.dark.textMuted}
+              placeholderTextColor={colors.textMuted}
               multiline
               numberOfLines={4}
               textAlignVertical="top"
+              accessibilityLabel="Appeal reason"
             />
             <View style={styles.modalActions}>
               <TouchableOpacity
                 style={styles.modalCancelBtn}
-                onPress={() => setShowAppealModal(false)}>
+                onPress={() => setShowAppealModal(false)}
+                accessibilityRole="button" accessibilityLabel="Cancel appeal">
                 <Text style={styles.modalCancelText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.modalDoneBtn}
                 onPress={handleAppeal}
-                disabled={submittingAppeal}>
+                disabled={submittingAppeal}
+                accessibilityRole="button" accessibilityLabel="Submit appeal"
+                accessibilityState={{disabled: submittingAppeal, busy: submittingAppeal}}>
                 {submittingAppeal ? (
-                  <ActivityIndicator color="#000" size="small" />
+                  <ActivityIndicator color={colors.onAccent} size="small"
+                    accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
                 ) : (
                   <Text style={styles.modalDoneText}>Submit Appeal</Text>
                 )}
@@ -507,36 +525,36 @@ export default function TrustScoreScreen({navigation}: any) {
 }
 
 // ── Styles ──────────────────────────────────────────────────────────────────
-const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: '#080c18'},
+const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  container: {flex: 1, backgroundColor: colors.bg},
   content: {padding: Spacing.lg, paddingBottom: 100},
   centerContainer: {
     flex: 1,
-    backgroundColor: '#080c18',
+    backgroundColor: colors.bg,
     justifyContent: 'center',
     alignItems: 'center',
     padding: Spacing['3xl'],
   },
-  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceHover,
     justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.sm},
   pageTitle: {
     fontSize: FontSize['5xl'],
     fontWeight: '700',
-    color: Colors.dark.text,
+    color: colors.text,
     marginBottom: Spacing.xl,
     letterSpacing: -0.5,
   },
 
   // Loading
   loadingText: {
-    color: Colors.dark.textSecondary,
+    color: colors.textSecondary,
     fontSize: FontSize.md,
     marginTop: Spacing.md,
   },
 
   // Error
   errorIcon: {
-    fontSize: 40,
+    fontSize: FontSize['7xl'],
     color: Colors.danger,
     marginBottom: Spacing.md,
     fontWeight: '700',
@@ -544,12 +562,12 @@ const styles = StyleSheet.create({
   errorTitle: {
     fontSize: FontSize['2xl'],
     fontWeight: '700',
-    color: Colors.dark.text,
+    color: colors.text,
     marginBottom: Spacing.sm,
   },
   errorText: {
     fontSize: FontSize.md,
-    color: Colors.dark.textSecondary,
+    color: colors.textSecondary,
     textAlign: 'center',
     marginBottom: Spacing.xl,
   },
@@ -562,7 +580,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',},
   retryBtnText: {
-    color: '#000',
+    color: colors.onAccent,
     fontWeight: '700',
     fontSize: FontSize.md,
   
@@ -576,9 +594,9 @@ const styles = StyleSheet.create({
   },
   axisCard: {
     flex: 1,
-    backgroundColor: '#0f1525',
+    backgroundColor: colors.bgSecondary,
     borderWidth: 1,
-    borderColor: '#1e2a45',
+    borderColor: colors.border,
     borderRadius: Radius.xl,
     padding: Spacing.lg,
   },
@@ -586,9 +604,9 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(96,165,250,0.2)',
   },
   axisLabel: {
-    fontSize: 10,
+    fontSize: FontSize.xs2,
     fontWeight: '700',
-    color: Colors.dark.textMuted,
+    color: colors.textMuted,
     letterSpacing: 1.5,
     marginBottom: Spacing.sm,
   },
@@ -606,12 +624,12 @@ const styles = StyleSheet.create({
   axisValueText: {
     fontSize: FontSize['3xl'],
     fontWeight: '700',
-    color: Colors.dark.text,
+    color: colors.text,
     letterSpacing: -0.5,
   },
   axisSubtext: {
     fontSize: FontSize.sm,
-    color: Colors.dark.textSecondary,
+    color: colors.textSecondary,
     fontWeight: '500',
     marginBottom: Spacing.sm,
   },
@@ -621,8 +639,8 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xs,
   },
   axisMetaText: {
-    fontSize: 11,
-    color: Colors.dark.textMuted,
+    fontSize: FontSize.xs2,
+    color: colors.textMuted,
     fontWeight: '500',
   },
   axisInfoPill: {
@@ -633,7 +651,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   axisInfoPillText: {
-    fontSize: 9,
+    fontSize: FontSize.xs2,
     color: 'rgba(96,165,250,0.7)',
     textAlign: 'center',
   },
@@ -655,29 +673,29 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   tierLabelText: {
-    fontSize: 8,
-    color: Colors.dark.textMuted,
+    fontSize: FontSize.xs2,
+    color: colors.textMuted,
   },
 
   // Trend badge
   trendBadge: {
-    fontSize: 18,
+    fontSize: FontSize['2xl'],
     fontWeight: '700',
   },
 
   // ── Trend Card ──────────────────────────────────────────────────────
   trendCard: {
-    backgroundColor: '#0f1525',
+    backgroundColor: colors.bgSecondary,
     borderWidth: 1,
-    borderColor: '#1e2a45',
+    borderColor: colors.border,
     borderRadius: Radius.lg,
     padding: Spacing.lg,
     marginBottom: Spacing.xl,
   },
   trendLabel: {
-    fontSize: 10,
+    fontSize: FontSize.xs2,
     fontWeight: '700',
-    color: Colors.dark.textMuted,
+    color: colors.textMuted,
     letterSpacing: 1.5,
     textTransform: 'uppercase',
     marginBottom: Spacing.xs,
@@ -693,7 +711,7 @@ const styles = StyleSheet.create({
   },
   trendDesc: {
     fontSize: FontSize.sm,
-    color: Colors.dark.textSecondary,
+    color: colors.textSecondary,
     lineHeight: 20,
   },
 
@@ -701,7 +719,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: FontSize.lg,
     fontWeight: '600',
-    color: Colors.dark.text,
+    color: colors.text,
     marginBottom: Spacing.md,
     marginTop: Spacing.md,
   },
@@ -718,9 +736,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#0f1525',
+    backgroundColor: colors.bgSecondary,
     borderWidth: 1,
-    borderColor: '#1e2a45',
+    borderColor: colors.border,
     borderRadius: Radius.lg,
     padding: Spacing.md,
     marginBottom: Spacing.sm,
@@ -739,23 +757,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   factorIcon: {
-    fontSize: 16,
+    fontSize: FontSize.xl,
     fontWeight: '700',
   },
   factorInfo: {
     flex: 1,
   },
   factorType: {
-    fontSize: 11,
+    fontSize: FontSize.xs2,
     fontWeight: '700',
-    color: Colors.dark.textMuted,
+    color: colors.textMuted,
     letterSpacing: 1,
     textTransform: 'uppercase',
     marginBottom: 1,
   },
   factorLabel: {
     fontSize: FontSize.sm,
-    color: Colors.dark.text,
+    color: colors.text,
     fontWeight: '500',
   },
   factorDirectionBadge: {
@@ -767,7 +785,7 @@ const styles = StyleSheet.create({
     marginLeft: Spacing.sm,
   },
   factorDirectionText: {
-    fontSize: 16,
+    fontSize: FontSize.xl,
     fontWeight: '700',
   },
 
@@ -779,7 +797,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   appealBadgeText: {
-    fontSize: 10,
+    fontSize: FontSize.xs2,
     fontWeight: '600',
     color: '#60a5fa',
   },
@@ -802,14 +820,14 @@ const styles = StyleSheet.create({
   changeLine: {
     width: 2,
     flex: 1,
-    backgroundColor: '#1e2a45',
+    backgroundColor: colors.border,
     marginVertical: 2,
   },
   changeContent: {
     flex: 1,
-    backgroundColor: '#0f1525',
+    backgroundColor: colors.bgSecondary,
     borderWidth: 1,
-    borderColor: '#1e2a45',
+    borderColor: colors.border,
     borderRadius: Radius.md,
     padding: Spacing.md,
     marginLeft: Spacing.sm,
@@ -822,17 +840,17 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   changeDate: {
-    fontSize: 10,
-    color: Colors.dark.textMuted,
+    fontSize: FontSize.xs2,
+    color: colors.textMuted,
     fontWeight: '500',
   },
   changeDirection: {
-    fontSize: 10,
+    fontSize: FontSize.xs2,
     fontWeight: '700',
   },
   changeLabel: {
     fontSize: FontSize.sm,
-    color: Colors.dark.text,
+    color: colors.text,
     lineHeight: 18,
   },
   appealBtn: {
@@ -856,16 +874,16 @@ const styles = StyleSheet.create({
   // ── Appeal modal ────────────────────────────────────────────────
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: colors.scrim,
     justifyContent: 'center',
     alignItems: 'center',
     padding: Spacing.xl,
   },
   modalContent: {
-    backgroundColor: Colors.dark.surface,
+    backgroundColor: colors.surface,
     borderRadius: Radius.xl,
     borderWidth: 1,
-    borderColor: Colors.dark.border,
+    borderColor: colors.border,
     padding: Spacing.xl,
     width: '100%',
     maxWidth: 400,
@@ -873,22 +891,22 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: FontSize.xl,
     fontWeight: '700',
-    color: Colors.dark.text,
+    color: colors.text,
     marginBottom: Spacing.md,
   },
   modalDesc: {
     fontSize: FontSize.sm,
-    color: Colors.dark.textSecondary,
+    color: colors.textSecondary,
     marginBottom: Spacing.lg,
     lineHeight: 20,
   },
   input: {
-    backgroundColor: Colors.dark.bg,
+    backgroundColor: colors.bg,
     borderWidth: 1,
-    borderColor: Colors.dark.border,
+    borderColor: colors.border,
     borderRadius: Radius.lg,
     padding: Spacing.md,
-    color: Colors.dark.text,
+    color: colors.text,
     fontSize: FontSize.md,
     minHeight: 100,
     textAlignVertical: 'top',
@@ -902,13 +920,13 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 48,
     justifyContent: 'center',
-    backgroundColor: Colors.dark.bgSecondary,
+    backgroundColor: colors.bgSecondary,
     borderRadius: Radius.lg,
     padding: Spacing.md,
     alignItems: 'center',
   },
   modalCancelText: {
-    color: Colors.dark.textSecondary,
+    color: colors.textSecondary,
     fontWeight: '600',
   },
   modalDoneBtn: {
@@ -921,31 +939,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalDoneText: {
-    color: '#000',
+    color: colors.onAccent,
     fontWeight: '700',
   
     textAlign: 'center',},
 
   // ── Empty / placeholder ─────────────────────────────────────────────
   emptyCard: {
-    backgroundColor: '#0f1525',
+    backgroundColor: colors.bgSecondary,
     borderWidth: 1,
-    borderColor: '#1e2a45',
+    borderColor: colors.border,
     borderRadius: Radius.lg,
     padding: Spacing['2xl'],
     alignItems: 'center',
   },
   emptyText: {
     fontSize: FontSize.sm,
-    color: Colors.dark.textSecondary,
+    color: colors.textSecondary,
     textAlign: 'center',
   },
 
   // ── Footer ──────────────────────────────────────────────────────────
   footerCard: {
-    backgroundColor: '#0f1525',
+    backgroundColor: colors.bgSecondary,
     borderWidth: 1,
-    borderColor: '#1e2a45',
+    borderColor: colors.border,
     borderRadius: Radius.lg,
     padding: Spacing.lg,
     marginTop: Spacing.xl,
@@ -954,16 +972,16 @@ const styles = StyleSheet.create({
   footerTitle: {
     fontSize: FontSize.md,
     fontWeight: '600',
-    color: Colors.dark.text,
+    color: colors.text,
     marginBottom: Spacing.sm,
   },
   footerText: {
     fontSize: FontSize.sm,
-    color: Colors.dark.textSecondary,
+    color: colors.textSecondary,
     lineHeight: 20,
   },
   footerBold: {
     fontWeight: '700',
-    color: Colors.dark.text,
+    color: colors.text,
   },
 });

@@ -12,7 +12,9 @@ import {escrowApi} from '../../api/escrow';
 import {Icons} from '../../icons';
 import {useAuth} from '../../context/AuthContext';
 import {useNotice} from '../../context/NoticeContext';
-import {Colors, Spacing, FontSize, Radius} from '../../theme';
+import {Colors, Spacing, FontSize, Radius, type ThemeTokens} from '../../theme';
+import {useTheme} from '../../context/ThemeContext';
+import {useThemedStyles} from '../../theme/useThemedStyles';
 
 interface ResolvedSeller {
   id: string;
@@ -24,10 +26,12 @@ interface ResolvedSeller {
 
 export default function EscrowCreationScreen({navigation}: any) {
   const {user, activeRole} = useAuth();
+  const {colors} = useTheme();
+  const styles = useThemedStyles(makeStyles);
   // Verified when the profile says so OR the Escrow IDs are present (IDs are only
   // minted when BVN + bank account complete). The ID fallback prevents a verified
   // seller from being locked out of escrow creation while kycStatus is stale.
-  const isKycVerified = user?.kycStatus === 'Verified' || !!user?.kycEscrowId || !!user?.buyerEscrowId;
+  const isKycVerified = user?.kycStatus === 'Verified' || !!user?.kycEscrowId;
 
   // Escrow creation is restricted to sellers only — buyers accept payment links instead.
   const isSeller = activeRole === 'Seller';
@@ -143,7 +147,8 @@ export default function EscrowCreationScreen({navigation}: any) {
     return (
       <View style={styles.container}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}
+            accessibilityRole="button" accessibilityLabel="Go back">
             <Icons.ArrowLeft size={20} color={Colors.accent} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>New Escrow</Text>
@@ -158,7 +163,8 @@ export default function EscrowCreationScreen({navigation}: any) {
           </Text>
           <TouchableOpacity
             style={styles.kycBlockBtn}
-            onPress={() => navigation.navigate('More', {screen: 'PaymentLinks'})}>
+            onPress={() => navigation.navigate('More', {screen: 'PaymentLinks'})}
+            accessibilityRole="button" accessibilityLabel="Browse payment links">
             <Text style={styles.kycBlockBtnText}>Browse Payment Links</Text>
           </TouchableOpacity>
         </View>
@@ -169,7 +175,8 @@ export default function EscrowCreationScreen({navigation}: any) {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}
+          accessibilityRole="button" accessibilityLabel="Go back">
           <Icons.ArrowLeft size={20} color={Colors.accent} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>New Escrow</Text>
@@ -194,7 +201,8 @@ export default function EscrowCreationScreen({navigation}: any) {
             </View>
             <TouchableOpacity
               style={styles.kycBlockBtn}
-              onPress={() => navigation.navigate('More', {screen: 'Kyc'})}>
+              onPress={() => navigation.navigate('More', {screen: 'Kyc'})}
+              accessibilityRole="button" accessibilityLabel="Go to KYC verification">
               <Text style={styles.kycBlockBtnText}>Verify Now</Text>
             </TouchableOpacity>
           </View>
@@ -218,7 +226,7 @@ export default function EscrowCreationScreen({navigation}: any) {
               if (resolved) { setResolved(false); setSeller(null); }
             }}
             editable={!resolved}
-            placeholderTextColor={Colors.dark.textMuted}
+            placeholderTextColor={colors.textMuted}
           />
 
           {resolved && seller ? (
@@ -237,7 +245,8 @@ export default function EscrowCreationScreen({navigation}: any) {
                   </Text>
                 </View>
               </View>
-              <TouchableOpacity onPress={handleReset} activeOpacity={0.7}>
+              <TouchableOpacity onPress={handleReset} activeOpacity={0.7}
+                accessibilityRole="button" accessibilityLabel={`Change seller ${seller.firstName} ${seller.lastName}`}>
                 <Text style={styles.changeBtn}>Change</Text>
               </TouchableOpacity>
             </View>
@@ -245,9 +254,11 @@ export default function EscrowCreationScreen({navigation}: any) {
             <TouchableOpacity
               style={[styles.resolveBtn, resolving && {opacity: 0.6}]}
               onPress={handleResolveSeller}
-              disabled={resolving}>
+              disabled={resolving}
+              accessibilityRole="button" accessibilityLabel="Look up seller by Escrow ID"
+              accessibilityState={{disabled: resolving, busy: resolving}}>
               {resolving ? (
-                <ActivityIndicator color="#000" size="small" />
+                <ActivityIndicator color={colors.onAccent} size="small" />
               ) : (
                 <Text style={styles.resolveBtnText}>Look Up Seller</Text>
               )}
@@ -271,7 +282,7 @@ export default function EscrowCreationScreen({navigation}: any) {
                 keyboardType="decimal-pad"
                 value={amount}
                 onChangeText={setAmount}
-                placeholderTextColor={Colors.dark.textMuted}
+                placeholderTextColor={colors.textMuted}
               />
             </View>
 
@@ -297,7 +308,7 @@ export default function EscrowCreationScreen({navigation}: any) {
               maxLength={1000}
               value={description}
               onChangeText={setDescription}
-              placeholderTextColor={Colors.dark.textMuted}
+              placeholderTextColor={colors.textMuted}
             />
             <Text style={styles.charCount}>{description.length}/1000</Text>
 
@@ -309,7 +320,7 @@ export default function EscrowCreationScreen({navigation}: any) {
               maxLength={2}
               value={timelineDays}
               onChangeText={setTimelineDays}
-              placeholderTextColor={Colors.dark.textMuted}
+              placeholderTextColor={colors.textMuted}
             />
             <Text style={styles.inputHint}>
               Buyer has this many days to inspect the item before auto-release.
@@ -318,7 +329,9 @@ export default function EscrowCreationScreen({navigation}: any) {
             <TouchableOpacity
               style={[styles.createBtn, submitting && {opacity: 0.6}]}
               onPress={handleCreateEscrow}
-              disabled={submitting}>
+              disabled={submitting}
+              accessibilityRole="button" accessibilityLabel="Create escrow"
+              accessibilityState={{disabled: submitting, busy: submitting}}>
               {submitting ? (
                 <ActivityIndicator color="#FFF" size="small" />
               ) : (
@@ -339,103 +352,103 @@ export default function EscrowCreationScreen({navigation}: any) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: Colors.dark.bg},
+const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  container: {flex: 1, backgroundColor: colors.bg},
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md,
-    borderBottomWidth: 1, borderBottomColor: Colors.dark.border,
+    borderBottomWidth: 1, borderBottomColor: colors.border,
   },
-  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceHover,
     justifyContent: 'center', alignItems: 'center'},
-  headerTitle: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.dark.text},
+  headerTitle: {fontSize: FontSize.xl, fontWeight: '700', color: colors.text},
   content: {padding: 16, paddingBottom: 40},
-  pageDesc: {fontSize: 13, color: Colors.dark.textSecondary, lineHeight: 18, marginBottom: 20},
+  pageDesc: {fontSize: FontSize.sm, color: colors.textSecondary, lineHeight: 18, marginBottom: 20},
 
   card: {
-    backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg,
   },
   stepLabel: {
-    fontSize: 10, fontWeight: '700', color: Colors.accent,
+    fontSize: FontSize.xs2, fontWeight: '700', color: Colors.accent,
     textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4,
   },
-  sectionTitle: {fontSize: 16, fontWeight: '700', color: Colors.dark.text, marginBottom: 4},
-  sectionDesc: {fontSize: 12, color: Colors.dark.textSecondary, marginBottom: 14, lineHeight: 16},
+  sectionTitle: {fontSize: FontSize.xl, fontWeight: '700', color: colors.text, marginBottom: 4},
+  sectionDesc: {fontSize: FontSize.xs, color: colors.textSecondary, marginBottom: 14, lineHeight: 16},
 
-  inputLabel: {fontSize: 12, fontWeight: '600', color: Colors.dark.text, marginBottom: 6, marginTop: 12},
+  inputLabel: {fontSize: FontSize.xs, fontWeight: '600', color: colors.text, marginBottom: 6, marginTop: 12},
   input: {
-    backgroundColor: Colors.dark.bgSecondary, borderWidth: 1, borderColor: Colors.dark.border,
+    backgroundColor: colors.bgSecondary, borderWidth: 1, borderColor: colors.border,
     borderRadius: Radius.lg, paddingHorizontal: 14, paddingVertical: 12,
-    fontSize: 15, color: Colors.dark.text,
+    fontSize: FontSize.lg, color: colors.text,
   },
-  inputDone: {borderColor: Colors.success, backgroundColor: Colors.dark.bgSecondary},
-  inputHint: {fontSize: 11, color: Colors.dark.textMuted, marginTop: 4},
+  inputDone: {borderColor: Colors.success, backgroundColor: colors.bgSecondary},
+  inputHint: {fontSize: FontSize.xs2, color: colors.textMuted, marginTop: 4},
   textArea: {minHeight: 80, textAlignVertical: 'top'},
-  charCount: {fontSize: 10, color: Colors.dark.textMuted, textAlign: 'right', marginTop: 4},
+  charCount: {fontSize: FontSize.xs2, color: colors.textMuted, textAlign: 'right', marginTop: 4},
 
   amountRow: {flexDirection: 'row', alignItems: 'center', gap: 10},
   currencyBadge: {
     backgroundColor: Colors.accentLight, borderRadius: Radius.lg, paddingHorizontal: 14,
     paddingVertical: 12, borderWidth: 1, borderColor: Colors.accent,
   },
-  currencyText: {fontSize: 15, fontWeight: '700', color: Colors.accent},
-  amountInput: {flex: 1, fontSize: 20, fontWeight: '700'},
+  currencyText: {fontSize: FontSize.lg, fontWeight: '700', color: Colors.accent},
+  amountInput: {flex: 1, fontSize: FontSize['3xl'], fontWeight: '700'},
 
-  feePreview: {backgroundColor: Colors.dark.bgSecondary, borderRadius: 10, padding: 12, marginTop: 8},
+  feePreview: {backgroundColor: colors.bgSecondary, borderRadius: 10, padding: 12, marginTop: 8},
   feeRow: {flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4},
-  feeLabel: {fontSize: 12, color: Colors.dark.textSecondary},
-  feeValue: {fontSize: 12, color: Colors.dark.textSecondary},
-  feeValueBold: {fontSize: 13, fontWeight: '700', color: Colors.dark.text},
+  feeLabel: {fontSize: FontSize.xs, color: colors.textSecondary},
+  feeValue: {fontSize: FontSize.xs, color: colors.textSecondary},
+  feeValueBold: {fontSize: FontSize.sm, fontWeight: '700', color: colors.text},
 
   resolveBtn: {
     backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: 12,
     alignItems: 'center', marginTop: 12,
   
     justifyContent: 'center',},
-  resolveBtnText: {color: '#000', fontSize: 14, fontWeight: '600',
+  resolveBtnText: {color: colors.onAccent, fontSize: FontSize.md, fontWeight: '600',
     textAlign: 'center',},
 
   sellerInfo: {
     flexDirection: 'row', alignItems: 'center',
-    backgroundColor: Colors.dark.bgSecondary, borderRadius: 12, padding: 14, marginTop: 8,
-    borderWidth: 1, borderColor: Colors.dark.border,
+    backgroundColor: colors.bgSecondary, borderRadius: 12, padding: 14, marginTop: 8,
+    borderWidth: 1, borderColor: colors.border,
   },
   sellerAvatar: {
     width: 44, height: 44, borderRadius: 22,
     backgroundColor: Colors.accent, justifyContent: 'center', alignItems: 'center', marginRight: 12,
   },
-  sellerAvatarText: {color: '#000', fontSize: 16, fontWeight: '700'},
+  sellerAvatarText: {color: colors.onAccent, fontSize: FontSize.xl, fontWeight: '700'},
   sellerDetails: {flex: 1},
-  sellerName: {fontSize: 15, fontWeight: '700', color: Colors.dark.text},
+  sellerName: {fontSize: FontSize.lg, fontWeight: '700', color: colors.text},
   sellerTrustRow: {flexDirection: 'row', alignItems: 'center', marginTop: 4},
   trustDot: {width: 8, height: 8, borderRadius: 4, marginRight: 6},
-  trustText: {fontSize: 12, fontWeight: '600'},
-  changeBtn: {fontSize: 13, color: Colors.accent, fontWeight: '600'},
+  trustText: {fontSize: FontSize.xs, fontWeight: '600'},
+  changeBtn: {fontSize: FontSize.sm, color: Colors.accent, fontWeight: '600'},
 
   createBtn: {
     backgroundColor: Colors.success, borderRadius: Radius.xl, paddingVertical: 16,
     alignItems: 'center', marginTop: 20,
   
     justifyContent: 'center',},
-  createBtnText: {color: '#FFF', fontSize: 16, fontWeight: '700',
+  createBtnText: {color: '#FFF', fontSize: FontSize.xl, fontWeight: '700',
     textAlign: 'center',},
 
   infoBox: {
     flexDirection: 'row', backgroundColor: Colors.accentLight, borderRadius: Radius.lg,
     padding: 14, alignItems: 'flex-start',
   },
-  infoText: {flex: 1, fontSize: 12, color: Colors.accent, lineHeight: 17},
+  infoText: {flex: 1, fontSize: FontSize.xs, color: Colors.accent, lineHeight: 17},
 
   kycBlockBanner: {
-    backgroundColor: Colors.dark.bgSecondary, borderWidth: 1, borderColor: Colors.warning,
+    backgroundColor: colors.bgSecondary, borderWidth: 1, borderColor: Colors.warning,
     borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg,
     alignItems: 'center',
   },
   kycBlockContent: {alignItems: 'center', marginBottom: Spacing.lg, marginTop: Spacing.md},
   kycBlockTitle: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.warning, marginBottom: Spacing.sm, textAlign: 'center'},
   kycBlockText: {
-    fontSize: FontSize.sm, color: Colors.dark.textSecondary, textAlign: 'center',
+    fontSize: FontSize.sm, color: colors.textSecondary, textAlign: 'center',
     lineHeight: 20, paddingHorizontal: Spacing.md,
   },
   kycBlockBtn: {
@@ -444,7 +457,7 @@ const styles = StyleSheet.create({
   
     justifyContent: 'center',
     alignItems: 'center',},
-  kycBlockBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md,
+  kycBlockBtnText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize.md,
     textAlign: 'center',},
 
   // Seller-only restriction view
@@ -458,7 +471,7 @@ const styles = StyleSheet.create({
   restrictedTitle: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.warning, textAlign: 'center'},
   restrictedText: {
     fontSize: FontSize.md,
-    color: Colors.dark.textSecondary,
+    color: colors.textSecondary,
     textAlign: 'center',
     lineHeight: 20,
   },

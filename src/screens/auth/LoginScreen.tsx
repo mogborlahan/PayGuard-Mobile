@@ -4,7 +4,10 @@ import {
   KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator,
 } from 'react-native';
 import {useAuth} from '../../context/AuthContext';
-import {Colors, Spacing, FontSize, Radius} from '../../theme';
+import {useTheme} from '../../context/ThemeContext';
+import {Colors, Spacing, FontSize, Radius, type ThemeTokens} from '../../theme';
+import {useThemedStyles} from '../../theme/useThemedStyles';
+import PasswordInput from '../../components/PasswordInput';
 
 export default function LoginScreen({navigation, route}: any) {
   const {login} = useAuth();
@@ -12,6 +15,8 @@ export default function LoginScreen({navigation, route}: any) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const {colors} = useTheme();
+  const styles = useThemedStyles(makeStyles);
 
   // The return URL to navigate to after successful login
   const returnUrl = route?.params?.returnUrl;
@@ -46,7 +51,11 @@ export default function LoginScreen({navigation, route}: any) {
           <Text style={styles.tagline}>Secure Escrow Payments</Text>
         </View>
 
-        {error && <View style={styles.alert}><Text style={styles.alertText}>{error}</Text></View>}
+        {error && (
+          <View style={styles.alert} accessibilityRole="alert">
+            <Text style={styles.alertText}>{error}</Text>
+          </View>
+        )}
 
         <View style={styles.form}>
           <Text style={styles.label}>Email</Text>
@@ -55,40 +64,51 @@ export default function LoginScreen({navigation, route}: any) {
             value={email}
             onChangeText={setEmail}
             placeholder="you@example.com"
-            placeholderTextColor={Colors.dark.textMuted}
+            placeholderTextColor={colors.textMuted}
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
+            accessibilityLabel="Email"
           />
 
           <Text style={styles.label}>Password</Text>
-          <TextInput
+          <PasswordInput
             style={styles.input}
             value={password}
             onChangeText={setPassword}
             placeholder="Enter password"
-            placeholderTextColor={Colors.dark.textMuted}
-            secureTextEntry
+            placeholderTextColor={colors.textMuted}
+            accessibilityLabel="Password"
           />
 
           <TouchableOpacity
             style={[styles.button, loading && styles.buttonDisabled]}
             onPress={handleLogin}
             disabled={loading}
-            activeOpacity={0.8}>
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Sign in"
+            accessibilityState={{disabled: loading, busy: loading}}>
             {loading ? (
-              <ActivityIndicator color="#000" size="small" />
+              <ActivityIndicator color={colors.onAccent} size="small"
+                accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
             ) : (
               <Text style={styles.buttonText}>Sign In</Text>
             )}
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity onPress={() => navigation.navigate('ForgotPassword')}>
+        <TouchableOpacity
+          onPress={() => navigation.navigate('ForgotPassword')}
+          accessibilityRole="link"
+          accessibilityLabel="Forgot password">
           <Text style={styles.linkSmall}>Forgot Password?</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity onPress={() => navigation.navigate('AcceptanceContract')}>
+        <TouchableOpacity
+          onPress={() => navigation.navigate('AcceptanceContract')}
+          accessibilityRole="link"
+          accessibilityLabel="Create an account">
           <Text style={styles.link}>Create an account</Text>
         </TouchableOpacity>
 
@@ -101,8 +121,8 @@ export default function LoginScreen({navigation, route}: any) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: '#000'},
+const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  container: {flex: 1, backgroundColor: colors.bg},
   scroll: {flexGrow: 1, justifyContent: 'center', padding: Spacing.xl},
   brand: {alignItems: 'center', marginBottom: Spacing['3xl']},
   logo: {
@@ -110,9 +130,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.accent, justifyContent: 'center', alignItems: 'center',
     marginBottom: Spacing.md,
   },
-  logoText: {color: '#000', fontWeight: '700', fontSize: FontSize['3xl']},
-  brandName: {fontSize: 28, fontWeight: '700', color: Colors.accent, letterSpacing: -0.5},
-  tagline: {fontSize: FontSize.md, color: Colors.dark.textSecondary, marginTop: 4},
+  logoText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize['3xl']},
+  brandName: {fontSize: FontSize['5xl'], fontWeight: '700', color: Colors.accent, letterSpacing: -0.5},
+  tagline: {fontSize: FontSize.md, color: colors.textSecondary, marginTop: 4},
   alert: {
     backgroundColor: Colors.dangerLight, borderRadius: Radius.md,
     padding: Spacing.md, marginBottom: Spacing.lg,
@@ -120,10 +140,10 @@ const styles = StyleSheet.create({
   },
   alertText: {color: Colors.danger, fontSize: FontSize.md, fontWeight: '500'},
   form: {gap: Spacing.lg},
-  label: {fontSize: FontSize.md, fontWeight: '500', color: Colors.dark.text},
+  label: {fontSize: FontSize.md, fontWeight: '500', color: colors.text},
   input: {
-    backgroundColor: '#0d1117', borderWidth: 1.5, borderColor: '#30363d',
-    borderRadius: Radius.lg, padding: Spacing.md, color: '#e6edf3',
+    backgroundColor: colors.inputBg, borderWidth: 1.5, borderColor: colors.inputBorder,
+    borderRadius: Radius.lg, padding: Spacing.md, color: colors.text,
     fontSize: FontSize.lg, minHeight: 48,
   },
   button: {
@@ -132,10 +152,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center', marginTop: Spacing.sm,
   },
   buttonDisabled: {opacity: 0.5},
-  buttonText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl,
-    textAlign: 'center',},
+  buttonText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize.xl, textAlign: 'center'},
   link: {color: Colors.accent, textAlign: 'center', marginTop: Spacing.xl, fontWeight: '500'},
-  linkSmall: {color: Colors.dark.textSecondary, textAlign: 'center', marginTop: Spacing.md, fontWeight: '400', fontSize: FontSize.sm},
+  linkSmall: {color: colors.textSecondary, textAlign: 'center', marginTop: Spacing.md, fontWeight: '400', fontSize: FontSize.sm},
   trust: {flexDirection: 'row', justifyContent: 'center', gap: Spacing.sm, marginTop: Spacing['3xl']},
   trustBadge: {
     fontSize: FontSize.xs, color: Colors.accent, paddingHorizontal: 8, paddingVertical: 4,

@@ -6,7 +6,9 @@ import {escrowApi} from '../api/escrow';
 import {TransactionDetail, TransactionEvent} from '../types';
 import {Icons} from '../icons';
 import StatusBadge from './StatusBadge';
-import {Colors, Spacing, FontSize, Radius} from '../theme';
+import {Colors, Spacing, FontSize, Radius, type ThemeTokens} from '../theme';
+import {useTheme} from '../context/ThemeContext';
+import {useThemedStyles} from '../theme/useThemedStyles';
 
 const stageDefs = [
   {key: 'Created', label: 'Created'},
@@ -68,6 +70,8 @@ export default function TransactionTimelineModal({visible, transactionId, onClos
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const mountedRef = useRef(true);
+  const {colors} = useTheme();
+  const styles = useThemedStyles(makeStyles);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -113,7 +117,7 @@ export default function TransactionTimelineModal({visible, transactionId, onClos
     const effStatus = txn.displayStatus || txn.status;
     const currentIdx = statusOrder.indexOf(effStatus);
     const isTerminal = effStatus === 'Cancelled' || effStatus === 'Refunded' || effStatus === 'Disputed';
-    const terminalColor = effStatus === 'Disputed' ? Colors.danger : Colors.dark.textMuted;
+    const terminalColor = effStatus === 'Disputed' ? Colors.danger : colors.textMuted;
 
     return (
       <View style={styles.timelineWrap}>
@@ -123,9 +127,9 @@ export default function TransactionTimelineModal({visible, transactionId, onClos
           const isActive = i === currentIdx && currentIdx >= 0 && !isTerminal;
           if (isTerminal && i > currentIdx) return null;
 
-          const dotColor = isCompleted ? Colors.success : isActive ? Colors.warning : Colors.dark.textMuted;
-          const dotBg = isCompleted ? Colors.success : isActive ? Colors.warning : Colors.dark.surface;
-          const titleColor = isCompleted ? Colors.success : isActive ? Colors.warning : Colors.dark.textMuted;
+          const dotColor = isCompleted ? Colors.success : isActive ? Colors.warning : colors.textMuted;
+          const dotBg = isCompleted ? Colors.success : isActive ? Colors.warning : colors.surface;
+          const titleColor = isCompleted ? Colors.success : isActive ? Colors.warning : colors.textMuted;
           const dotSize = isActive ? 14 : 12;
           const eventTime = getEventTime(s.key, txn);
 
@@ -169,20 +173,24 @@ export default function TransactionTimelineModal({visible, transactionId, onClos
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} accessibilityViewIsModal>
       <View style={styles.overlay}>
-        <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose} />
-        <View style={styles.sheet}>
+        <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose}
+          accessibilityRole="button" accessibilityLabel="Close timeline" />
+        <View style={styles.sheet} importantForAccessibility="auto">
           <View style={styles.header}>
             <Text style={styles.title}>Transaction Status & Timeline</Text>
-            <TouchableOpacity onPress={onClose} hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}>
-              <Icons.X size={20} color={Colors.dark.textMuted} />
+            <TouchableOpacity onPress={onClose} style={styles.closeX}
+              accessibilityRole="button" accessibilityLabel="Close timeline">
+              <Icons.X size={20} color={colors.textMuted} />
             </TouchableOpacity>
           </View>
 
           {loading ? (
-            <View style={styles.centerBox}>
-              <ActivityIndicator color={Colors.accent} size="large" />
+            <View style={styles.centerBox} accessible accessibilityRole="progressbar"
+              accessibilityLabel="Loading transaction" accessibilityLiveRegion="polite">
+              <ActivityIndicator color={Colors.accent} size="large"
+                accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
               <Text style={styles.hint}>Loading transaction…</Text>
             </View>
           ) : error ? (
@@ -207,7 +215,8 @@ export default function TransactionTimelineModal({visible, transactionId, onClos
             </ScrollView>
           ) : null}
 
-          <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
+          <TouchableOpacity style={styles.closeBtn} onPress={onClose}
+            accessibilityRole="button" accessibilityLabel="Close timeline">
             <Text style={styles.closeBtnText}>Close</Text>
           </TouchableOpacity>
         </View>
@@ -216,33 +225,34 @@ export default function TransactionTimelineModal({visible, transactionId, onClos
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: {flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end'},
+const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  overlay: {flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end'},
   backdrop: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0},
   sheet: {
-    backgroundColor: Colors.dark.surface,
+    backgroundColor: colors.surface,
     borderTopLeftRadius: Radius.sheet,
     borderTopRightRadius: Radius.sheet,
     borderWidth: 1,
-    borderColor: Colors.dark.border,
+    borderColor: colors.border,
     padding: Spacing.xl,
     maxHeight: '85%',
   },
   header: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.lg},
-  title: {fontSize: FontSize.xl, fontWeight: '700', color: Colors.dark.text, flex: 1, paddingRight: Spacing.md},
+  closeX: {width: 44, height: 44, justifyContent: 'center', alignItems: 'center'},
+  title: {fontSize: FontSize.xl, fontWeight: '700', color: colors.text, flex: 1, paddingRight: Spacing.md},
   centerBox: {alignItems: 'center', paddingVertical: Spacing['2xl'], gap: Spacing.md},
-  hint: {fontSize: FontSize.sm, color: Colors.dark.textMuted, marginTop: Spacing.sm},
+  hint: {fontSize: FontSize.sm, color: colors.textMuted, marginTop: Spacing.sm},
   summaryRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.xs},
-  reference: {fontSize: FontSize.xs, color: Colors.dark.textMuted, flexShrink: 1},
-  amount: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.dark.text},
-  currency: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.textMuted},
-  desc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, marginTop: Spacing.xs},
-  divider: {height: 1, backgroundColor: Colors.dark.border, marginVertical: Spacing.lg},
+  reference: {fontSize: FontSize.xs, color: colors.textMuted, flexShrink: 1},
+  amount: {fontSize: FontSize['2xl'], fontWeight: '700', color: colors.text},
+  currency: {fontSize: FontSize.md, fontWeight: '600', color: colors.textMuted},
+  desc: {fontSize: FontSize.sm, color: colors.textSecondary, marginTop: Spacing.xs},
+  divider: {height: 1, backgroundColor: colors.border, marginVertical: Spacing.lg},
 
   timelineWrap: {position: 'relative', paddingLeft: 28},
   timelineRail: {
     position: 'absolute', left: 11, top: 10, bottom: 10, width: 2,
-    backgroundColor: Colors.dark.border, borderRadius: 1,
+    backgroundColor: colors.border, borderRadius: 1,
   },
   stageRow: {paddingBottom: 20, position: 'relative'},
   stageDot: {
@@ -257,14 +267,13 @@ const styles = StyleSheet.create({
   },
   terminalDotInner: {width: 6, height: 2, backgroundColor: '#fff', borderRadius: 1},
   stageBody: {paddingLeft: 4},
-  stageTitle: {fontSize: 14, fontWeight: '600'},
-  stageTime: {fontSize: 11, color: Colors.dark.textMuted, marginTop: 1},
-  stageDesc: {fontSize: 12, color: Colors.dark.textMuted, lineHeight: 16, marginTop: 2},
+  stageTitle: {fontSize: FontSize.md, fontWeight: '600'},
+  stageTime: {fontSize: FontSize.xs2, color: colors.textMuted, marginTop: 1},
+  stageDesc: {fontSize: FontSize.xs, color: colors.textMuted, lineHeight: 16, marginTop: 2},
   closeBtn: {
-    backgroundColor: Colors.dark.bgSecondary, borderRadius: Radius.lg,
+    backgroundColor: colors.bgSecondary, borderRadius: Radius.lg,
     padding: Spacing.md, alignItems: 'center', marginTop: Spacing.sm,
-  
-    justifyContent: 'center',},
-  closeBtnText: {color: Colors.dark.textSecondary, fontWeight: '600', fontSize: FontSize.md,
-    textAlign: 'center',},
+    justifyContent: 'center',
+  },
+  closeBtnText: {color: colors.textSecondary, fontWeight: '600', fontSize: FontSize.md, textAlign: 'center'},
 });

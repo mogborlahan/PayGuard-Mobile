@@ -4,13 +4,17 @@ import {
   Text,
   StyleSheet, ScrollView, TouchableOpacity,
   RefreshControl, ActivityIndicator,
-  TextInput, Modal,
+  TextInput, Modal, FlatList,
 } from 'react-native';
 import {kycApi} from '../../api/kyc';
 import {useAuth} from '../../context/AuthContext';
 import {useNotice} from '../../context/NoticeContext';
 import {Icons} from '../../icons';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
+import {scoreTier} from '../../utils/score';
+import {useTheme} from '../../context/ThemeContext';
+import {useThemedStyles} from '../../theme/useThemedStyles';
+import type {ThemeTokens} from '../../theme';
 
 const BANKS = [
   'Access Bank', 'Citibank', 'Ecobank', 'Fidelity Bank', 'First Bank',
@@ -35,7 +39,7 @@ interface KycStatusData {
   bankAccountName?: string;
   hasEscrowId?: boolean;
   escrowId?: string;
-  buyerEscrowId?: string;
+  credentialVersion?: number;
   buyerTrustScore?: number;
 }
 
@@ -47,10 +51,7 @@ function tierLabel(score: number): string {
 }
 
 function tierColor(score: number): string {
-  if (score >= 36) return '#22c55e';
-  if (score >= 28) return '#14b8a6';
-  if (score >= 15) return '#f59e0b';
-  return '#f87171';
+  return scoreTier(score, 36, 28, 15).color;
 }
 
 function statusLabel(s: string | undefined): string {
@@ -60,15 +61,10 @@ function statusLabel(s: string | undefined): string {
   return 'Incomplete';
 }
 
-function statusColor(s: string | undefined): string {
-  if (s === 'Verified') return Colors.success;
-  if (s === 'Pending') return Colors.warning;
-  if (s === 'Rejected') return Colors.danger;
-  return Colors.dark.textMuted;
-}
-
 export default function KycScreen({navigation}: any) {
   const {refreshProfile} = useAuth();
+  const {colors} = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [status, setStatus] = useState<KycStatusData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -102,6 +98,13 @@ export default function KycScreen({navigation}: any) {
   const notice = useNotice();
 
   const mountedRef = useRef(true);
+
+  function statusColor(s: string | undefined): string {
+    if (s === 'Verified') return Colors.success;
+    if (s === 'Pending') return Colors.warning;
+    if (s === 'Rejected') return Colors.danger;
+    return colors.textMuted;
+  }
 
   const loadData = useCallback(async () => {
     try {
@@ -234,11 +237,11 @@ export default function KycScreen({navigation}: any) {
   // or Escrow IDs already disclosed) must NEVER render "Incomplete" when the stored kycStatus
   // is stale. Mirrors the backend self-heal (/auth/profile and /kyc/verification-status now
   // agree) and the Dashboard's escrow-ID fallback — covers lagging DB rows or cached responses.
+  // One escrow identity per user — its presence means verification completed.
   const componentVerified =
     (vs.bvnVerified === true && bankAdded) ||
     vs.hasEscrowId === true ||
-    !!vs.escrowId ||
-    !!vs.buyerEscrowId;
+    !!vs.escrowId;
   const kycStatus = componentVerified ? 'Verified' : (vs.kycStatus || 'Incomplete');
 
   if (loading) {
@@ -258,7 +261,8 @@ export default function KycScreen({navigation}: any) {
 
       {/* Header */}
       <View style={styles.headerRow}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}
+          accessibilityRole="button" accessibilityLabel="Go back">
           <Icons.ArrowLeft size={20} color={Colors.accent} />
         </TouchableOpacity>
         <View style={styles.headerTextWrap}>
@@ -326,7 +330,8 @@ export default function KycScreen({navigation}: any) {
         </View>
       ) : (
         <TouchableOpacity style={styles.card}
-          onPress={() => { setBvnConsent(false); setShowBvnModal(true); }} activeOpacity={0.7}>
+          onPress={() => { setBvnConsent(false); setShowBvnModal(true); }} activeOpacity={0.7}
+          accessibilityRole="button" accessibilityLabel="Verify BVN">
           <View style={[styles.previewCard, {borderColor: Colors.warningLight}]}>
             <View style={styles.previewLeft}>
               <View style={[styles.iconCircle, {backgroundColor: Colors.warningLight}]}>
@@ -372,7 +377,8 @@ export default function KycScreen({navigation}: any) {
           </View>
         ) : (
           <TouchableOpacity style={styles.card}
-            onPress={() => { setBankConsent(false); setShowBankModal(true); }} activeOpacity={0.7}>
+            onPress={() => { setBankConsent(false); setShowBankModal(true); }} activeOpacity={0.7}
+            accessibilityRole="button" accessibilityLabel="Add payout bank account">
             <View style={[styles.previewCard, {borderColor: Colors.warningLight}]}>
               <View style={styles.previewLeft}>
                 <View style={[styles.iconCircle, {backgroundColor: Colors.warningLight}]}>
@@ -396,7 +402,7 @@ export default function KycScreen({navigation}: any) {
       {/* Info Card */}
       <View style={styles.infoCard}>
         <View style={styles.infoIcon}>
-          <Icons.Info size={16} color={Colors.dark.textMuted} />
+          <Icons.Info size={16} color={colors.textMuted} />
         </View>
         <View>
           <Text style={styles.infoTitle}>Escrow IDs are shown on Profile</Text>
@@ -407,7 +413,7 @@ export default function KycScreen({navigation}: any) {
       </View>
 
       {/* BVN Modal */}
-      <Modal visible={showBvnModal} transparent animationType="slide" onRequestClose={closeBvnModal}>
+      <Modal visible={showBvnModal} transparent animationType="slide" onRequestClose={closeBvnModal} accessibilityViewIsModal>
         <View style={styles.modalOverlay}>
           <View style={styles.modal}>
             <View style={styles.modalHeader}>
@@ -420,17 +426,20 @@ export default function KycScreen({navigation}: any) {
 
             <Text style={styles.inputLabel}>BVN (11 digits)</Text>
             <TextInput style={styles.modalInput} placeholder="22123456781" keyboardType="number-pad" maxLength={11}
-              value={bvnNumber} onChangeText={setBvnNumber} placeholderTextColor={Colors.dark.textMuted} />
+              value={bvnNumber} onChangeText={setBvnNumber} placeholderTextColor={colors.textMuted}
+              accessibilityLabel="BVN, 11 digits" />
 
             <Text style={styles.inputLabel}>Selfie URL (optional)</Text>
             <TextInput style={styles.modalInput} placeholder="https://example.com/selfie.jpg"
               autoCapitalize="none" autoCorrect={false} value={bvnSelfie} onChangeText={setBvnSelfie}
-              placeholderTextColor={Colors.dark.textMuted} />
+              placeholderTextColor={colors.textMuted} accessibilityLabel="Selfie URL, optional" />
             <Text style={styles.inputHint}>
               Providing a selfie enables face match liveness in a single API call (faster)
             </Text>
 
-            <TouchableOpacity style={styles.consentBox} onPress={() => setBvnConsent(!bvnConsent)} activeOpacity={0.7}>
+            <TouchableOpacity style={styles.consentBox} onPress={() => setBvnConsent(!bvnConsent)} activeOpacity={0.7}
+              accessibilityRole="checkbox" accessibilityState={{checked: bvnConsent}}
+              accessibilityLabel="Authorize PayGuard to verify my BVN via the identity partner">
               <View style={[styles.checkbox, bvnConsent && styles.checkboxChecked]}>
                 {bvnConsent && <Text style={styles.checkboxMark}>✓</Text>}
               </View>
@@ -444,17 +453,21 @@ export default function KycScreen({navigation}: any) {
 
             <View style={styles.modalActions}>
               <TouchableOpacity style={styles.cancelBtn}
-                onPress={closeBvnModal}>
+                onPress={closeBvnModal}
+                accessibilityRole="button" accessibilityLabel="Cancel BVN verification">
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.primaryBtn, (bvnSubmitting || !bvnConsent) && {opacity: 0.6}]}
-                onPress={handleVerifyBvn} disabled={bvnSubmitting || !bvnConsent}>
+                onPress={handleVerifyBvn} disabled={bvnSubmitting || !bvnConsent}
+                accessibilityRole="button" accessibilityLabel="Verify BVN"
+                accessibilityState={{disabled: bvnSubmitting || !bvnConsent, busy: bvnSubmitting}}>
                 {bvnSubmitting ? (
-                  <ActivityIndicator color="#000" size="small" />
+                  <ActivityIndicator color={colors.onAccent} size="small"
+                    accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
                 ) : (
                   <>
-                    <Icons.CheckCircle size={16} color="#000" />
+                    <Icons.CheckCircle size={16} color={colors.onAccent} />
                     <Text style={styles.primaryBtnText}>Verify BVN</Text>
                   </>
                 )}
@@ -465,7 +478,7 @@ export default function KycScreen({navigation}: any) {
       </Modal>
 
       {/* Bank Account Modal */}
-      <Modal visible={showBankModal} transparent animationType="slide" onRequestClose={closeBankModal}>
+      <Modal visible={showBankModal} transparent animationType="slide" onRequestClose={closeBankModal} accessibilityViewIsModal>
         <View style={styles.modalOverlay}>
           <View style={styles.modal}>
             <View style={styles.modalHeader}>
@@ -480,6 +493,7 @@ export default function KycScreen({navigation}: any) {
             <View style={styles.bankFieldWrap}>
               <TextInput style={[styles.modalInput, styles.bankFieldInput]} placeholder="Select or search your bank..."
                 value={bankSearch} onChangeText={setBankSearch}
+                accessibilityLabel="Select or search your bank"
                 onFocus={() => {
                   if (bankBlurTimer.current) {
                     clearTimeout(bankBlurTimer.current);
@@ -490,40 +504,52 @@ export default function KycScreen({navigation}: any) {
                 onBlur={() => {
                   bankBlurTimer.current = setTimeout(() => setBankPickerOpen(false), 150);
                 }}
-                placeholderTextColor={Colors.dark.textMuted} />
+                placeholderTextColor={colors.textMuted} />
               <View style={styles.bankFieldChevron} pointerEvents="none">
-                <Icons.ChevronDown size={16} color={Colors.dark.textMuted} />
+                <Icons.ChevronDown size={16} color={colors.textMuted} />
               </View>
             </View>
             {bankPickerOpen && (
-              <ScrollView style={styles.pickerScroll} nestedScrollEnabled keyboardShouldPersistTaps="handled">
-                {filteredBanks.map(bank => (
-                  <TouchableOpacity key={bank}
-                    style={[styles.pickerItem, selectedBank === bank && styles.pickerItemActive]}
-                    onPress={() => { setSelectedBank(bank); setBankSearch(bank); setBankPickerOpen(false); }}>
-                    <Text style={[styles.pickerItemText, selectedBank === bank && styles.pickerItemTextActive]}>
-                      {bank}
-                    </Text>
-                    {selectedBank === bank && <Icons.Check size={14} color={Colors.accent} />}
-                  </TouchableOpacity>
-                ))}
-                {filteredBanks.length === 0 && (
+              <FlatList
+                style={styles.pickerScroll}
+                data={filteredBanks}
+                keyExtractor={(bank: string) => bank}
+                initialNumToRender={15}
+                nestedScrollEnabled
+                keyboardShouldPersistTaps="handled"
+                ListEmptyComponent={
                   <View style={styles.pickerEmpty}>
                     <Text style={styles.pickerEmptyText}>Not found — no bank matches "{bankSearch}"</Text>
                   </View>
+                }
+                renderItem={({item}) => (
+                  <TouchableOpacity key={item}
+                    style={[styles.pickerItem, selectedBank === item && styles.pickerItemActive]}
+                    onPress={() => { setSelectedBank(item); setBankSearch(item); setBankPickerOpen(false); }}
+                    accessibilityRole="button" accessibilityState={{selected: selectedBank === item}}
+                    accessibilityLabel={`Select bank: ${item}`}>
+                    <Text style={[styles.pickerItemText, selectedBank === item && styles.pickerItemTextActive]}>
+                      {item}
+                    </Text>
+                    {selectedBank === item && <Icons.Check size={14} color={Colors.accent} />}
+                  </TouchableOpacity>
                 )}
-              </ScrollView>
+              />
             )}
 
             <Text style={styles.inputLabel}>Account Number * (10 digits)</Text>
             <TextInput style={styles.modalInput} placeholder="0123456789" keyboardType="number-pad" maxLength={10}
-              value={accountNumber} onChangeText={setAccountNumber} placeholderTextColor={Colors.dark.textMuted} />
+              value={accountNumber} onChangeText={setAccountNumber} placeholderTextColor={colors.textMuted}
+              accessibilityLabel="Account number, 10 digits" />
 
             <Text style={styles.inputLabel}>Account Holder Name (optional)</Text>
             <TextInput style={styles.modalInput} placeholder="John Doe" value={accountName}
-              onChangeText={setAccountName} placeholderTextColor={Colors.dark.textMuted} />
+              onChangeText={setAccountName} placeholderTextColor={colors.textMuted}
+              accessibilityLabel="Account holder name" />
 
-            <TouchableOpacity style={styles.consentBox} onPress={() => setBankConsent(!bankConsent)} activeOpacity={0.7}>
+            <TouchableOpacity style={styles.consentBox} onPress={() => setBankConsent(!bankConsent)} activeOpacity={0.7}
+              accessibilityRole="checkbox" accessibilityState={{checked: bankConsent}}
+              accessibilityLabel="Authorize PayGuard to verify and store my payout bank account">
               <View style={[styles.checkbox, bankConsent && styles.checkboxChecked]}>
                 {bankConsent && <Text style={styles.checkboxMark}>✓</Text>}
               </View>
@@ -537,17 +563,21 @@ export default function KycScreen({navigation}: any) {
 
             <View style={styles.modalActions}>
               <TouchableOpacity style={styles.cancelBtn}
-                onPress={closeBankModal}>
+                onPress={closeBankModal}
+                accessibilityRole="button" accessibilityLabel="Cancel bank account">
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.primaryBtn, (bankSubmitting || !bankConsent) && {opacity: 0.6}]}
-                onPress={handleSetBankAccount} disabled={bankSubmitting || !bankConsent}>
+                onPress={handleSetBankAccount} disabled={bankSubmitting || !bankConsent}
+                accessibilityRole="button" accessibilityLabel="Save bank account"
+                accessibilityState={{disabled: bankSubmitting || !bankConsent, busy: bankSubmitting}}>
                 {bankSubmitting ? (
-                  <ActivityIndicator color="#000" size="small" />
+                  <ActivityIndicator color={colors.onAccent} size="small"
+                    accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
                 ) : (
                   <>
-                    <Icons.CheckCircle size={16} color="#000" />
+                    <Icons.CheckCircle size={16} color={colors.onAccent} />
                     <Text style={styles.primaryBtnText}>Save Account</Text>
                   </>
                 )}
@@ -561,19 +591,19 @@ export default function KycScreen({navigation}: any) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: Colors.dark.bg},
+const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  container: {flex: 1, backgroundColor: colors.bg},
   content: {padding: Spacing.lg, paddingBottom: 100},
-  center: {flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: Colors.dark.bg},
-  loadingText: {color: Colors.dark.textMuted, fontSize: FontSize.md, marginTop: Spacing.md},
+  center: {flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg},
+  loadingText: {color: colors.textMuted, fontSize: FontSize.md, marginTop: Spacing.md},
 
   // Header
   headerRow: {flexDirection: 'row', alignItems: 'flex-start', marginBottom: Spacing.xl, gap: Spacing.md},
-  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceHover,
     justifyContent: 'center', alignItems: 'center', marginTop: 2},
   headerTextWrap: {flex: 1},
-  title: {fontSize: FontSize['4xl'], fontWeight: '700', color: Colors.dark.text},
-  subtitle: {fontSize: FontSize.sm, color: Colors.dark.textMuted, marginTop: 2, lineHeight: 18},
+  title: {fontSize: FontSize['4xl'], fontWeight: '700', color: colors.text},
+  subtitle: {fontSize: FontSize.sm, color: colors.textMuted, marginTop: 2, lineHeight: 18},
 
   // Error
   errorBanner: {flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
@@ -582,84 +612,84 @@ const styles = StyleSheet.create({
   errorText: {color: Colors.danger, fontSize: FontSize.sm, fontWeight: '500', flex: 1},
 
   // Status banner
-  statusCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+  statusCard: {backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
   statusLeft: {flexDirection: 'row', alignItems: 'center', gap: Spacing.md, flex: 1},
-  statusBadge: {width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.dark.surfaceHover,
+  statusBadge: {width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceHover,
     justifyContent: 'center', alignItems: 'center'},
-  statusLabel: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontWeight: '500'},
+  statusLabel: {fontSize: FontSize.xs, color: colors.textMuted, fontWeight: '500'},
   statusValue: {fontSize: FontSize.lg, fontWeight: '700'},
-  statusDesc: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 1, lineHeight: 15},
+  statusDesc: {fontSize: FontSize.xs, color: colors.textMuted, marginTop: 1, lineHeight: 15},
   tierBadge: {flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: Colors.dark.surfaceHover, borderRadius: Radius.md, paddingVertical: 6, paddingHorizontal: Spacing.md},
+    backgroundColor: colors.surfaceHover, borderRadius: Radius.md, paddingVertical: 6, paddingHorizontal: Spacing.md},
   tierText: {fontSize: FontSize.md, fontWeight: '700'},
   tierMeta: {},
-  tierMetaLabel: {fontSize: 9, color: Colors.dark.textMuted, lineHeight: 11, textAlign: 'right'},
+  tierMetaLabel: {fontSize: FontSize.xs2, color: colors.textMuted, lineHeight: 11, textAlign: 'right'},
 
   // Cards
   card: {marginBottom: Spacing.sm},
-  previewCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+  previewCard: {backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     borderRadius: Radius.xl, padding: Spacing.lg, flexDirection: 'row', alignItems: 'center'},
   previewLeft: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.md},
   iconCircle: {width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center'},
   previewInfo: {flex: 1},
-  previewTitle: {fontSize: FontSize.md, fontWeight: '600', color: Colors.dark.text},
-  previewDesc: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 2, lineHeight: 16},
+  previewTitle: {fontSize: FontSize.md, fontWeight: '600', color: colors.text},
+  previewDesc: {fontSize: FontSize.xs, color: colors.textMuted, marginTop: 2, lineHeight: 16},
   doneBadge: {borderRadius: Radius.sm, paddingHorizontal: 8, paddingVertical: 3, marginLeft: 8},
-  doneBadgeText: {fontSize: 11, fontWeight: '600'},
+  doneBadgeText: {fontSize: FontSize.xs2, fontWeight: '600'},
   pendingBadge: {borderRadius: Radius.sm, paddingHorizontal: 8, paddingVertical: 3, marginLeft: 8},
-  pendingBadgeText: {fontSize: 11, fontWeight: '600'},
+  pendingBadgeText: {fontSize: FontSize.xs2, fontWeight: '600'},
 
   // Info
-  infoCard: {flexDirection: 'row', gap: Spacing.md, backgroundColor: Colors.dark.surface,
-    borderWidth: 1, borderColor: Colors.dark.border, borderRadius: Radius.md,
+  infoCard: {flexDirection: 'row', gap: Spacing.md, backgroundColor: colors.surface,
+    borderWidth: 1, borderColor: colors.border, borderRadius: Radius.md,
     padding: Spacing.lg, marginTop: Spacing.xl, alignItems: 'flex-start'},
   infoIcon: {marginTop: 2},
-  infoTitle: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.dark.text, marginBottom: 2},
-  infoText: {fontSize: FontSize.xs, color: Colors.dark.textSecondary, lineHeight: 18},
+  infoTitle: {fontSize: FontSize.sm, fontWeight: '600', color: colors.text, marginBottom: 2},
+  infoText: {fontSize: FontSize.xs, color: colors.textSecondary, lineHeight: 18},
 
   // Modals
-  modalOverlay: {flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end'},
-  modal: {backgroundColor: Colors.dark.surface, borderTopLeftRadius: Radius.xl, borderTopRightRadius: Radius.xl,
+  modalOverlay: {flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end'},
+  modal: {backgroundColor: colors.surface, borderTopLeftRadius: Radius.xl, borderTopRightRadius: Radius.xl,
     padding: Spacing.xl, maxHeight: '80%'},
   modalHeader: {flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.sm},
-  modalTitle: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.dark.text, flex: 1},
-  modalDesc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, marginBottom: Spacing.lg, lineHeight: 20},
-  inputLabel: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.dark.text, marginBottom: 6, marginTop: Spacing.md},
-  modalInput: {backgroundColor: Colors.dark.bg, borderWidth: 1.5, borderColor: Colors.dark.border,
-    borderRadius: Radius.lg, padding: Spacing.md, color: Colors.dark.text, fontSize: FontSize.md, marginBottom: Spacing.sm},
-  inputHint: {fontSize: 11, color: Colors.dark.textMuted, marginTop: -4, marginBottom: Spacing.sm},
+  modalTitle: {fontSize: FontSize['2xl'], fontWeight: '700', color: colors.text, flex: 1},
+  modalDesc: {fontSize: FontSize.sm, color: colors.textSecondary, marginBottom: Spacing.lg, lineHeight: 20},
+  inputLabel: {fontSize: FontSize.sm, fontWeight: '600', color: colors.text, marginBottom: 6, marginTop: Spacing.md},
+  modalInput: {backgroundColor: colors.bg, borderWidth: 1.5, borderColor: colors.border,
+    borderRadius: Radius.lg, padding: Spacing.md, color: colors.text, fontSize: FontSize.md, marginBottom: Spacing.sm},
+  inputHint: {fontSize: FontSize.xs2, color: colors.textMuted, marginTop: -4, marginBottom: Spacing.sm},
   consentBox: {flexDirection: 'row', alignItems: 'flex-start', gap: 10,
-    backgroundColor: Colors.dark.bg, borderWidth: 1, borderColor: Colors.dark.border,
+    backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border,
     borderRadius: Radius.md, padding: Spacing.md, marginTop: Spacing.sm},
-  checkbox: {width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, borderColor: Colors.dark.border,
+  checkbox: {width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, borderColor: colors.border,
     alignItems: 'center', justifyContent: 'center', marginTop: 1},
   checkboxChecked: {backgroundColor: Colors.accent, borderColor: Colors.accent},
-  checkboxMark: {color: '#000', fontSize: 13, fontWeight: '800'},
-  consentText: {flex: 1, fontSize: FontSize.xs, color: Colors.dark.textSecondary, lineHeight: 17},
-  consentHint: {fontSize: FontSize.xs, color: Colors.dark.textMuted, textAlign: 'center', marginTop: 6},
+  checkboxMark: {color: colors.onAccent, fontSize: FontSize.sm, fontWeight: '800'},
+  consentText: {flex: 1, fontSize: FontSize.xs, color: colors.textSecondary, lineHeight: 17},
+  consentHint: {fontSize: FontSize.xs, color: colors.textMuted, textAlign: 'center', marginTop: 6},
   modalActions: {flexDirection: 'row', justifyContent: 'flex-end', gap: Spacing.md, marginTop: Spacing.lg},
   cancelBtn: {paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl,
     justifyContent: 'center',
     alignItems: 'center',},
-  cancelBtnText: {color: Colors.dark.textMuted, fontSize: FontSize.md, fontWeight: '500',
+  cancelBtnText: {color: colors.textMuted, fontSize: FontSize.md, fontWeight: '500',
     textAlign: 'center',},
   primaryBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.xl, flexDirection: 'row', alignItems: 'center', gap: 6,
     justifyContent: 'center',},
-  primaryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md,
+  primaryBtnText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize.md,
     textAlign: 'center',},
   bankFieldWrap: {position: 'relative'},
   bankFieldInput: {paddingRight: 40},
   bankFieldChevron: {position: 'absolute', right: Spacing.md, top: 0, bottom: 0, justifyContent: 'center'},
-  pickerScroll: {maxHeight: 160, backgroundColor: Colors.dark.bg, borderRadius: Radius.md, marginBottom: Spacing.sm},
+  pickerScroll: {maxHeight: 160, backgroundColor: colors.bg, borderRadius: Radius.md, marginBottom: Spacing.sm},
   pickerItem: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingVertical: 10, paddingHorizontal: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.dark.border},
+    paddingVertical: 10, paddingHorizontal: Spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border},
   pickerItemActive: {backgroundColor: Colors.accentLight},
-  pickerItemText: {fontSize: FontSize.sm, color: Colors.dark.textSecondary,
+  pickerItemText: {fontSize: FontSize.sm, color: colors.textSecondary,
     textAlign: 'center',},
   pickerItemTextActive: {color: Colors.accent, fontWeight: '600'},
   pickerEmpty: {padding: Spacing.lg, alignItems: 'center'},
-  pickerEmptyText: {color: Colors.dark.textMuted, fontSize: FontSize.xs},
+  pickerEmptyText: {color: colors.textMuted, fontSize: FontSize.xs},
 });

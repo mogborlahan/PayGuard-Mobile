@@ -13,7 +13,7 @@ export function ConnectivityBanner() {
   if (isConnected) return null;
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} accessible accessibilityLiveRegion="polite">
       <Text style={styles.icon}></Text>
       <Text style={styles.text}>You are offline. Some features may be unavailable.</Text>
     </View>
@@ -34,11 +34,12 @@ export function OfflineBanner({
   if (!offline) return null;
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} accessible accessibilityLiveRegion="polite">
       <Text style={styles.icon}></Text>
       <Text style={styles.text}>You are offline. Some features may be unavailable.</Text>
       {onRetry && (
-        <TouchableOpacity style={styles.retryBtn} onPress={onRetry}>
+        <TouchableOpacity style={styles.retryBtn} onPress={onRetry} activeOpacity={0.7}
+          accessibilityRole="button" accessibilityLabel="Retry connection">
           <Text style={styles.retryText}>Retry</Text>
         </TouchableOpacity>
       )}
@@ -57,17 +58,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     gap: Spacing.sm,
   },
-  icon: {fontSize: 14},
+  icon: {fontSize: FontSize.md},
   text: {flex: 1, fontSize: FontSize.sm, color: Colors.warning, fontWeight: '500'},
   retryBtn: {
     paddingHorizontal: Spacing.md,
     paddingVertical: 4,
+    minHeight: 44,
     borderRadius: Radius.sm,
     borderWidth: 1,
     borderColor: Colors.warning,
-  
     justifyContent: 'center',
-    alignItems: 'center',},
-  retryText: {fontSize: FontSize.xs, color: Colors.warning, fontWeight: '600',
-    textAlign: 'center',},
+    alignItems: 'center'},
+  retryText: {fontSize: FontSize.xs, color: Colors.warning, fontWeight: '600', textAlign: 'center'},
 });

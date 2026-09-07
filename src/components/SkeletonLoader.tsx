@@ -1,8 +1,10 @@
 import React from 'react';
 import {View, StyleSheet} from 'react-native';
-import {Radius, Spacing} from '../theme';
+import {Radius, Spacing, type ThemeTokens} from '../theme';
+import {useThemedStyles} from '../theme/useThemedStyles';
 
 export function SkeletonCard() {
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.card}>
       <View style={styles.line50} />
@@ -13,12 +15,19 @@ export function SkeletonCard() {
 }
 
 export function SkeletonTitle() {
+  const styles = useThemedStyles(makeStyles);
   return <View style={styles.title} />;
 }
 
 export default function SkeletonLoader() {
+  const styles = useThemedStyles(makeStyles);
   return (
-    <View style={styles.container}>
+    <View
+      style={styles.container}
+      accessible
+      accessibilityLabel="Loading"
+      accessibilityRole="progressbar"
+      importantForAccessibility="yes">
       <SkeletonTitle />
       <SkeletonCard />
       <SkeletonCard />
@@ -27,41 +36,42 @@ export default function SkeletonLoader() {
   );
 }
 
-const shimmer = {
-  backgroundColor: '#0d1117',
-  borderRadius: Radius.sm,
-  overflow: 'hidden' as const,
+const makeStyles = (colors: ThemeTokens) => {
+  const block = {
+    backgroundColor: colors.skeleton,
+    borderRadius: Radius.sm,
+    overflow: 'hidden' as const,
+  };
+  return StyleSheet.create({
+    container: {flex: 1, padding: Spacing.lg},
+    title: {...block, height: 22, width: '70%', marginBottom: Spacing.lg},
+    card: {
+      backgroundColor: colors.bgSecondary,
+      height: 120,
+      marginBottom: Spacing.md,
+      borderRadius: Radius.xl,
+      padding: Spacing.lg,
+      justifyContent: 'center',
+    },
+    line50: {
+      height: 14,
+      width: '50%',
+      backgroundColor: colors.skeleton,
+      borderRadius: 4,
+      marginBottom: 8,
+    },
+    line75: {
+      height: 14,
+      width: '75%',
+      backgroundColor: colors.skeleton,
+      borderRadius: 4,
+      marginBottom: 8,
+    },
+    line25: {
+      height: 14,
+      width: '25%',
+      backgroundColor: colors.skeleton,
+      borderRadius: 4,
+    },
+  });
 };
-
-const styles = StyleSheet.create({
-  container: {flex: 1, padding: Spacing.lg},
-  title: {...shimmer, height: 22, width: '70%', marginBottom: Spacing.lg},
-  card: {
-    ...shimmer,
-    height: 120,
-    marginBottom: Spacing.md,
-    borderRadius: Radius.xl,
-    padding: Spacing.lg,
-    justifyContent: 'center',
-  },
-  line50: {
-    height: 14,
-    width: '50%',
-    backgroundColor: '#1c2333',
-    borderRadius: 4,
-    marginBottom: 8,
-  },
-  line75: {
-    height: 14,
-    width: '75%',
-    backgroundColor: '#1c2333',
-    borderRadius: 4,
-    marginBottom: 8,
-  },
-  line25: {
-    height: 14,
-    width: '25%',
-    backgroundColor: '#1c2333',
-    borderRadius: 4,
-  },
-});

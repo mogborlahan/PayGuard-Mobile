@@ -21,6 +21,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import {Text, TextInput, TouchableOpacity} from 'react-native';
 import {NavigationContainer} from '@react-navigation/native';
 import MainTabs from '../src/navigation/MainTabs';
+import {ThemeProvider} from '../src/context/ThemeContext';
 
 const sellerTxn = {
   id: 'txn-delivered',
@@ -137,9 +138,11 @@ const flush = async (ms = 50) => {
 async function renderDashboard() {
   await ReactTestRenderer.act(async () => {
     tree = ReactTestRenderer.create(
-      <NavigationContainer>
-        <MainTabs />
-      </NavigationContainer>,
+      <ThemeProvider>
+        <NavigationContainer>
+          <MainTabs />
+        </NavigationContainer>
+      </ThemeProvider>,
     );
   });
   await flush(150); // resolve loadData() past the loading skeleton

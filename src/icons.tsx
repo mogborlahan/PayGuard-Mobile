@@ -1,18 +1,24 @@
 import React from 'react';
+import {StyleProp, ViewStyle} from 'react-native';
 import Svg, {Path, Circle, Line, Polyline, Polygon, Rect} from 'react-native-svg';
-import {Colors} from './theme';
+import {useTheme} from './context/ThemeContext';
 
 type IconProps = {
   size?: number;
   color?: string;
+  style?: StyleProp<ViewStyle>;
 };
 
 function createIcon(children: React.ReactNode, viewBox = '0 0 24 24') {
-  return ({size = 24, color = Colors.dark.text}: IconProps) => (
-    <Svg width={size} height={size} viewBox={viewBox} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+  return ({size = 24, color, style}: IconProps) => {
+    const {colors} = useTheme();
+    const stroke = color ?? colors.text;
+    return (
+    <Svg width={size} height={size} viewBox={viewBox} fill="none" stroke={stroke} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={style}>
       {children}
     </Svg>
-  );
+    );
+  };
 }
 
 export const Icons = {
@@ -28,6 +34,7 @@ export const Icons = {
   Search: createIcon(<><Circle cx="11" cy="11" r="8" /><Line x1="21" y1="21" x2="16.65" y2="16.65" /></>),
   PlusCircle: createIcon(<><Circle cx="12" cy="12" r="10" /><Line x1="12" y1="8" x2="12" y2="16" /><Line x1="8" y1="12" x2="16" y2="12" /></>),
   DollarSign: createIcon(<><Line x1="12" y1="1" x2="12" y2="23" /><Path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" /></>),
+  Naira: createIcon(<><Line x1="6" y1="3" x2="6" y2="21" /><Line x1="18" y1="3" x2="18" y2="21" /><Line x1="12" y1="3" x2="12" y2="21" /><Path d="M6 3l12 18" /></>),
   Refresh: createIcon(<><Polyline points="23 4 23 10 17 10" /><Path d="M20.49 15a9 9 0 11-2.12-9.36L23 10" /></>),
   Send: createIcon(<><Line x1="22" y1="2" x2="11" y2="13" /><Polygon points="22 2 15 22 11 13 2 9 22 2" /></>),
   Eye: createIcon(<><Path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><Circle cx="12" cy="12" r="3" /></>),

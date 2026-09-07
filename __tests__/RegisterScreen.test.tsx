@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import RegisterScreen from '../src/screens/auth/RegisterScreen';
+import {ThemeProvider} from '../src/context/ThemeContext';
 
 const mockRegisterNin = jest.fn();
 
@@ -27,10 +28,12 @@ describe('RegisterScreen NIN gate', () => {
     let tree!: ReactTestRenderer.ReactTestRenderer;
     await ReactTestRenderer.act(async () => {
       tree = ReactTestRenderer.create(
-        <RegisterScreen
-          navigation={navigation}
-          route={{params: {contractAccepted: true, contractVersion: 'v1.0', startFresh: true}}}
-        />,
+        <ThemeProvider>
+          <RegisterScreen
+            navigation={navigation}
+            route={{params: {contractAccepted: true, contractVersion: 'v1.0', startFresh: true}}}
+          />
+        </ThemeProvider>,
       );
     });
     await ReactTestRenderer.act(async () => {});

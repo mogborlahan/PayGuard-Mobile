@@ -4,19 +4,31 @@ import {CommonActions} from '@react-navigation/native';
  * Resets the More stack to its root menu + the target screen so back
  * navigation never lands on intermediate screens (Kyc, TrustScore, etc.).
  *
- * Designed to be called with a TAB-level navigation object (e.g. from the
- * FloatingTabBar or DashboardScreen): it focuses the More tab, resolves the
- * More stack's actual state key, and dispatches a key-targeted
- * CommonActions.reset. (Id-based targeting — target: 'MoreStack' — is a
- * silent no-op in React Navigation v7, so we target by the real state key.)
+ * Works from BOTH navigation contexts:
+ *  - Already inside the More stack (e.g. MoreMenuScreen): an un-targeted
+ *    CommonActions.reset applies to the current (More) navigator directly.
+ *  - TAB-level navigation object (FloatingTabBar, DashboardScreen): focuses
+ *    the More tab, resolves the More stack's actual state key, and dispatches
+ *    a key-targeted CommonActions.reset. (Id-based targeting —
+ *    target: 'MoreStack' — is a silent no-op in React Navigation v7.)
  *
  * Falls back to a plain nested navigate if the More stack isn't initialized.
  */
 export function resetMoreStackTo(navigation: any, screen: string) {
+  const routes = navigation?.getState()?.routes ?? [];
+  const inMoreStack = routes.some((r: any) => r.name === 'MoreMenu');
+  if (inMoreStack) {
+    navigation?.dispatch(
+      CommonActions.reset({
+        index: 1,
+        routes: [{name: 'MoreMenu'}, {name: screen}],
+      }),
+    );
+    return;
+  }
+
   navigation?.navigate('More');
-  const moreKey = navigation
-    ?.getState()
-    ?.routes?.find((r: any) => r.name === 'More')?.state?.key;
+  const moreKey = routes.find((r: any) => r.name === 'More')?.state?.key;
   if (moreKey) {
     navigation?.dispatch({
       ...CommonActions.reset({

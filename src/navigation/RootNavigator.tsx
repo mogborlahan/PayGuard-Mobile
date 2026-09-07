@@ -9,16 +9,19 @@ import LockdownBanner from '../components/LockdownBanner';
 import AuthStack from './AuthStack';
 import MainTabs from './MainTabs';
 import AdminBlockedScreen from '../screens/auth/AdminBlockedScreen';
+import {Colors, type ThemeTokens} from '../theme';
+import {useThemedStyles} from '../theme/useThemedStyles';
 
 const RootStack = createNativeStackNavigator<RootStackParamList>();
 
 export default function RootNavigator() {
   const {isLoggedIn, isLoading, isBlockedAsAdmin} = useAuth();
+  const styles = useThemedStyles(makeStyles);
 
   if (isLoading) {
     return (
       <View style={styles.loading}>
-        <ActivityIndicator size="large" color="#d4af37" />
+        <ActivityIndicator size="large" color={Colors.accent} />
       </View>
     );
   }
@@ -50,15 +53,15 @@ export default function RootNavigator() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: colors.bg,
   },
   loading: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#000000',
+    backgroundColor: colors.bg,
   },
 });

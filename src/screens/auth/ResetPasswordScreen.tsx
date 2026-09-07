@@ -5,8 +5,11 @@ import {
 } from 'react-native';
 import {useAuth} from '../../context/AuthContext';
 import {useToast} from '../../context/ToastContext';
-import {Colors, Spacing, FontSize, Radius} from '../../theme';
+import {useTheme} from '../../context/ThemeContext';
+import {Colors, Spacing, FontSize, Radius, type ThemeTokens} from '../../theme';
+import {useThemedStyles} from '../../theme/useThemedStyles';
 import {Icons} from '../../icons';
+import PasswordInput from '../../components/PasswordInput';
 
 export default function ResetPasswordScreen({navigation, route}: any) {
   const {resetPassword} = useAuth();
@@ -16,6 +19,8 @@ export default function ResetPasswordScreen({navigation, route}: any) {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const {colors} = useTheme();
+  const styles = useThemedStyles(makeStyles);
 
   const handleReset = async () => {
     if (!code.trim()) { toast.show('Paste the reset code from your email', 'warning'); return; }
@@ -32,7 +37,8 @@ export default function ResetPasswordScreen({navigation, route}: any) {
   return (
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}
+          accessibilityRole="button" accessibilityLabel="Go back">
           <Icons.ArrowLeft size={20} color={Colors.accent} />
         </TouchableOpacity>
         <View style={styles.brand}>
@@ -43,13 +49,15 @@ export default function ResetPasswordScreen({navigation, route}: any) {
           <Text style={styles.label}>Reset Code</Text>
           {/* The reset code is the full token from the email (NOT a 6-digit PIN) —
               keep it a free-text field so pasting the emailed code works. */}
-          <TextInput style={styles.input} value={code} onChangeText={setCode} placeholder="Paste the code from your email" placeholderTextColor={Colors.dark.textMuted} autoCapitalize="none" autoCorrect={false} textContentType="oneTimeCode" />
+          <TextInput style={styles.input} value={code} onChangeText={setCode} placeholder="Paste the code from your email" placeholderTextColor={colors.textMuted} autoCapitalize="none" autoCorrect={false} textContentType="oneTimeCode" accessibilityLabel="Reset code" />
           <Text style={styles.label}>New Password</Text>
-          <TextInput style={styles.input} value={newPassword} onChangeText={setNewPassword} placeholder="Min 8 characters" placeholderTextColor={Colors.dark.textMuted} secureTextEntry />
+          <PasswordInput style={styles.input} value={newPassword} onChangeText={setNewPassword} placeholder="Min 8 characters" placeholderTextColor={colors.textMuted} accessibilityLabel="New password" />
           <Text style={styles.label}>Confirm Password</Text>
-          <TextInput style={styles.input} value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Re-enter password" placeholderTextColor={Colors.dark.textMuted} secureTextEntry />
-          <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]} onPress={handleReset} disabled={loading} activeOpacity={0.8}>
-            {loading ? <ActivityIndicator color="#000" size="small" /> : <Text style={styles.buttonText}>Reset Password</Text>}
+          <PasswordInput style={styles.input} value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Re-enter password" placeholderTextColor={colors.textMuted} accessibilityLabel="Confirm password" />
+          <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]} onPress={handleReset} disabled={loading} activeOpacity={0.8}
+            accessibilityRole="button" accessibilityLabel="Reset password"
+            accessibilityState={{disabled: loading, busy: loading}}>
+            {loading ? <ActivityIndicator color={colors.onAccent} size="small" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" /> : <Text style={styles.buttonText}>Reset Password</Text>}
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -57,19 +65,19 @@ export default function ResetPasswordScreen({navigation, route}: any) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: '#000'},
+const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  container: {flex: 1, backgroundColor: colors.bg},
   scroll: {flexGrow: 1, justifyContent: 'center', padding: Spacing.xl},
-  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceHover,
     justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.lg},
   brand: {alignItems: 'center', marginBottom: Spacing['3xl']},
-  title: {fontSize: 28, fontWeight: '700', color: Colors.accent, letterSpacing: -0.5},
-  subtitle: {fontSize: FontSize.md, color: Colors.dark.textSecondary, marginTop: 8, textAlign: 'center'},
+  title: {fontSize: FontSize['5xl'], fontWeight: '700', color: Colors.accent, letterSpacing: -0.5},
+  subtitle: {fontSize: FontSize.md, color: colors.textSecondary, marginTop: 8, textAlign: 'center'},
   form: {gap: Spacing.lg},
-  label: {fontSize: FontSize.md, fontWeight: '500', color: Colors.dark.text},
+  label: {fontSize: FontSize.md, fontWeight: '500', color: colors.text},
   input: {
-    backgroundColor: '#0d1117', borderWidth: 1.5, borderColor: '#30363d',
-    borderRadius: Radius.lg, padding: Spacing.md, color: '#e6edf3',
+    backgroundColor: colors.inputBg, borderWidth: 1.5, borderColor: colors.inputBorder,
+    borderRadius: Radius.lg, padding: Spacing.md, color: colors.text,
     fontSize: FontSize.lg, minHeight: 48,
   },
   button: {
@@ -78,7 +86,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center', marginTop: Spacing.sm,
   },
   buttonDisabled: {opacity: 0.5},
-  buttonText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl,
-    textAlign: 'center',},
+  buttonText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize.xl, textAlign: 'center'},
   link: {color: Colors.accent, textAlign: 'center', marginTop: Spacing.xl, fontWeight: '500'},
 });

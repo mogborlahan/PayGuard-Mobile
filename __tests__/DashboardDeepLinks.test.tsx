@@ -19,6 +19,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import {Text} from 'react-native';
 import {NavigationContainer, createNavigationContainerRef} from '@react-navigation/native';
 import MainTabs from '../src/navigation/MainTabs';
+import {ThemeProvider} from '../src/context/ThemeContext';
 
 // ── Network / context mocks ────────────────────────────────────────────
 jest.mock('../src/api/escrow', () => ({
@@ -134,9 +135,11 @@ async function renderApp() {
   await ReactTestRenderer.act(async () => {
     navRef = createNavigationContainerRef();
     tree = ReactTestRenderer.create(
-      <NavigationContainer ref={navRef}>
-        <MainTabs />
-      </NavigationContainer>,
+      <ThemeProvider>
+        <NavigationContainer ref={navRef}>
+          <MainTabs />
+        </NavigationContainer>
+      </ThemeProvider>,
     );
   });
   // Let the DashboardScreen's loadData() resolve past its loading skeleton.

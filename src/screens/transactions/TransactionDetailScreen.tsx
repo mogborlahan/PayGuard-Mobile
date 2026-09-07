@@ -1,5 +1,5 @@
 import React, {useState, useEffect, useRef} from 'react';
-import {View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Animated} from 'react-native';
+import {View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Animated, AccessibilityInfo} from 'react-native';
 import {escrowApi} from '../../api/escrow';
 import {
   TransactionDetail, TransactionEvent, PaymentReceiptResult, SubmitDispatchRequest,
@@ -9,7 +9,10 @@ import {Icons} from '../../icons';
 import StatusBadge from '../../components/StatusBadge';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import DeadlineTimer from '../../components/DeadlineTimer';
-import {Colors, Spacing, FontSize, Radius} from '../../theme';
+import PasswordInput from '../../components/PasswordInput';
+import {Colors, Spacing, FontSize, Radius, type ThemeTokens} from '../../theme';
+import {useTheme} from '../../context/ThemeContext';
+import {useThemedStyles} from '../../theme/useThemedStyles';
 import {parseDescription, progressFor, sameUser, isRefundedTxn, sellerPayout} from '../../utils/transaction';
 import {useAuth} from '../../context/AuthContext';
 import {useNotice} from '../../context/NoticeContext';
@@ -72,6 +75,8 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   const [receipt, setReceipt] = useState<PaymentReceiptResult | null>(null);
   const [receiptLoading, setReceiptLoading] = useState(false);
   const mountedRef = useRef(true);
+  const {colors} = useTheme();
+  const styles = useThemedStyles(makeStyles);
 
   // ── Dispatch form state ────────────────────────────────────────────
   const [showDispatchForm, setShowDispatchForm] = useState(false);
@@ -98,7 +103,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   const [returnRecord, setReturnRecord] = useState<ReturnRecordResult | null>(null);
 
   // ── PIN confirmation state ─────────────────────────────────────────
-  const [showPinForm, setShowPinForm] = useState(false);
+  const [, setShowPinForm] = useState(false);
   const [deliveryPin, setDeliveryPin] = useState('');
 
   // ── Dispatch Code entry state ──────────────────────────────────────
@@ -120,18 +125,29 @@ export default function TransactionDetailScreen({route, navigation}: any) {
 
   // ── Dispatch Code card pulse animation ────────────────────────────
   const pulseAnim = useRef(new Animated.Value(0.3)).current;
+  const [reduceMotion, setReduceMotion] = useState(false);
   useEffect(() => {
+    let cancelled = false;
+    AccessibilityInfo.isReduceMotionEnabled().then(v => { if (!cancelled) setReduceMotion(v); });
+    return () => { cancelled = true; };
+  }, []);
+
+  const pulseShouldRun = showDispatchCodeForm
+    || deliveryRecord?.status === 'DispatchPinIssued'
+    || deliveryRecord?.status === 'DispatchCallInProgress';
+  useEffect(() => {
+    if (reduceMotion) return;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulseAnim, {toValue: 1, duration: 1200, useNativeDriver: false}),
         Animated.timing(pulseAnim, {toValue: 0.3, duration: 1200, useNativeDriver: false}),
       ]),
     );
-    if (showDispatchCodeForm || (deliveryRecord && (deliveryRecord.status === 'DispatchPinIssued' || deliveryRecord.status === 'DispatchCallInProgress'))) {
+    if (pulseShouldRun) {
       loop.start();
     }
     return () => { loop.stop(); pulseAnim.setValue(0.3); };
-  }, [showDispatchCodeForm, deliveryRecord?.status]);
+  }, [pulseShouldRun, reduceMotion, pulseAnim]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -279,7 +295,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         informalAcknowledged: informalAck || !isInformalOrBus,
       };
 
-      const delRecord = await escrowApi.submitDispatch(id, req);
+      await escrowApi.submitDispatch(id, req);
       setSuccess('Rider details saved. Placing handoff call...');
       setShowDispatchForm(false);
       setRiderName(''); setRiderPhone(''); setPickupStation(''); setPickupStationAddress('');
@@ -614,11 +630,11 @@ export default function TransactionDetailScreen({route, navigation}: any) {
     // marker rather than an empty all-gray chain. Amber (warning) reads as "paused
     // awaiting admin" (red stays reserved for an actually disputed transaction).
     const isTerminal = effStatus === 'Cancelled' || effStatus === 'Refunded' || effStatus === 'Disputed' || effStatus === 'UnderReview';
-    const terminalColor = effStatus === 'Disputed' ? Colors.danger : effStatus === 'UnderReview' ? Colors.warning : Colors.dark.textMuted;
+    const terminalColor = effStatus === 'Disputed' ? Colors.danger : effStatus === 'UnderReview' ? Colors.warning : colors.textMuted;
 
     return (
       <View style={{position:'relative', paddingLeft: 28}}>
-        <View style={{position:'absolute', left: 11, top: 10, bottom: 10, width: 2, backgroundColor: Colors.dark.border, borderRadius: 1}} />
+        <View style={{position:'absolute', left: 11, top: 10, bottom: 10, width: 2, backgroundColor: colors.border, borderRadius: 1}} />
 
         {stageDefs.map((s, i) => {
           const isCompleted = i < currentIdx;
@@ -626,9 +642,9 @@ export default function TransactionDetailScreen({route, navigation}: any) {
 
           if (isTerminal && i > currentIdx) return null;
 
-          const dotColor = isCompleted ? Colors.success : isActive ? Colors.warning : Colors.dark.textMuted;
-          const dotBg = isCompleted ? Colors.success : isActive ? Colors.warning : Colors.dark.surface;
-          const titleColor = isCompleted ? Colors.success : isActive ? Colors.warning : Colors.dark.textMuted;
+          const dotColor = isCompleted ? Colors.success : isActive ? Colors.warning : colors.textMuted;
+          const dotBg = isCompleted ? Colors.success : isActive ? Colors.warning : colors.surface;
+          const titleColor = isCompleted ? Colors.success : isActive ? Colors.warning : colors.textMuted;
           const dotSize = isActive ? 14 : 12;
           const eventTime = getEventTime(s.key, txn);
 
@@ -644,10 +660,10 @@ export default function TransactionDetailScreen({route, navigation}: any) {
                 {isCompleted ? <View style={{width:6,height:6,borderRadius:3,backgroundColor:'#fff'}} /> : null}
               </View>
               <View style={{paddingLeft: 4}}>
-                <Text style={{fontSize: 14, fontWeight: '600', color: titleColor}}>{s.label}</Text>
-                {eventTime ? <Text style={{fontSize: 11, color: Colors.dark.textMuted, marginTop: 1}}>{eventTime}</Text> : null}
+                <Text style={{fontSize: FontSize.md, fontWeight: '600', color: titleColor}}>{s.label}</Text>
+                {eventTime ? <Text style={{fontSize: FontSize.xs2, color: colors.textMuted, marginTop: 1}}>{eventTime}</Text> : null}
                 {getStageDesc(s.key, isCompleted, isActive) ? (
-                  <Text style={{fontSize: 12, color: Colors.dark.textMuted, lineHeight: 16, marginTop: 2}}>
+                  <Text style={{fontSize: FontSize.xs, color: colors.textMuted, lineHeight: 16, marginTop: 2}}>
                     {getStageDesc(s.key, isCompleted, isActive)}
                   </Text>
                 ) : null}
@@ -664,10 +680,10 @@ export default function TransactionDetailScreen({route, navigation}: any) {
               <View style={{width:6,height:2,backgroundColor:'#fff',borderRadius:1}} />
             </View>
             <View style={{paddingLeft: 4}}>
-              <Text style={{fontSize: 14, fontWeight: '600', color: terminalColor}}>
+              <Text style={{fontSize: FontSize.md, fontWeight: '600', color: terminalColor}}>
                 {effStatus === 'Disputed' ? 'Disputed' : effStatus === 'UnderReview' ? 'Under Review' : effStatus}
               </Text>
-              <Text style={{fontSize: 12, color: Colors.dark.textMuted, marginTop: 2}}>
+              <Text style={{fontSize: FontSize.xs, color: colors.textMuted, marginTop: 2}}>
                 {effStatus === 'Disputed' ? 'A dispute has been opened' : effStatus === 'UnderReview' ? 'Dispute under admin review — funds remain held' : 'Transaction ' + effStatus.toLowerCase()}
               </Text>
             </View>
@@ -819,13 +835,13 @@ export default function TransactionDetailScreen({route, navigation}: any) {
               </>
             )}
             <TextInput
-              style={[styles.input, {fontSize: 24, letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
+              style={[styles.input, {fontSize: FontSize['4xl'], letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
               value={dispatchCodeDigits}
               onChangeText={setDispatchCodeDigits}
               placeholder="000000"
               maxLength={6}
               keyboardType="number-pad"
-              placeholderTextColor={Colors.dark.textMuted}
+              placeholderTextColor={colors.textMuted}
               editable={!callPlacing}
             />
             <View style={styles.dispatchActions}>
@@ -833,7 +849,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
                 style={(busy || callPlacing || dispatchCodeDigits.length !== 6) ? styles.btnPrimaryDisabled : styles.btnPrimary}
                 onPress={handleVerifyDispatchCode}
                 disabled={busy || callPlacing || dispatchCodeDigits.length !== 6}>
-                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Verify & Dispatch</Text>}
+                {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}>Verify & Dispatch</Text>}
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.btnOutline}
@@ -868,20 +884,20 @@ export default function TransactionDetailScreen({route, navigation}: any) {
               </View>
             )}
             <TextInput
-              style={[styles.input, {fontSize: 24, letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
+              style={[styles.input, {fontSize: FontSize['4xl'], letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
               value={deliveryPin}
               onChangeText={setDeliveryPin}
               placeholder="000000"
               maxLength={6}
               keyboardType="number-pad"
-              placeholderTextColor={Colors.dark.textMuted}
+              placeholderTextColor={colors.textMuted}
             />
             <View style={styles.dispatchActions}>
               <TouchableOpacity
                 style={(busy || deliveryPin.length !== 6) ? styles.btnPrimaryDisabled : styles.btnPrimary}
                 onPress={handleVerifyDeliveryCode}
                 disabled={busy || deliveryPin.length !== 6}>
-                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Verify Code</Text>}
+                {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}>Verify Code</Text>}
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.btnOutline}
@@ -910,7 +926,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
               Delivery code verified! Tap below to confirm receipt and release funds.
             </Text>
             <TouchableOpacity style={styles.btnPrimary} onPress={handleConfirmDeliveryByPin} disabled={busy}>
-              {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Package Received</Text>}
+              {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}>Package Received</Text>}
             </TouchableOpacity>
           </View>
         )}
@@ -920,7 +936,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           <>
             <View style={styles.detailDivider} />
             <TouchableOpacity style={styles.btnPrimary} onPress={handleTriggerDispatchCall} disabled={busy}>
-              {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}> Initiate Handoff Call</Text>}
+              {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}> Initiate Handoff Call</Text>}
             </TouchableOpacity>
           </>
         )}
@@ -930,10 +946,10 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           <>
             <View style={styles.detailDivider} />
             <TouchableOpacity style={styles.btnPrimary} onPress={handleRiderIsHere} disabled={busy}>
-              {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}> Rider Arrived</Text>}
+              {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}> Rider Arrived</Text>}
             </TouchableOpacity>
             <TouchableOpacity style={styles.btnOutline} onPress={handleStillWaiting} disabled={busy}>
-              {busy ? <ActivityIndicator color={Colors.dark.textMuted} /> : <Text style={styles.btnOutlineText}> Still Waiting</Text>}
+              {busy ? <ActivityIndicator color={colors.textMuted} /> : <Text style={styles.btnOutlineText}> Still Waiting</Text>}
             </TouchableOpacity>
           </>
         )}
@@ -953,7 +969,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         {(detail.canDispatch || detail.status === 'Funded') && isSeller && !showDispatchForm && (
           <TouchableOpacity style={styles.btnPrimary}
             onPress={() => setShowDispatchForm(true)} disabled={busy}>
-            {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Start Delivery</Text>}
+            {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}>Start Delivery</Text>}
           </TouchableOpacity>
         )}
 
@@ -974,24 +990,24 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             </View>
 
             <TextInput style={styles.input} value={riderName} onChangeText={setRiderName}
-              placeholder="Rider / Bus name *" placeholderTextColor={Colors.dark.textMuted} />
+              placeholder="Rider / Bus name *" placeholderTextColor={colors.textMuted} />
             <TextInput style={styles.input} value={riderPhone} onChangeText={setRiderPhone}
-              placeholder="Rider phone *" keyboardType="phone-pad" placeholderTextColor={Colors.dark.textMuted} />
+              placeholder="Rider phone *" keyboardType="phone-pad" placeholderTextColor={colors.textMuted} />
             {dispatchType === 'BusPark' && (
               <TextInput style={styles.input} value={pickupStation} onChangeText={setPickupStation}
-                placeholder="Pickup station name" placeholderTextColor={Colors.dark.textMuted} />
+                placeholder="Pickup station name" placeholderTextColor={colors.textMuted} />
             )}
             {dispatchType === 'FormalCourier' && (
               <>
                 <TextInput style={styles.input} value={courierName} onChangeText={setCourierName}
-                  placeholder="Courier name (e.g. GIG, DHL)" placeholderTextColor={Colors.dark.textMuted} />
+                  placeholder="Courier name (e.g. GIG, DHL)" placeholderTextColor={colors.textMuted} />
                 <TextInput style={styles.input} value={courierTrackingCode} onChangeText={setCourierTrackingCode}
-                  placeholder="Tracking code *" placeholderTextColor={Colors.dark.textMuted} />
+                  placeholder="Tracking code *" placeholderTextColor={colors.textMuted} />
               </>
             )}
             <TextInput style={styles.input} value={handoffPhotoUrl} onChangeText={setHandoffPhotoUrl}
               placeholder={photoRequired ? 'Handoff photo URL *' : 'Handoff photo URL (optional)'}
-              placeholderTextColor={Colors.dark.textMuted} />
+              placeholderTextColor={colors.textMuted} />
 
             {isHighValue && dispatchType !== 'FormalCourier' && (
               <Text style={styles.dispatchWarning}>
@@ -1011,7 +1027,9 @@ export default function TransactionDetailScreen({route, navigation}: any) {
                     may not be able to trace the item if it goes missing.
                   </Text>
                 </View>
-                <TouchableOpacity style={styles.ackRow} onPress={() => setInformalAck(!informalAck)}>
+                <TouchableOpacity style={styles.ackRow} onPress={() => setInformalAck(!informalAck)}
+                  accessibilityRole="checkbox" accessibilityState={{checked: informalAck}}
+                  accessibilityLabel="Accept dispatch risk without formal tracking">
                   <View style={[styles.ackCheckbox, informalAck && styles.ackCheckboxActive]}>
                     {informalAck ? <Text style={styles.ackCheckmark}>✓</Text> : null}
                   </View>
@@ -1025,7 +1043,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             <View style={styles.dispatchActions}>
               <TouchableOpacity style={styles.btnPrimary} onPress={handleSubmitDispatch}
                 disabled={busy || !riderName.trim() || !riderPhone.trim() || (isInformalOrBus && !informalAck)}>
-                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Place Handoff Call</Text>}
+                {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}>Place Handoff Call</Text>}
               </TouchableOpacity>
               <TouchableOpacity style={styles.btnOutline} onPress={() => setShowDispatchForm(false)}>
                 <Text style={styles.btnOutlineText}>Cancel</Text>
@@ -1037,7 +1055,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         {/* ── Fund (Buyer only, AwaitingFunding) ────────────────── */}
         {detail.canFund && (
           <TouchableOpacity style={styles.btnPrimary} onPress={() => handleAction(() => escrowApi.fund(id), 'Transaction funded!')} disabled={busy}>
-            {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Fund Transaction</Text>}
+            {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}>Fund Transaction</Text>}
           </TouchableOpacity>
         )}
 
@@ -1045,7 +1063,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         {detail.canCancel && isBuyerView && (
           <>
             <TextInput style={styles.input} value={cancelReason} onChangeText={setCancelReason}
-              placeholder="Cancel reason..." autoFocus placeholderTextColor={Colors.dark.textMuted} />
+              placeholder="Cancel reason..." autoFocus placeholderTextColor={colors.textMuted} />
             <TouchableOpacity style={styles.btnDanger} onPress={() => confirmCancel(cancelReason)} disabled={busy || !cancelReason.trim()}>
               {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnDangerText}>Cancel Transaction</Text>}
             </TouchableOpacity>
@@ -1056,7 +1074,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         {detail.canCancel && isSeller && !isBuyerView && (
           <>
             <TextInput style={styles.input} value={cancelReason} onChangeText={setCancelReason}
-              placeholder="Cancel reason..." autoFocus placeholderTextColor={Colors.dark.textMuted} />
+              placeholder="Cancel reason..." autoFocus placeholderTextColor={colors.textMuted} />
             <TouchableOpacity style={styles.btnDanger} onPress={() => confirmCancel(cancelReason)} disabled={busy || !cancelReason.trim()}>
               {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnDangerText}>Cancel Transaction</Text>}
             </TouchableOpacity>
@@ -1072,7 +1090,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
               ✓ Dispatch code verified.
             </Text>
             <TouchableOpacity style={styles.btnPrimary} onPress={handleConfirmDispatch} disabled={busy}>
-              {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}> Dispatch</Text>}
+              {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}> Dispatch</Text>}
             </TouchableOpacity>
           </>
         )}
@@ -1082,7 +1100,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         {/* ── Reissue Delivery (when delivery locked) ───────────── */}
         {deliveryRecord && deliveryRecord!.status === 'DispatchLocked' && deliveryRecord!.hasReissueAvailable && (
           <TouchableOpacity style={styles.btnPrimary} onPress={handleReissueDelivery} disabled={busy}>
-            {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Reissue Delivery</Text>}
+            {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}>Reissue Delivery</Text>}
           </TouchableOpacity>
         )}
 
@@ -1097,17 +1115,17 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           <View style={styles.dispatchForm}>
             <Text style={styles.dispatchTitle}>Return Dispatch</Text>
             <TextInput style={styles.input} value={retRiderName} onChangeText={setRetRiderName}
-              placeholder="Rider name *" placeholderTextColor={Colors.dark.textMuted} />
+              placeholder="Rider name *" placeholderTextColor={colors.textMuted} />
             <TextInput style={styles.input} value={retRiderPhone} onChangeText={setRetRiderPhone}
-              placeholder="Rider phone *" keyboardType="phone-pad" placeholderTextColor={Colors.dark.textMuted} />
+              placeholder="Rider phone *" keyboardType="phone-pad" placeholderTextColor={colors.textMuted} />
             <TextInput style={styles.input} value={retStation} onChangeText={setRetStation}
-              placeholder="Pickup station (optional)" placeholderTextColor={Colors.dark.textMuted} />
+              placeholder="Pickup station (optional)" placeholderTextColor={colors.textMuted} />
             <TextInput style={styles.input} value={retPhotoUrl} onChangeText={setRetPhotoUrl}
-              placeholder="Handoff photo URL *" placeholderTextColor={Colors.dark.textMuted} />
+              placeholder="Handoff photo URL *" placeholderTextColor={colors.textMuted} />
             <View style={styles.dispatchActions}>
               <TouchableOpacity style={styles.btnPrimary} onPress={handleSubmitReturn}
                 disabled={busy || !retRiderName.trim() || !retRiderPhone.trim() || !retPhotoUrl.trim()}>
-                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Submit Return</Text>}
+                {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}>Submit Return</Text>}
               </TouchableOpacity>
               <TouchableOpacity style={styles.btnOutline} onPress={() => { setShowReturnForm(false); setRetRiderName(''); setRetRiderPhone(''); setRetStation(''); setRetPhotoUrl(''); }}>
                 <Text style={styles.btnOutlineText}>Cancel</Text>
@@ -1126,17 +1144,17 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         {showReturnPinForm && (
           <View style={styles.dispatchForm}>
             <Text style={styles.dispatchTitle}>Confirm Return Receipt</Text>
-            <Text style={{color: Colors.dark.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md}}>
+            <Text style={{color: colors.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md}}>
               Enter the 6-digit return PIN you received from the buyer.
             </Text>
-            <TextInput style={[styles.input, {fontSize: 24, letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
+            <TextInput style={[styles.input, {fontSize: FontSize['4xl'], letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
               value={returnPin} onChangeText={setReturnPin}
               placeholder="000000" maxLength={6} keyboardType="number-pad"
-              placeholderTextColor={Colors.dark.textMuted} />
+              placeholderTextColor={colors.textMuted} />
             <View style={styles.dispatchActions}>
               <TouchableOpacity style={styles.btnPrimary} onPress={handleConfirmReturnByPin}
                 disabled={busy || returnPin.length !== 6}>
-                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Confirm Receipt</Text>}
+                {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}>Confirm Receipt</Text>}
               </TouchableOpacity>
               <TouchableOpacity style={styles.btnOutline} onPress={() => { setShowReturnPinForm(false); setReturnPin(''); }}>
                 <Text style={styles.btnOutlineText}>Cancel</Text>
@@ -1344,7 +1362,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             </>
           ) : (
             <View style={styles.receiptEmpty}>
-              <Icons.Transactions size={36} color={Colors.dark.textMuted} />
+              <Icons.Transactions size={36} color={colors.textMuted} />
               <Text style={styles.receiptEmptyText}>Receipt not yet available</Text>
             </View>
           )}
@@ -1358,12 +1376,12 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             <>
               <Text style={styles.actionSectionTitle}>Release funds</Text>
               <TextInput style={styles.input} value={settlementRef} onChangeText={setSettlementRef}
-                placeholder="Settlement reference..." placeholderTextColor={Colors.dark.textMuted} />
-              <TextInput style={styles.input} value={releasePassword} onChangeText={setReleasePassword}
-                placeholder="Account password (authorizes this release)" placeholderTextColor={Colors.dark.textMuted}
-                secureTextEntry autoCapitalize="none" />
+                placeholder="Settlement reference..." placeholderTextColor={colors.textMuted} />
+              <PasswordInput style={styles.input} value={releasePassword} onChangeText={setReleasePassword}
+                placeholder="Account password (authorizes this release)" placeholderTextColor={colors.textMuted}
+                autoCapitalize="none" />
               <TouchableOpacity style={styles.btnPrimary} onPress={() => handleAction(() => escrowApi.release(id, {settlementReference: settlementRef}, releasePassword), 'Funds released!', () => setReleasePassword(''))} disabled={busy || !settlementRef.trim() || !releasePassword.trim()}>
-                {busy ? <ActivityIndicator color="#000" /> : <Text style={styles.btnPrimaryText}>Release Funds</Text>}
+                {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}>Release Funds</Text>}
               </TouchableOpacity>
             </>
           )}
@@ -1371,11 +1389,11 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             <>
               <Text style={styles.actionSectionTitle}>Open dispute</Text>
               <TextInput style={styles.input} value={disputeReason} onChangeText={setDisputeReason}
-                placeholder="What went wrong? This reason goes to the mediator..." placeholderTextColor={Colors.dark.textMuted}
+                placeholder="What went wrong? This reason goes to the mediator..." placeholderTextColor={colors.textMuted}
                 multiline />
-              <TextInput style={styles.input} value={disputePassword} onChangeText={setDisputePassword}
-                placeholder="Account password (authorizes this dispute)" placeholderTextColor={Colors.dark.textMuted}
-                secureTextEntry autoCapitalize="none" />
+              <PasswordInput style={styles.input} value={disputePassword} onChangeText={setDisputePassword}
+                placeholder="Account password (authorizes this dispute)" placeholderTextColor={colors.textMuted}
+                autoCapitalize="none" />
               <TouchableOpacity style={styles.btnDanger} onPress={() => handleAction(() => escrowApi.dispute(id, disputePassword, disputeReason), 'Dispute opened.', () => { setDisputeReason(''); setDisputePassword(''); })} disabled={busy || cancelRequested || !disputeReason.trim() || !disputePassword.trim()}>
                 {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnDangerText}>Open Dispute</Text>}
               </TouchableOpacity>
@@ -1387,31 +1405,31 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: Colors.dark.bg},
+const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  container: {flex: 1, backgroundColor: colors.bg},
   content: {padding: Spacing.lg, paddingBottom: 100},
-  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceHover,
     justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.md},
-  headerCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+  headerCard: {backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg},
   headerRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: Spacing.md},
-  ref: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
-  amount: {fontSize: 36, fontWeight: '700', color: Colors.dark.text, marginBottom: Spacing.sm},
-  currency: {fontSize: FontSize.xl, fontWeight: '500', color: Colors.dark.textSecondary},
-  desc: {color: Colors.dark.textSecondary, fontSize: FontSize.md},
+  ref: {fontSize: FontSize.xs, color: colors.textMuted},
+  amount: {fontSize: 36, fontWeight: '700', color: colors.text, marginBottom: Spacing.sm},
+  currency: {fontSize: FontSize.xl, fontWeight: '500', color: colors.textSecondary},
+  desc: {color: colors.textSecondary, fontSize: FontSize.md},
   descWrap: {marginBottom: 4},
-  descCategory: {fontSize: 11, color: Colors.dark.textMuted, marginBottom: 2},
-  notFound: {color: Colors.dark.textMuted, textAlign: 'center', marginTop: 100, fontSize: FontSize.xl},
-  detailCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+  descCategory: {fontSize: FontSize.xs2, color: colors.textMuted, marginBottom: 2},
+  notFound: {color: colors.textMuted, textAlign: 'center', marginTop: 100, fontSize: FontSize.xl},
+  detailCard: {backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg},
-  sectionTitle: {fontSize: FontSize.xl, fontWeight: '600', color: Colors.dark.text, marginBottom: Spacing.md},
+  sectionTitle: {fontSize: FontSize.xl, fontWeight: '600', color: colors.text, marginBottom: Spacing.md},
   detailRow: {flexDirection: 'row', justifyContent: 'space-between', paddingVertical: Spacing.sm},
-  detailLabel: {fontSize: FontSize.sm, color: Colors.dark.textMuted},
-  detailValue: {fontSize: FontSize.sm, fontWeight: '500', color: Colors.dark.text, maxWidth: '62%', textAlign: 'right'},
-  subsectionTitle: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.textSecondary, marginTop: Spacing.sm, marginBottom: Spacing.xs},
-  detailDivider: {height: 1, backgroundColor: Colors.dark.border, marginVertical: Spacing.md},
-  codeValue: {fontFamily: 'monospace', fontSize: 16, letterSpacing: 4},
-  progressLine: {height: 3, backgroundColor: Colors.dark.bgSecondary, borderRadius: 2, overflow: 'hidden', marginTop: Spacing.lg},
+  detailLabel: {fontSize: FontSize.sm, color: colors.textMuted},
+  detailValue: {fontSize: FontSize.sm, fontWeight: '500', color: colors.text, maxWidth: '62%', textAlign: 'right'},
+  subsectionTitle: {fontSize: FontSize.md, fontWeight: '700', color: colors.textSecondary, marginTop: Spacing.sm, marginBottom: Spacing.xs},
+  detailDivider: {height: 1, backgroundColor: colors.border, marginVertical: Spacing.md},
+  codeValue: {fontFamily: 'monospace', fontSize: FontSize.xl, letterSpacing: 4},
+  progressLine: {height: 3, backgroundColor: colors.bgSecondary, borderRadius: 2, overflow: 'hidden', marginTop: Spacing.lg},
 
   refundBanner: {flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.md,
     backgroundColor: 'rgba(34,197,94,0.08)', borderWidth: 1, borderColor: 'rgba(34,197,94,0.25)',
@@ -1419,20 +1437,20 @@ const styles = StyleSheet.create({
   refundBannerIcon: {width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(34,197,94,0.15)',
     justifyContent: 'center', alignItems: 'center'},
   refundBannerTitle: {fontSize: FontSize.md, fontWeight: '700', color: Colors.success},
-  refundBannerText: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, marginTop: 2, lineHeight: 18},
-  refundBannerRef: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontFamily: 'monospace', marginTop: 6},
+  refundBannerText: {fontSize: FontSize.sm, color: colors.textSecondary, marginTop: 2, lineHeight: 18},
+  refundBannerRef: {fontSize: FontSize.xs, color: colors.textMuted, fontFamily: 'monospace', marginTop: 6},
   refundBannerDanger: {backgroundColor: 'rgba(245,158,11,0.08)', borderColor: 'rgba(245,158,11,0.30)'},
   refundBannerIconDanger: {backgroundColor: 'rgba(245,158,11,0.15)'},
   actions: {gap: Spacing.md, marginTop: Spacing.xl, marginBottom: Spacing.lg},
-  bottomActions: {gap: Spacing.md, marginTop: Spacing.xl, paddingTop: Spacing.lg, borderTopWidth: 1, borderTopColor: Colors.dark.border},
-  actionSectionTitle: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text, marginTop: Spacing.sm},
-  input: {backgroundColor: Colors.dark.bgSecondary, borderWidth: 1.5, borderColor: Colors.dark.border,
-    borderRadius: Radius.lg, padding: Spacing.md, color: Colors.dark.text, fontSize: FontSize.md},
+  bottomActions: {gap: Spacing.md, marginTop: Spacing.xl, paddingTop: Spacing.lg, borderTopWidth: 1, borderTopColor: colors.border},
+  actionSectionTitle: {fontSize: FontSize.md, fontWeight: '700', color: colors.text, marginTop: Spacing.sm},
+  input: {backgroundColor: colors.bgSecondary, borderWidth: 1.5, borderColor: colors.border,
+    borderRadius: Radius.lg, padding: Spacing.md, color: colors.text, fontSize: FontSize.md},
   btnPrimary: {backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.lg,
     alignItems: 'center', minHeight: 48, justifyContent: 'center'},
   btnPrimaryDisabled: {backgroundColor: Colors.accent, borderRadius: Radius.lg, padding: Spacing.lg,
     alignItems: 'center', minHeight: 48, justifyContent: 'center', opacity: 0.4},
-  btnPrimaryText: {color: '#000', fontWeight: '700', fontSize: FontSize.xl,
+  btnPrimaryText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize.xl,
     textAlign: 'center',},
   btnDanger: {backgroundColor: Colors.dangerDeep, borderRadius: Radius.lg, padding: Spacing.lg,
     alignItems: 'center', minHeight: 48, justifyContent: 'center'},
@@ -1456,13 +1474,13 @@ const styles = StyleSheet.create({
   timelineItem: {flexDirection: 'row', gap: Spacing.md, paddingVertical: Spacing.sm},
   timelineDot: {width: 12, height: 12, borderRadius: 6, marginTop: 4},
   timelineContent: {flex: 1},
-  timelineStatus: {fontWeight: '600', fontSize: FontSize.md, color: Colors.dark.text},
-  timelineDate: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 2},
-  timelineNotes: {fontSize: FontSize.xs, color: Colors.dark.textSecondary, marginTop: 2},
+  timelineStatus: {fontWeight: '600', fontSize: FontSize.md, color: colors.text},
+  timelineDate: {fontSize: FontSize.xs, color: colors.textMuted, marginTop: 2},
+  timelineNotes: {fontSize: FontSize.xs, color: colors.textSecondary, marginTop: 2},
 
   // Dispatch code card styles
   dispatchCodeCard: {
-    backgroundColor: Colors.dark.surface,
+    backgroundColor: colors.surface,
     borderWidth: 1.5,
     borderColor: Colors.accent,
     borderRadius: Radius.xl,
@@ -1477,7 +1495,7 @@ const styles = StyleSheet.create({
   },
   dispatchCodeHint: {
     fontSize: FontSize.sm,
-    color: Colors.dark.textSecondary,
+    color: colors.textSecondary,
     lineHeight: 18,
   },
   callPlacingRow: {
@@ -1507,16 +1525,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
-    backgroundColor: Colors.dark.bgSecondary,
+    backgroundColor: colors.bgSecondary,
     borderRadius: Radius.md,
     padding: Spacing.md,
   },
   codeHintLabel: {
     fontSize: FontSize.xs,
-    color: Colors.dark.textMuted,
+    color: colors.textMuted,
   },
   codeHintValue: {
-    fontSize: 18,
+    fontSize: FontSize['2xl'],
     fontWeight: '700',
     color: Colors.accent,
     fontFamily: 'monospace',
@@ -1524,9 +1542,9 @@ const styles = StyleSheet.create({
   },
   // Dispatch form styles
   dispatchForm: {
-    backgroundColor: Colors.dark.bgSecondary,
+    backgroundColor: colors.bgSecondary,
     borderWidth: 1,
-    borderColor: Colors.dark.border,
+    borderColor: colors.border,
     borderRadius: Radius.xl,
     padding: Spacing.xl,
     gap: Spacing.md,
@@ -1534,7 +1552,7 @@ const styles = StyleSheet.create({
   dispatchTitle: {
     fontSize: FontSize.lg,
     fontWeight: '700',
-    color: Colors.dark.text,
+    color: colors.text,
     marginBottom: Spacing.sm,
   },
   dispatchWarning: {
@@ -1558,7 +1576,7 @@ const styles = StyleSheet.create({
   },
   informalWarningText: {
     fontSize: FontSize.xs,
-    color: Colors.dark.textSecondary,
+    color: colors.textSecondary,
     lineHeight: 16,
   },
   dispatchTypeRow: {
@@ -1572,8 +1590,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: Radius.md,
     borderWidth: 1.5,
-    borderColor: Colors.dark.border,
-    backgroundColor: Colors.dark.bgSecondary,
+    borderColor: colors.border,
+    backgroundColor: colors.bgSecondary,
   
     justifyContent: 'center',},
   dispatchTypeActive: {
@@ -1583,7 +1601,7 @@ const styles = StyleSheet.create({
   dispatchTypeText: {
     fontSize: FontSize.xs,
     fontWeight: '600',
-    color: Colors.dark.textSecondary,
+    color: colors.textSecondary,
   
     textAlign: 'center',},
   dispatchTypeTextActive: {
@@ -1600,24 +1618,24 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 4,
     borderWidth: 2,
-    borderColor: Colors.dark.border,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.dark.bgSecondary,
+    backgroundColor: colors.bgSecondary,
   },
   ackCheckboxActive: {
     borderColor: Colors.accent,
     backgroundColor: Colors.accent,
   },
   ackCheckmark: {
-    fontSize: 12,
-    color: '#000',
+    fontSize: FontSize.xs,
+    color: colors.onAccent,
     fontWeight: '700',
   },
   ackLabel: {
     flex: 1,
     fontSize: FontSize.xs,
-    color: Colors.dark.textSecondary,
+    color: colors.textSecondary,
     lineHeight: 16,
   },
   dispatchActions: {
@@ -1629,14 +1647,14 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: Radius.lg,
     borderWidth: 1.5,
-    borderColor: Colors.dark.border,
+    borderColor: colors.border,
     padding: Spacing.lg,
     alignItems: 'center',
     minHeight: 48,
     justifyContent: 'center',
   },
   btnOutlineText: {
-    color: Colors.dark.textMuted,
+    color: colors.textMuted,
     fontWeight: '600',
     fontSize: FontSize.xl,
   
@@ -1658,9 +1676,9 @@ const styles = StyleSheet.create({
 
   // Receipt styles
   receiptCard: {
-    backgroundColor: Colors.dark.bgSecondary,
+    backgroundColor: colors.bgSecondary,
     borderWidth: 1,
-    borderColor: Colors.dark.border,
+    borderColor: colors.border,
     borderRadius: Radius.xl,
     padding: Spacing.xl,
     marginBottom: Spacing.lg,
@@ -1674,7 +1692,7 @@ const styles = StyleSheet.create({
   receiptTitle: {
     fontSize: FontSize.xl,
     fontWeight: '700',
-    color: Colors.dark.text,
+    color: colors.text,
   },
   receiptVerifiedBadge: {
     backgroundColor: 'rgba(34,197,94,0.12)',
@@ -1683,7 +1701,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   receiptVerifiedText: {
-    fontSize: 11,
+    fontSize: FontSize.xs2,
     fontWeight: '600',
     color: Colors.success,
   },
@@ -1695,7 +1713,7 @@ const styles = StyleSheet.create({
   },
   receiptRefLabel: {
     fontSize: FontSize.sm,
-    color: Colors.dark.textMuted,
+    color: colors.textMuted,
   },
   receiptRefValue: {
     fontSize: FontSize.sm,
@@ -1705,7 +1723,7 @@ const styles = StyleSheet.create({
   },
   receiptDivider: {
     height: 1,
-    backgroundColor: Colors.dark.border,
+    backgroundColor: colors.border,
     marginVertical: Spacing.md,
   },
   receiptAmountRow: {
@@ -1714,21 +1732,21 @@ const styles = StyleSheet.create({
   },
   receiptAmountLabel: {
     fontSize: FontSize.xs,
-    color: Colors.dark.textMuted,
+    color: colors.textMuted,
     textTransform: 'uppercase',
     letterSpacing: 1,
     marginBottom: 4,
   },
   receiptAmount: {
-    fontSize: 32,
+    fontSize: FontSize['6xl'],
     fontWeight: '800',
-    color: Colors.dark.text,
+    color: colors.text,
     letterSpacing: -0.5,
   },
   receiptCurrency: {
     fontSize: FontSize.lg,
     fontWeight: '500',
-    color: Colors.dark.textSecondary,
+    color: colors.textSecondary,
   },
   receiptRow: {
     flexDirection: 'row',
@@ -1737,12 +1755,12 @@ const styles = StyleSheet.create({
   },
   receiptLabel: {
     fontSize: FontSize.sm,
-    color: Colors.dark.textMuted,
+    color: colors.textMuted,
   },
   receiptValue: {
     fontSize: FontSize.sm,
     fontWeight: '500',
-    color: Colors.dark.text,
+    color: colors.text,
   },
   receiptFooter: {
     marginTop: Spacing.lg,
@@ -1753,8 +1771,8 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(34,197,94,0.15)',
   },
   receiptFooterText: {
-    fontSize: 11,
-    color: Colors.dark.textSecondary,
+    fontSize: FontSize.xs2,
+    color: colors.textSecondary,
     textAlign: 'center',
     lineHeight: 16,
   },
@@ -1765,7 +1783,7 @@ const styles = StyleSheet.create({
 
   receiptEmptyText: {
     fontSize: FontSize.sm,
-    color: Colors.dark.textMuted,
+    color: colors.textMuted,
   },
 
   // Mock Actions styles
@@ -1775,7 +1793,7 @@ const styles = StyleSheet.create({
   },
   mockToggleText: {
     fontSize: FontSize.sm,
-    color: Colors.dark.textMuted,
+    color: colors.textMuted,
     fontWeight: '600',
   },
   mockSection: {
@@ -1809,7 +1827,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',},
   mockHint: {
     fontSize: FontSize.xs,
-    color: Colors.dark.textMuted,
+    color: colors.textMuted,
     marginTop: Spacing.sm,
     fontStyle: 'italic',
   },

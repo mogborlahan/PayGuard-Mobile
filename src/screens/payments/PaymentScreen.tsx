@@ -10,6 +10,9 @@ import {escrowApi} from '../../api/escrow';
 import {PaymentParams, VirtualAccountResult} from '../../types';
 import {Icons} from '../../icons';
 import {Colors, Spacing, FontSize, Radius} from '../../theme';
+import {useTheme} from '../../context/ThemeContext';
+import {useThemedStyles} from '../../theme/useThemedStyles';
+import type {ThemeTokens} from '../../theme';
 import TransactionTimelineModal from '../../components/TransactionTimelineModal';
 
 function fmtMoney(amount: number, currency = 'NGN') {
@@ -27,6 +30,8 @@ export default function PaymentScreen({route, navigation}: any) {
   const {user} = useAuth();
   const toast = useToast();
   const notice = useNotice();
+  const {colors} = useTheme();
+  const styles = useThemedStyles(makeStyles);
 
   const [virtualAccount, setVirtualAccount] = useState<VirtualAccountResult | null>(null);
   const [initializing, setInitializing] = useState(false);
@@ -199,7 +204,8 @@ export default function PaymentScreen({route, navigation}: any) {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {/* Back button — icon only, per universal back-button convention */}
-      <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
+      <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}
+        accessibilityRole="button" accessibilityLabel="Go back">
         <Icons.ArrowLeft size={20} color={Colors.accent} />
       </TouchableOpacity>
 
@@ -213,11 +219,13 @@ export default function PaymentScreen({route, navigation}: any) {
             {fmtMoney(params.total, params.currency)} is now secured in escrow. Both you and the
             seller can track the transaction in real time.
           </Text>
-          <TouchableOpacity style={styles.timelineBtn} onPress={() => setShowTimeline(true)}>
-            <Icons.Clock size={16} color="#000" />
+          <TouchableOpacity style={styles.timelineBtn} onPress={() => setShowTimeline(true)}
+            accessibilityRole="button" accessibilityLabel="View status and timeline">
+            <Icons.Clock size={16} color={colors.onAccent} />
             <Text style={styles.timelineBtnText}>View Status & Timeline</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.outlineBtn} onPress={() => navigation.goBack()}>
+          <TouchableOpacity style={styles.outlineBtn} onPress={() => navigation.goBack()}
+            accessibilityRole="button" accessibilityLabel="Done">
             <Text style={styles.outlineBtnText}>Done</Text>
           </TouchableOpacity>
         </View>
@@ -276,9 +284,12 @@ export default function PaymentScreen({route, navigation}: any) {
             <TouchableOpacity
               style={[styles.primaryBtn, initializing && styles.btnDisabled]}
               onPress={handlePaystack}
-              disabled={initializing}>
+              disabled={initializing}
+              accessibilityRole="button"
+              accessibilityLabel={`Pay ${fmtMoney(params.total, params.currency)} with card or bank`}
+              accessibilityState={{disabled: initializing, busy: initializing}}>
               {initializing
-                ? <ActivityIndicator color="#000" size="small" />
+                ? <ActivityIndicator color={colors.onAccent} size="small" />
                 : <Text style={styles.primaryBtnText}>Pay {fmtMoney(params.total, params.currency)}</Text>}
             </TouchableOpacity>
           </View>
@@ -311,19 +322,23 @@ export default function PaymentScreen({route, navigation}: any) {
                 </View>
                 <TouchableOpacity style={styles.copyBtn} onPress={() => {
                   notice.info('Bank Account', `${virtualAccount.bankName}\n${virtualAccount.accountNumber}\n${virtualAccount.accountName}`, 'Done');
-                }}>
+                }} accessibilityRole="button" accessibilityLabel="View or copy bank account details">
                   <Icons.Copy size={14} color={Colors.accent} />
                   <Text style={styles.copyBtnText}>View / Copy Details</Text>
                 </TouchableOpacity>
               </View>
             ) : null}
 
-            <TouchableOpacity style={styles.secondaryBtn} onPress={handleBankTransferDone} disabled={polling}>
+            <TouchableOpacity style={styles.secondaryBtn} onPress={handleBankTransferDone} disabled={polling}
+              accessibilityRole="button" accessibilityLabel="I have transferred — check payment status"
+              accessibilityState={{disabled: polling, busy: polling}}>
               {polling
                 ? <ActivityIndicator color={Colors.accent} size="small" />
                 : <Text style={styles.secondaryBtnText}>I've Transferred — Check Status</Text>}
             </TouchableOpacity>
-            <TouchableOpacity style={styles.ghostBtn} onPress={loadVirtualAccount} disabled={vaLoading}>
+            <TouchableOpacity style={styles.ghostBtn} onPress={loadVirtualAccount} disabled={vaLoading}
+              accessibilityRole="button" accessibilityLabel="Refresh account details"
+              accessibilityState={{disabled: vaLoading}}>
               <Text style={styles.ghostBtnText}>Refresh account details</Text>
             </TouchableOpacity>
           </View>
@@ -342,10 +357,12 @@ export default function PaymentScreen({route, navigation}: any) {
               style={styles.mockBtn}
               onPress={handleMockFunding}
               disabled={mocking || polling}
-              activeOpacity={0.8}>
+              activeOpacity={0.8}
+              accessibilityRole="button" accessibilityLabel="Simulate payment received (test)"
+              accessibilityState={{disabled: mocking || polling, busy: mocking}}>
               {mocking
-                ? <ActivityIndicator color={Colors.dark.textMuted} size="small" />
-                : <Icons.Shield size={14} color={Colors.dark.textMuted} />}
+                ? <ActivityIndicator color={colors.textMuted} size="small" />
+                : <Icons.Shield size={14} color={colors.textMuted} />}
               <Text style={styles.mockBtnText}>Simulate payment received (test)</Text>
             </TouchableOpacity>
           )}
@@ -362,7 +379,8 @@ export default function PaymentScreen({route, navigation}: any) {
               <TouchableOpacity
                 style={styles.retryBtn}
                 onPress={startPolling}
-                activeOpacity={0.8}>
+                activeOpacity={0.8}
+                accessibilityRole="button" accessibilityLabel="Check payment status again">
                 <Text style={styles.retryBtnText}>Try again</Text>
               </TouchableOpacity>
             </View>
@@ -380,42 +398,42 @@ export default function PaymentScreen({route, navigation}: any) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: Colors.dark.bg},
+const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  container: {flex: 1, backgroundColor: colors.bg},
   content: {padding: Spacing.lg, paddingBottom: 120},
-  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.dark.surfaceHover,
+  backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceHover,
     justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.lg},
-  title: {fontSize: FontSize['3xl'], fontWeight: '700', color: Colors.dark.text},
-  subtitle: {fontSize: FontSize.sm, color: Colors.dark.textMuted, marginTop: 4, lineHeight: 20},
+  title: {fontSize: FontSize['3xl'], fontWeight: '700', color: colors.text},
+  subtitle: {fontSize: FontSize.sm, color: colors.textMuted, marginTop: 4, lineHeight: 20},
 
-  breakdownCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+  breakdownCard: {backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     borderRadius: Radius.xl, padding: Spacing.lg, marginTop: Spacing.lg, gap: Spacing.sm},
   sellerRow: {flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.sm,
-    paddingBottom: Spacing.md, borderBottomWidth: 1, borderBottomColor: Colors.dark.border},
+    paddingBottom: Spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border},
   sellerAvatar: {width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.accent,
     justifyContent: 'center', alignItems: 'center'},
-  sellerAvatarText: {color: '#000', fontWeight: '800', fontSize: 18},
-  sellerName: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text},
+  sellerAvatarText: {color: colors.onAccent, fontWeight: '800', fontSize: FontSize['2xl']},
+  sellerName: {fontSize: FontSize.md, fontWeight: '700', color: colors.text},
   sellerTrust: {fontSize: FontSize.xs, color: Colors.success, marginTop: 2},
   feeRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4},
-  feeLabel: {fontSize: FontSize.sm, color: Colors.dark.textSecondary},
-  feeValue: {fontSize: FontSize.sm, color: Colors.dark.text, fontWeight: '500'},
+  feeLabel: {fontSize: FontSize.sm, color: colors.textSecondary},
+  feeValue: {fontSize: FontSize.sm, color: colors.text, fontWeight: '500'},
   totalRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    marginTop: Spacing.xs, paddingTop: Spacing.md, borderTopWidth: 1, borderTopColor: Colors.dark.border},
-  totalLabel: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text},
+    marginTop: Spacing.xs, paddingTop: Spacing.md, borderTopWidth: 1, borderTopColor: colors.border},
+  totalLabel: {fontSize: FontSize.md, fontWeight: '700', color: colors.text},
   totalValue: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.accent},
 
-  methodCard: {backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+  methodCard: {backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     borderRadius: Radius.xl, padding: Spacing.lg, marginTop: Spacing.lg, gap: Spacing.md},
   methodHeader: {flexDirection: 'row', alignItems: 'center', gap: Spacing.md},
-  methodIcon: {width: 38, height: 38, borderRadius: 19, backgroundColor: Colors.dark.bgSecondary,
+  methodIcon: {width: 38, height: 38, borderRadius: 19, backgroundColor: colors.bgSecondary,
     justifyContent: 'center', alignItems: 'center'},
-  methodTitle: {fontSize: FontSize.md, fontWeight: '700', color: Colors.dark.text},
-  methodDesc: {fontSize: FontSize.xs, color: Colors.dark.textMuted, marginTop: 2, lineHeight: 16},
+  methodTitle: {fontSize: FontSize.md, fontWeight: '700', color: colors.text},
+  methodDesc: {fontSize: FontSize.xs, color: colors.textMuted, marginTop: 2, lineHeight: 16},
 
   primaryBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
     alignItems: 'center', justifyContent: 'center', minHeight: 48},
-  primaryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md,
+  primaryBtnText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize.md,
     textAlign: 'center',},
   btnDisabled: {opacity: 0.6},
   secondaryBtn: {borderWidth: 1.5, borderColor: Colors.accent, borderRadius: Radius.lg,
@@ -424,57 +442,57 @@ const styles = StyleSheet.create({
   secondaryBtnText: {color: Colors.accent, fontWeight: '700', fontSize: FontSize.md,
     textAlign: 'center',},
   ghostBtn: {alignItems: 'center', paddingVertical: Spacing.xs, minHeight: 48, justifyContent: 'center'},
-  ghostBtnText: {fontSize: FontSize.xs, color: Colors.dark.textMuted,
+  ghostBtnText: {fontSize: FontSize.xs, color: colors.textMuted,
     textAlign: 'center',},
 
-  vaBox: {backgroundColor: Colors.dark.bgSecondary, borderRadius: Radius.lg, borderWidth: 1,
-    borderColor: Colors.dark.border, padding: Spacing.md, gap: 6},
+  vaBox: {backgroundColor: colors.bgSecondary, borderRadius: Radius.lg, borderWidth: 1,
+    borderColor: colors.border, padding: Spacing.md, gap: 6},
   vaRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'},
-  vaLabel: {fontSize: FontSize.xs, color: Colors.dark.textMuted},
-  vaValue: {fontSize: FontSize.sm, color: Colors.dark.text, fontWeight: '600'},
+  vaLabel: {fontSize: FontSize.xs, color: colors.textMuted},
+  vaValue: {fontSize: FontSize.sm, color: colors.text, fontWeight: '600'},
   copyBtn: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingVertical: Spacing.sm, marginTop: Spacing.xs},
   copyBtnText: {fontSize: FontSize.sm, color: Colors.accent, fontWeight: '600',
     textAlign: 'center',},
 
   pollingBanner: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.sm,
-    backgroundColor: Colors.dark.surface, borderWidth: 1, borderColor: Colors.dark.border,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     borderRadius: Radius.lg, padding: Spacing.md, marginTop: Spacing.lg},
-  pollingText: {fontSize: FontSize.sm, color: Colors.dark.textSecondary},
+  pollingText: {fontSize: FontSize.sm, color: colors.textSecondary},
 
   mockBtn: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingVertical: Spacing.sm, minHeight: 48, marginTop: Spacing.lg, borderWidth: 1, borderStyle: 'dashed',
-    borderColor: Colors.dark.border, borderRadius: Radius.lg},
-  mockBtnText: {fontSize: FontSize.xs, color: Colors.dark.textMuted, fontWeight: '600',
+    borderColor: colors.border, borderRadius: Radius.lg},
+  mockBtnText: {fontSize: FontSize.xs, color: colors.textMuted, fontWeight: '600',
     textAlign: 'center',},
 
   timeoutCard: {backgroundColor: Colors.dangerLight, borderWidth: 1, borderColor: Colors.danger,
     borderRadius: Radius.xl, padding: Spacing.lg, marginTop: Spacing.lg, gap: Spacing.xs,
     alignItems: 'center'},
-  timeoutIcon: {width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.dark.bgSecondary,
+  timeoutIcon: {width: 40, height: 40, borderRadius: 20, backgroundColor: colors.bgSecondary,
     justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.xs},
   timeoutTitle: {fontSize: FontSize.md, fontWeight: '700', color: Colors.danger, textAlign: 'center'},
-  timeoutDesc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, textAlign: 'center',
+  timeoutDesc: {fontSize: FontSize.sm, color: colors.textSecondary, textAlign: 'center',
     lineHeight: 18, marginBottom: Spacing.sm},
   retryBtn: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
     minHeight: 48, alignSelf: 'stretch'},
-  retryBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md,
+  retryBtnText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize.md,
     textAlign: 'center',},
 
   successCard: {alignItems: 'center', gap: Spacing.md, paddingVertical: '20%'},
   successIcon: {width: 72, height: 72, borderRadius: 36, backgroundColor: Colors.successLight,
     justifyContent: 'center', alignItems: 'center'},
   successTitle: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.success, textAlign: 'center'},
-  successDesc: {fontSize: FontSize.sm, color: Colors.dark.textSecondary, textAlign: 'center', lineHeight: 20},
+  successDesc: {fontSize: FontSize.sm, color: colors.textSecondary, textAlign: 'center', lineHeight: 20},
   timelineBtn: {flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.accent,
     borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl,
     justifyContent: 'center',},
-  timelineBtnText: {color: '#000', fontWeight: '700', fontSize: FontSize.md,
+  timelineBtnText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize.md,
     textAlign: 'center',},
   outlineBtn: {borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.xl,
-    borderWidth: 1, borderColor: Colors.dark.border, alignSelf: 'stretch', alignItems: 'center',
+    borderWidth: 1, borderColor: colors.border, alignSelf: 'stretch', alignItems: 'center',
     justifyContent: 'center',},
-  outlineBtnText: {color: Colors.dark.textMuted, fontWeight: '600', fontSize: FontSize.md,
+  outlineBtnText: {color: colors.textMuted, fontWeight: '600', fontSize: FontSize.md,
     textAlign: 'center',},
 });

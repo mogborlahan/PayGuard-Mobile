@@ -23,6 +23,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import {Text} from 'react-native';
 import {NavigationContainer} from '@react-navigation/native';
 import MainTabs from '../src/navigation/MainTabs';
+import {ThemeProvider} from '../src/context/ThemeContext';
 
 // ── Network mocks ──────────────────────────────────────────────────────
 // A mixed list: one transaction where the user is the SELLER and one where
@@ -151,9 +152,11 @@ const flush = async (ms = 30) => {
 async function renderDashboard() {
   await ReactTestRenderer.act(async () => {
     tree = ReactTestRenderer.create(
-      <NavigationContainer>
-        <MainTabs />
-      </NavigationContainer>,
+      <ThemeProvider>
+        <NavigationContainer>
+          <MainTabs />
+        </NavigationContainer>
+      </ThemeProvider>,
     );
   });
   await flush(150); // resolve loadData() past the loading skeleton
