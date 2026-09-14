@@ -190,6 +190,14 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
             </View>
             <Text style={styles.successTitle}>Payment Link Generated</Text>
             <Text style={styles.successDesc}>Share this link with buyers. They can view the item details and pay into escrow.</Text>
+            {linkType === 'Directed' && (
+              <View style={styles.antiPhishingBox}>
+                <Text style={styles.antiPhishingText}>
+                  ⚠ Directed link — send it ONLY to the intended buyer. If forwarded,
+                  only the intended buyer can open or redeem it.
+                </Text>
+              </View>
+            )}
             <View style={styles.urlBox}>
               <Text style={styles.urlText}>{createdUrl}</Text>
             </View>
@@ -687,6 +695,11 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
     justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.lg},
   successTitle: {fontSize: FontSize['2xl'], fontWeight: '700', color: colors.text, marginBottom: Spacing.sm, textAlign: 'center'},
   successDesc: {fontSize: FontSize.sm, color: colors.textSecondary, textAlign: 'center', marginBottom: Spacing.xl, lineHeight: 20},
+  // §27.11/T-1: anti-phishing guidance on directed-link creation
+  antiPhishingBox: {backgroundColor: 'rgba(248,113,113,0.10)', borderWidth: 1,
+    borderColor: 'rgba(248,113,113,0.30)', borderRadius: Radius.md,
+    padding: Spacing.md, width: '100%', marginBottom: Spacing.md},
+  antiPhishingText: {color: Colors.danger, fontSize: FontSize.xs, lineHeight: 17, fontWeight: '600'},
   urlBox: {backgroundColor: colors.bg, borderWidth: 1, borderColor: Colors.accent,
     borderRadius: Radius.md, padding: Spacing.md, width: '100%', marginBottom: Spacing.xl},
   urlText: {fontSize: FontSize.xs, color: Colors.accent, fontFamily: 'monospace'},

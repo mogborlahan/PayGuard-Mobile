@@ -270,16 +270,17 @@ export const escrowApi = {
   // ── Resolve Escrow ID (from .RN integration) ───────────────────────
 
   /**
-   * Resolve an Escrow ID to a user's verified identity.
-   * Returns { id, firstName, lastName, trustBand, trustScore }.
-   * NOTE: `id` is the buyer's INTERNAL GUID (UserId), NOT the 9-char public
-   * Escrow ID — callers that need the public ID for link creation must keep
-   * the input escrowId they passed in (hyphen-stripped).
+   * Resolve an Escrow ID to a user's verified identity (§2.1, §3.3, §8).
+   * Returns { id, firstName, lastName, username, trustBand, trustScore }.
+   * The public-facing reference is now the user's self-chosen username — the
+   * escrow-provider identity (escrowId input) is NOT surfaced to the caller.
+   * NOTE: `id` is the buyer's INTERNAL GUID (UserId), NOT the public Escrow ID.
    */
   async resolveEscrowId(escrowId: string): Promise<{
     id: string;
     firstName: string;
     lastName: string;
+    username: string;
     trustBand: string;
     trustScore: number;
   }> {

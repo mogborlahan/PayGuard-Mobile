@@ -31,6 +31,31 @@ function formatAmount(v?: number): string {
   return v ? `₦${v.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}` : '₦0.00';
 }
 
+// §27.11/T-1: a directed link that accumulated wrong-recipient access attempts
+// is a forwarding/phishing red flag the seller must see. Rendered inline on the
+// link card so it surfaces without opening the link.
+function MismatchWarning({count}: {count?: number}) {
+  if (!count || count <= 0) return null;
+  return (
+    <View style={{
+      marginTop: 8,
+      padding: 8,
+      borderRadius: 8,
+      backgroundColor: 'rgba(248,113,113,0.10)',
+      borderWidth: 1,
+      borderColor: 'rgba(248,113,113,0.30)',
+    }}>
+      <Text style={{color: Colors.danger, fontSize: 12, fontWeight: '600'}}>
+        ⚠ {count} wrong-recipient attempt{count === 1 ? '' : 's'} on this directed link
+      </Text>
+      <Text style={{color: Colors.danger, fontSize: 11, opacity: 0.85, marginTop: 2}}>
+        Someone other than the intended buyer tried to open or redeem it. If you did
+        not share it elsewhere, the link may have been forwarded — consider cancelling it.
+      </Text>
+    </View>
+  );
+}
+
 function formatDate(d?: string): string {
   if (!d) return '-';
   return new Date(d).toLocaleDateString('en-NG', {day: 'numeric', month: 'short', year: 'numeric'});
@@ -540,6 +565,8 @@ export default function PaymentLinksScreen({navigation}: any) {
                   </TouchableOpacity>
                 )}
               </View>
+              {/* §27.11/T-1: seller-visible mismatch red flag */}
+              <MismatchWarning count={item.mismatchAttemptCount} />
             </View>
           );
         }}

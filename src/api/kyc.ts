@@ -101,10 +101,10 @@ export const kycApi = {
     return data;
   },
 
-  /** Rotate the user's Escrow ID (requires step-up auth). */
-  async rotateEscrowId(): Promise<any> {
+  /** Emergency credential rotation (roadmap R-5): increments credentialVersion, revokes outstanding links. The escrow identity itself never rotates. */
+  async rotateCredentials(): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post('/api/v1/kyc/rotate-escrow-id');
+    const {data} = await client.post('/api/v1/kyc/rotate-credentials');
     return data;
   },
 };

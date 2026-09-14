@@ -416,6 +416,44 @@ export interface PaymentLinkResult {
   sellerUsername?: string;
   sellerPhone?: string;
   sellerTrustScore?: number;
+  // §27.11/T-1: anti-phishing guidance returned on directed-link creation.
+  creationNotice?: string | null;
+  // §27.11/T-1: wrong-recipient access attempts on a DIRECTED link (seller list only).
+  mismatchAttemptCount?: number;
+}
+
+//  Delegations (EscrowID §9–§16, self-serve surface G-2)
+export type DelegationScopeFlag =
+  | 'CreateEscrow'
+  | 'CreateEscrowLink'
+  | 'UseReputation'
+  | 'SpecificTransaction'
+  | 'SpecificCounterparty';
+
+export interface DelegationResult {
+  id: string;
+  delegatorUserId: string;
+  delegateUserId: string;
+  purpose: string;
+  scope: number | string;
+  allowRedelegation: boolean;
+  authorizationVersion: number;
+  status: string;
+  createdAt: string;
+  expiresAt: string;
+  revokedAt?: string | null;
+  parentDelegationId?: string | null;
+  delegateUsername?: string | null;
+  delegateDisplayName?: string | null;
+}
+
+export interface CreateDelegationRequest {
+  delegatePublicId: string;
+  purpose: string;
+  scope: number;
+  expiresAt?: string | null;
+  allowRedelegation?: boolean;
+  parentDelegationId?: string | null;
 }
 
 export interface PaymentResult {
@@ -539,6 +577,7 @@ export type MoreStackParamList = {
   PaymentLinks: undefined;
   Payment: PaymentParams;
   CreatePaymentLink: undefined;
+  Delegations: undefined;
   Kyc: undefined;
   Notifications: undefined;
   Settings: undefined;

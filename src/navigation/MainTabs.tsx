@@ -31,6 +31,7 @@ import DisputeDetailScreen from '../screens/disputes/DisputeDetailScreen';
 import PaymentLinksScreen from '../screens/payments/PaymentLinksScreen';
 import PaymentScreen from '../screens/payments/PaymentScreen';
 import CreatePaymentLinkScreen from '../screens/payments/CreatePaymentLinkScreen';
+import DelegationsScreen from '../screens/delegations/DelegationsScreen';
 import KycScreen from '../screens/kyc/KycScreen';
 import NotificationsScreen from '../screens/notifications/NotificationsScreen';
 import SettingsScreen from '../screens/settings/SettingsScreen';
@@ -71,6 +72,7 @@ function MoreStackScreen() {
       <MoreStack.Screen name="PaymentLinks" component={PaymentLinksScreen} />
       <MoreStack.Screen name="Payment" component={PaymentScreen} />
       <MoreStack.Screen name="CreatePaymentLink" component={CreatePaymentLinkScreen} />
+      <MoreStack.Screen name="Delegations" component={DelegationsScreen} />
       <MoreStack.Screen name="Kyc" component={KycScreen} />
       <MoreStack.Screen name="Notifications" component={NotificationsScreen} />
       <MoreStack.Screen name="Settings" component={SettingsScreen} />
@@ -95,6 +97,7 @@ function MoreMenuScreen({navigation}: any) {
 
   const menuItems = [
     {title: 'Trust Profile', route: 'TrustScore'},
+    {title: 'Delegations', route: 'Delegations'},
     {title: 'KYC Verification', route: 'Kyc'},
     // Mock Flow creates escrows — hidden for buyers (escrow creation is seller-only).
     ...(isBuyer ? [] : [{title: 'Mock Flow (E2E)', route: 'MockFlow'}]),

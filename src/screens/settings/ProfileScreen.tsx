@@ -259,10 +259,10 @@ export default function ProfileScreen({navigation}: any) {
     setStepUpPhase('initiate');
     setStepUpOtp('');
     try {
-      await kycApi.rotateEscrowId();
-      toast.success('Escrow ID rotated');
+      await kycApi.rotateCredentials();
+      toast.success('Credentials rotated');
       await refreshProfile();
-    } catch { toast.error('Failed to rotate Escrow ID'); }
+    } catch { toast.error('Failed to rotate credentials'); }
   };
 
   const handleVerifyEmail = async () => {
@@ -277,7 +277,7 @@ export default function ProfileScreen({navigation}: any) {
     await refreshProfile();
   };
 
-  const handleRotateEscrowId = () => {
+  const handleRotateCredentials = () => {
     if (!hasDisplayEscrow) { toast.warning('No Escrow ID to rotate'); return; }
     setShowStepUpModal(true);
     setStepUpPhase('initiate');
@@ -376,7 +376,7 @@ export default function ProfileScreen({navigation}: any) {
                     <View style={styles.escrowSlideHeader}>
                       <Text style={styles.escrowLabel}>{slide.label}</Text>
                       {slide.canRotate && (
-                        <TouchableOpacity style={styles.rotateBtn} onPress={handleRotateEscrowId} hitSlop={TouchSlop.compact}>
+                        <TouchableOpacity style={styles.rotateBtn} onPress={handleRotateCredentials} hitSlop={TouchSlop.compact}>
                           <Text style={styles.rotateText}>Rotate</Text>
                         </TouchableOpacity>
                       )}
