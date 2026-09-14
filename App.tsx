@@ -39,6 +39,8 @@ function App() {
     'Ubuntu-Regular': require('./assets/fonts/Ubuntu-Regular.ttf'),
     'Ubuntu-Medium': require('./assets/fonts/Ubuntu-Medium.ttf'),
     'Ubuntu-Bold': require('./assets/fonts/Ubuntu-Bold.ttf'),
+    // Gibed — brand logo font ("pg" mark + "payguard" wordmark)
+    'Gibed-Regular': require('./assets/fonts/Gibed-Regular.otf'),
   });
 
   return (

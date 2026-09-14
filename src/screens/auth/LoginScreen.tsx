@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import {useAuth} from '../../context/AuthContext';
 import {useTheme} from '../../context/ThemeContext';
-import {Colors, Spacing, FontSize, Radius, type ThemeTokens} from '../../theme';
+import {Colors, Spacing, FontSize, Radius, FontFamily, type ThemeTokens} from '../../theme';
 import {useThemedStyles} from '../../theme/useThemedStyles';
 import PasswordInput from '../../components/PasswordInput';
 
@@ -45,9 +45,9 @@ export default function LoginScreen({navigation, route}: any) {
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.brand}>
           <View style={styles.logo}>
-            <Text style={styles.logoText}>PG</Text>
+            <Text style={styles.logoText}>pg</Text>
           </View>
-          <Text style={styles.brandName}>PayGuard</Text>
+          <Text style={styles.brandName}>payguard</Text>
           <Text style={styles.tagline}>Secure Escrow Payments</Text>
         </View>
 
@@ -130,8 +130,17 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
     backgroundColor: Colors.accent, justifyContent: 'center', alignItems: 'center',
     marginBottom: Spacing.md,
   },
-  logoText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize['3xl']},
-  brandName: {fontSize: FontSize['5xl'], fontWeight: '700', color: Colors.accent, letterSpacing: -0.5},
+  logoText: {
+    color: colors.onAccent,
+    fontSize: FontSize['2xl'],
+    fontFamily: FontFamily.brand,
+  },
+  brandName: {
+    fontSize: FontSize['4xl'],
+    color: Colors.accent,
+    fontFamily: FontFamily.brand,
+    letterSpacing: 0.5,
+  },
   tagline: {fontSize: FontSize.md, color: colors.textSecondary, marginTop: 4},
   alert: {
     backgroundColor: Colors.dangerLight, borderRadius: Radius.md,

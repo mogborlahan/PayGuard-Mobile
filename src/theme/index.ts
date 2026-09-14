@@ -95,6 +95,9 @@ export const FontFamily = {
   medium: 'Comfortaa-Medium',
   bold: 'Comfortaa-Bold',
   mono: 'JetBrainsMono-Regular, SF Mono, JetBrains Mono, Fira Code, monospace',
+  /** Brand logo font — "pg" mark + "payguard" wordmark. Gibed ships one
+   * weight; do not pair it with fontWeight > '400' (synthetic bolding). */
+  brand: 'Gibed-Regular',
 } as const;
 
 export const FontSize = {

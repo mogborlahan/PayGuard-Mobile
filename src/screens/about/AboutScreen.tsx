@@ -16,9 +16,9 @@ export default function AboutScreen({navigation}: any) {
 
       <View style={styles.brandSection}>
         <View style={styles.logo}>
-          <Text style={styles.logoText}>PG</Text>
+          <Text style={styles.logoText}>pg</Text>
         </View>
-        <Text style={styles.appName}>PayGuard</Text>
+        <Text style={styles.appName}>payguard</Text>
         <Text style={styles.tagline}>"Pay First Without Risk"</Text>
         <Text style={styles.version}>Version 2.0.0</Text>
       </View>
@@ -78,9 +78,9 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   logo: {width: 72, height: 72, borderRadius: Radius.xl, backgroundColor: Colors.accent,
     justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.md,
     ...Shadow.md},
-  logoText: {color: colors.onAccent, fontWeight: '700', fontSize: 30, fontFamily: FontFamily.bold},
-  appName: {fontSize: FontSize['6xl'], fontWeight: '700', color: Colors.accent, letterSpacing: -0.5,
-    marginBottom: 6, fontFamily: FontFamily.bold},
+  logoText: {color: colors.onAccent, fontSize: 30, fontFamily: FontFamily.brand},
+  appName: {fontSize: FontSize['6xl'], color: Colors.accent, letterSpacing: 0.5,
+    marginBottom: 6, fontFamily: FontFamily.brand},
   tagline: {fontSize: FontSize.md, color: colors.textSecondary, fontStyle: 'italic',
     fontFamily: FontFamily.regular, marginBottom: 6},
   version: {fontSize: FontSize.sm, color: colors.textMuted, fontFamily: FontFamily.regular},

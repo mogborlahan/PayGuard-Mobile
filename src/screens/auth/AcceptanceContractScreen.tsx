@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import {ConsentContractResponse} from '../../types';
-import {Colors, FontSize, Radius, Spacing, type ThemeTokens} from '../../theme';
+import {Colors, FontFamily, FontSize, Radius, Spacing, type ThemeTokens} from '../../theme';
 import {useThemedStyles} from '../../theme/useThemedStyles';
 import {resolveApiBaseUrl} from '../../utils/network';
 
@@ -174,7 +174,7 @@ export default function AcceptanceContractScreen({navigation}: any) {
         scrollEventThrottle={16}
         onScroll={handleScroll}>
         <View style={styles.brandMark}>
-          <Text style={styles.brandMarkText}>PG</Text>
+          <Text style={styles.brandMarkText}>pg</Text>
         </View>
         <View style={styles.netStatusPill} testID="acceptance-contract-net-status">
           <View
@@ -303,7 +303,7 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
     justifyContent: 'center',
     marginBottom: Spacing.xl,
   },
-  brandMarkText: {color: colors.onAccent, fontSize: FontSize['2xl'], fontWeight: '800'},
+  brandMarkText: {color: colors.onAccent, fontSize: FontSize['xl'], fontFamily: FontFamily.brand},
   eyebrow: {color: Colors.accent, fontSize: FontSize.xs, fontWeight: '700', letterSpacing: 1.2},
   title: {color: colors.text, fontSize: FontSize['4xl'], fontWeight: '700', lineHeight: 31, marginTop: Spacing.sm},
   intro: {color: colors.textSecondary, fontSize: FontSize.md, lineHeight: 21, marginTop: Spacing.md},

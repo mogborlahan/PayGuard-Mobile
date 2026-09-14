@@ -26,7 +26,8 @@
             "./assets/fonts/JetBrainsMono-Bold.ttf",
             "./assets/fonts/Ubuntu-Regular.ttf",
             "./assets/fonts/Ubuntu-Medium.ttf",
-            "./assets/fonts/Ubuntu-Bold.ttf"
+            "./assets/fonts/Ubuntu-Bold.ttf",
+            "./assets/fonts/Gibed-Regular.otf"
           ]
         }
       ],

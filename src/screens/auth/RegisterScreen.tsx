@@ -7,7 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useAuth} from '../../context/AuthContext';
 import {useTheme} from '../../context/ThemeContext';
 import {Icons} from '../../icons';
-import {Colors, Spacing, FontSize, Radius, TouchSlop, type ThemeTokens} from '../../theme';
+import {Colors, Spacing, FontSize, Radius, TouchSlop, FontFamily, type ThemeTokens} from '../../theme';
 import {useThemedStyles} from '../../theme/useThemedStyles';
 
 type Step = 'nin' | 'ninConfirm' | 'email' | 'otp' | 'phone' | 'phoneOtp' | 'credentials' | 'done';
@@ -525,7 +525,7 @@ export default function RegisterScreen({navigation, route}: any) {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.brand}>
-          <Text style={styles.brandName}>PayGuard</Text>
+          <Text style={styles.brandName}>payguard</Text>
         </View>
 
         {error && <View style={styles.alert}><Text style={styles.alertText}>{error}</Text></View>}
@@ -548,7 +548,7 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   scroll: {flexGrow: 1, justifyContent: 'center', padding: Spacing.xl},
   brand: {alignItems: 'center', marginBottom: Spacing['3xl']},
-  brandName: {fontSize: FontSize['5xl'], fontWeight: '700', color: Colors.accent, letterSpacing: -0.5},
+  brandName: {fontSize: FontSize['4xl'], color: Colors.accent, letterSpacing: 0.5, fontFamily: FontFamily.brand},
   title: {fontSize: FontSize['2xl'], fontWeight: '700', color: colors.text, marginBottom: 4},
   subtitle: {fontSize: FontSize.md, color: colors.textSecondary, marginBottom: Spacing.lg},
   alert: {backgroundColor: Colors.dangerLight, borderRadius: Radius.md,
