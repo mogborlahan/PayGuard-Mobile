@@ -665,7 +665,7 @@ export default function DashboardScreen({navigation}: any) {
                 </View>
                 <View style={styles.trustModalSection}>
                   <Text style={styles.trustModalSectionTitle}>Factors</Text>
-                  {trustDetail.factors.length > 0 ? trustDetail.factors.map((f, i) => (
+                  {(trustDetail.factors?.length ?? 0) > 0 ? trustDetail.factors!.map((f: any, i: number) => (
                     <View key={i} style={styles.factorRow}>
                       <Text style={[styles.factorIcon, {color: f.direction === 'POSITIVE' ? Colors.success : f.direction === 'NEGATIVE' ? Colors.danger : colors.textMuted}]}>
                         {f.direction === 'POSITIVE' ? '+' : f.direction === 'NEGATIVE' ? '−' : '—'}
@@ -677,7 +677,7 @@ export default function DashboardScreen({navigation}: any) {
                 </View>
                 <View style={styles.trustModalSection}>
                   <Text style={styles.trustModalSectionTitle}>Recent Changes</Text>
-                  {trustDetail.recentChanges.length > 0 ? trustDetail.recentChanges.map((c, i) => (
+                  {(trustDetail.recentChanges?.length ?? 0) > 0 ? trustDetail.recentChanges!.map((c: any, i: number) => (
                     <View key={i} style={styles.changeRow}>
                       <Text style={{color: c.direction === 'UP' ? Colors.success : Colors.danger, fontSize: FontSize.xs2}}>{c.direction === 'UP' ? '▲' : '▼'}</Text>
                       <Text style={styles.changeDate}>{new Date(c.date).toLocaleDateString('en-US', {month: 'short', day: 'numeric'})}</Text>
