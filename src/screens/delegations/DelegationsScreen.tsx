@@ -17,7 +17,7 @@ import {useToast} from '../../context/ToastContext';
 import {useTheme} from '../../context/ThemeContext';
 import {useThemedStyles} from '../../theme/useThemedStyles';
 import type {ThemeTokens} from '../../theme';
-import {Colors, FontSize, Radius, Spacing} from '../../theme';
+import {Colors, FontSize, Radius} from '../../theme';
 import {delegationApi} from '../../api/delegation';
 import {DelegationResult, CreateDelegationRequest, DelegationScopeFlag} from '../../types';
 
@@ -50,7 +50,6 @@ function formatDate(d?: string): string {
 }
 
 export default function DelegationsScreen({navigation}: any) {
-  const {activeRole} = useAuth();
   const toast = useToast();
   const {colors} = useTheme();
   const styles = useThemedStyles(makeStyles);
