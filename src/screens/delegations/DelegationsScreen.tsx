@@ -12,7 +12,6 @@ import {
   Switch,
   Alert,
 } from 'react-native';
-import {useAuth} from '../../context/AuthContext';
 import {useToast} from '../../context/ToastContext';
 import {useTheme} from '../../context/ThemeContext';
 import {useThemedStyles} from '../../theme/useThemedStyles';
