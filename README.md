@@ -19,7 +19,31 @@ npx expo start       # start the Expo dev server (Metro on :8081)
 
 The app resolves its API URL from `EXPO_PUBLIC_API_BASE_URL` at bundle time. If unset, Android emulators use `http://10.0.2.2:5001`. Physical devices should use the current HTTPS Dev Tunnel or staging URL.
 
-The same resolved base URL is used by REST and SignalR. A readiness diagnostic URL is available from `getReadinessUrl()` in `src/utils/network.ts`.
+Because a hardcoded LAN IP goes stale whenever DHCP reassigns the host PC's address, the configured URL is **probed before use**. If it does not answer, the app falls back to a previously-discovered URL, then LAN discovery (gateway/common-host probes and a `/24` sweep). Reachability uses the dependency-free liveness endpoint (`getLivenessUrl()`) — `/api/health/ready` 503s while Postgres/Redis are degraded, which would otherwise discard a perfectly usable server. `getReadinessUrl()` remains available for full diagnostics.
+
+If discovery can't find the server (unusual subnet, firewall, tunnel), the address can be pinned on-device under **Settings → Connection → API Server Address** ("Use automatic" clears it). The override is stored in `SecureStorage` (`payguard.api_base_url_override`) and takes precedence over discovery, so it is never overwritten by a discovered URL.
+
+The same resolved base URL is used by REST and SignalR.
+
+### Lockdown status
+
+The **System Lockdown Active** banner is raised when the API answers a gated write with a
+lockdown `503`. That alone can never prove a lockdown has been *lifted*, so the state is
+confirmed against the public status endpoint:
+
+```http
+GET /api/v1/system/lockdown        # no auth required
+{ "global": false, "aspects": ["registration"], "active": true, "checkedAt": "…" }
+```
+
+`LockdownBanner` calls this on mount, every `LOCKDOWN_POLL_MS` (60s) and when the app
+returns to the foreground, so the banner clears by itself shortly after an admin lifts the
+lockdown — no failing request or app restart needed. The request is deliberately made with
+bare `axios` (not the shared client) so it cannot trip the client's own 503 detection, and
+it asks for JSON explicitly: a server without the endpoint answers with its SPA fallback,
+and that HTML is cacheable — a cached copy would otherwise read as "no lockdown". A body
+that isn't the status payload, or an unreachable endpoint, leaves the last known state
+alone. A `LOCKDOWN_TTL_MS` (120s) expiry covers a client whose poll cannot run at all.
 
 ### Running the tunnel (Windows)
 
