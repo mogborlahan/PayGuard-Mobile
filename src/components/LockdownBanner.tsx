@@ -4,9 +4,11 @@
  * Displays a prominent banner when the PayGuard system is in lockdown mode.
  * Subscribes to the global lockdown status from the API client.
  *
- * Lockdown is activated when the backend returns 503 errors with
- * specific error codes (SERVICE_UNAVAILABLE, LOCKDOWN) indicating
- * that the system (or parts of it) have been frozen by an admin.
+ * Lockdown is detected from 503 responses with specific error codes
+ * (SERVICE_UNAVAILABLE, LOCKDOWN) indicating that the system (or parts of it)
+ * has been frozen by an admin, and confirmed against the server's lockdown
+ * status endpoint, which is polled so the banner clears as soon as the
+ * lockdown is lifted (a 503 alone can never prove that).
  *
  * Usage:
  *   <LockdownBanner />
@@ -22,8 +24,16 @@ import {
   StyleSheet,
   TouchableOpacity,
   Animated,
+  AppState,
 } from 'react-native';
-import {globalLockdownStatus, onLockdownChange, LockdownStatus} from '../api/client';
+import {
+  globalLockdownStatus,
+  onLockdownChange,
+  dismissLockdown,
+  refreshLockdownStatus,
+  LOCKDOWN_POLL_MS,
+  LockdownStatus,
+} from '../api/client';
 import {Colors, FontSize, Shadow} from '../theme';
 
 const LockdownBanner: React.FC = () => {
@@ -32,7 +42,7 @@ const LockdownBanner: React.FC = () => {
   const fadeAnim = React.useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    const unsubscribe = onLockdownChange((s) => {
+    const apply = (s: LockdownStatus) => {
       setStatus(s);
       if (s.active) {
         Animated.timing(fadeAnim, {
@@ -47,9 +57,40 @@ const LockdownBanner: React.FC = () => {
           useNativeDriver: true,
         }).start();
       }
-    });
+    };
+
+    // Apply the current status immediately. A status that was detected *before* this
+    // component mounted (e.g. by the startup lockdown poll) otherwise only set the
+    // initial state, leaving the fade animation at its initial 0 — an invisible banner.
+    apply(globalLockdownStatus);
+
+    const unsubscribe = onLockdownChange(apply);
     return unsubscribe;
   }, [fadeAnim]);
+
+  // Confirm the inferred status against the server: on mount, on every poll, and when
+  // the app comes back to the foreground (a lockdown can be lifted while backgrounded).
+  useEffect(() => {
+    let cancelled = false;
+    const check = () => {
+      if (cancelled) return;
+      // The refresh swallows its own network errors; a throwing listener must not
+      // break the poll either.
+      refreshLockdownStatus().catch(() => undefined);
+    };
+
+    check();
+    const interval = setInterval(check, LOCKDOWN_POLL_MS);
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') check();
+    });
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      subscription.remove();
+    };
+  }, []);
 
   const handleDismiss = useCallback(() => {
     Animated.timing(fadeAnim, {
@@ -57,6 +98,9 @@ const LockdownBanner: React.FC = () => {
       duration: 200,
       useNativeDriver: true,
     }).start(() => {
+      // Clear the shared status too — local state alone let the banner come back
+      // on the next mount while a lockdown was (or had been) reported.
+      dismissLockdown();
       setStatus({active: false, aspects: []});
     });
   }, [fadeAnim]);

@@ -57,6 +57,8 @@ export interface LockdownStatus {
   active: boolean;
   aspects: string[];
   message?: string;
+  /** True when the server reports a global lockdown (every restricted area). */
+  global?: boolean;
 }
 
 export let globalLockdownStatus: LockdownStatus = {
@@ -72,9 +74,119 @@ export function onLockdownChange(listener: LockdownListener): () => void {
   return () => lockdownListeners.delete(listener);
 }
 
+/**
+ * How long a lockdown stays on screen without fresh evidence.
+ *
+ * The authoritative clearing path is the status poll ({@link refreshLockdownStatus}),
+ * which runs on a shorter interval than this. This TTL only covers the case where that
+ * poll cannot run at all (offline, backgrounded), so a killed lockdown cannot leave the
+ * banner up forever. Note that a *successful unrelated request* deliberately does NOT
+ * clear the flag: an app that is serving must still be able to say "this screen is
+ * restricted", and clearing on any 2xx made the banner flicker away seconds after the
+ * poll reported a real lockdown.
+ */
+export const LOCKDOWN_TTL_MS = 120_000;
+
+/**
+ * How often the banner re-checks the server's lockdown state. Enforcement changes are
+ * rare, so this is deliberately slow — it exists so a lifted lockdown disappears without
+ * the user having to trigger a failing request.
+ */
+export const LOCKDOWN_POLL_MS = 60_000;
+
+let lockdownExpiry: ReturnType<typeof setTimeout> | null = null;
+
+function clearLockdownExpiry() {
+  if (lockdownExpiry) {
+    clearTimeout(lockdownExpiry);
+    lockdownExpiry = null;
+  }
+}
+
 function updateLockdownStatus(status: LockdownStatus) {
+  clearLockdownExpiry();
   globalLockdownStatus = status;
   lockdownListeners.forEach(l => l(status));
+
+  if (status.active) {
+    lockdownExpiry = setTimeout(() => {
+      lockdownExpiry = null;
+      updateLockdownStatus({active: false, aspects: []});
+    }, LOCKDOWN_TTL_MS);
+    // Node (tests) keeps the event loop alive for pending timers; RN does not.
+    (lockdownExpiry as unknown as {unref?: () => void}).unref?.();
+  }
+}
+
+/**
+ * Dismisses the lockdown banner and the global status behind it, so the banner
+ * does not reappear the next time the component mounts.
+ */
+export function dismissLockdown() {
+  updateLockdownStatus({active: false, aspects: []});
+}
+
+/**
+ * Reads the server's lockdown state from `GET /api/v1/system/lockdown`.
+ * Returns null when it cannot be determined — an unreachable status endpoint proves
+ * nothing, so the caller keeps whatever state it already has.
+ *
+ * Deliberately uses bare axios rather than the shared client: the shared response
+ * interceptor clears the lockdown flag on every 2xx, which would flicker the banner
+ * on every poll while a lockdown is in force.
+ */
+export async function fetchLockdownStatus(): Promise<LockdownStatus | null> {
+  try {
+    const baseUrl = await resolveApiBaseUrl();
+    const res = await axios.get(`${baseUrl}/api/v1/system/lockdown`, {
+      timeout: 8_000,
+      // A server that predates this endpoint answers with its SPA fallback, and that
+      // HTML is cacheable — a cached copy would then be read as "no lockdown" on every
+      // poll. Ask for JSON and bypass any stored response.
+      headers: {Accept: 'application/json', 'Cache-Control': 'no-cache'},
+    });
+
+    const data = res?.data;
+    // Never infer "not locked down" from something that isn't the status payload.
+    if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+      return null;
+    }
+
+    const aspects: string[] = Array.isArray(data.aspects) ? data.aspects : [];
+    return {
+      active: Boolean(data.active),
+      aspects,
+      global: Boolean(data.global),
+      message: typeof data.message === 'string' ? data.message : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Refreshes the global lockdown state from the server and notifies listeners.
+ * This is the authoritative path — the 503 inference in the response interceptor only
+ * ever learns that a lockdown exists, never that it was lifted.
+ */
+export async function refreshLockdownStatus(): Promise<LockdownStatus | null> {
+  const status = await fetchLockdownStatus();
+  if (!status) return null;
+
+  if (!status.active) {
+    updateLockdownStatus({active: false, aspects: []});
+    return status;
+  }
+
+  updateLockdownStatus({
+    active: true,
+    aspects: status.aspects.length > 0 ? status.aspects : ['system'],
+    global: status.global,
+    message: status.global
+      ? 'PayGuard is in global lockdown: most operations are temporarily unavailable.'
+      : `Lockdown active: ${status.aspects.join(', ')}`,
+  });
+  return status;
 }
 
 /**
