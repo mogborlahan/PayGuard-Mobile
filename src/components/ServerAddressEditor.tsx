@@ -7,7 +7,10 @@ import {useToast} from '../context/ToastContext';
 import {useSignalR} from '../context/SignalRContext';
 import {resetApiClient} from '../api/client';
 import {
+  SERVER_CHOICE_ENABLED,
+  SERVER_OVERRIDE_ENABLED,
   getDefaultBaseUrl,
+  getSelectableServers,
   resolveApiBaseUrl,
   setApiBaseUrlOverride,
   testApiConnection,
@@ -34,6 +37,11 @@ interface Props {
  *
  * Saving checks reachability first: pinning a typo would otherwise lock the app
  * out of its own API with no way to tell why.
+ *
+ * Three modes, decided by the build (see SERVER_OVERRIDE_ENABLED / SERVER_CHOICE_ENABLED):
+ *  - dev builds: free-text editor (any address);
+ *  - release builds built with EXPO_PUBLIC_ALT_SERVERS: pick one of that build-time list;
+ *  - other release builds: a notice explaining the address is fixed at build time.
  */
 export default function ServerAddressEditor({title = 'API Server Address'}: Props) {
   const {colors} = useTheme();
@@ -50,11 +58,14 @@ export default function ServerAddressEditor({title = 'API Server Address'}: Prop
   const [saving, setSaving] = useState(false);
   const busy = testing || saving;
 
+  const canChoose = SERVER_OVERRIDE_ENABLED || SERVER_CHOICE_ENABLED;
+  const selectableServers = getSelectableServers();
+
   const refresh = useCallback(async () => {
-    const override = await SecureStorage.getApiBaseUrlOverride();
+    const override = canChoose ? await SecureStorage.getApiBaseUrlOverride() : null;
     const effective = await resolveApiBaseUrl();
     return {override, effective};
-  }, []);
+  }, [canChoose]);
 
   useEffect(() => {
     let mounted = true;
@@ -149,15 +160,88 @@ export default function ServerAddressEditor({title = 'API Server Address'}: Prop
     }
   }, [applyChange, toast]);
 
+  /** Switch to one of the build-time allowed servers (release builds with a server list). */
+  const handleChoose = useCallback(
+    async (url: string) => {
+      setSaving(true);
+      setError(null);
+      setTestResult(null);
+      try {
+        await setApiBaseUrlOverride(url);
+        await applyChange();
+        setOverrideActive(true);
+        setServerUrl(url);
+        toast.success(`Using ${url}`);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Could not switch server');
+      } finally {
+        setSaving(false);
+      }
+    },
+    [applyChange, toast],
+  );
+
+  // Release builds pin the server address at build time. An editor that cannot take
+  // effect is worse than none: the user would repoint the app and still be talking to
+  // the built-in server (see SERVER_OVERRIDE_ENABLED).
+  if (!canChoose) {
+    return (
+      <View style={styles.card}>
+        <Text style={styles.title}>{title}</Text>
+        <Text style={styles.hint} testID="server-editor-fixed">
+          This build connects to a fixed server address and cannot be repointed.
+        </Text>
+        <Text style={styles.inUse}>In use: {effectiveUrl}</Text>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.card}>
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.hint}>
-        {overrideActive
-          ? 'Pinned address — automatic discovery is off.'
-          : 'Automatic discovery is on. Pin an address if the server cannot be found.'}
+        {SERVER_OVERRIDE_ENABLED
+          ? overrideActive
+            ? 'Pinned address — automatic discovery is off.'
+            : 'Automatic discovery is on. Pin an address if the server cannot be found.'
+          : 'This build may connect to the servers it was built with. Choose one if the default cannot be reached.'}
       </Text>
 
+      {!SERVER_OVERRIDE_ENABLED && (
+        <View style={styles.choiceList}>
+          {selectableServers.map((url, index) => {
+            const selected = overrideActive && serverUrl === url;
+            return (
+              <TouchableOpacity
+                key={url}
+                style={[styles.choiceRow, selected && styles.choiceRowSelected, busy && styles.btnDisabled]}
+                onPress={() => handleChoose(url)}
+                disabled={busy}
+                activeOpacity={0.8}
+                testID={`server-editor-choice-${index}`}
+                accessibilityRole="button"
+                accessibilityState={{selected, disabled: busy}}
+                accessibilityLabel={`Use ${url}`}>
+                <Text style={styles.choiceText}>{url}</Text>
+                {selected && <Text style={styles.choiceCheck}>✓</Text>}
+              </TouchableOpacity>
+            );
+          })}
+
+          <TouchableOpacity
+            style={[styles.btn, styles.btnGhost, busy && styles.btnDisabled]}
+            onPress={handleClear}
+            disabled={busy}
+            activeOpacity={0.8}
+            testID="server-editor-choose-automatic"
+            accessibilityRole="button"
+            accessibilityLabel="Use automatic server discovery">
+            <Text style={styles.btnGhostText}>Use the default (automatic)</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {SERVER_OVERRIDE_ENABLED && (
       <TextInput
         style={styles.input}
         value={serverUrl}
@@ -171,6 +255,7 @@ export default function ServerAddressEditor({title = 'API Server Address'}: Prop
         testID="server-editor-input"
         accessibilityLabel="API server address"
       />
+      )}
 
       {error && <Text style={styles.errorText} testID="server-editor-error">{error}</Text>}
       {!error && testResult && (
@@ -181,6 +266,7 @@ export default function ServerAddressEditor({title = 'API Server Address'}: Prop
         </Text>
       )}
 
+      {SERVER_OVERRIDE_ENABLED && (
       <View style={styles.actions}>
         <TouchableOpacity
           style={[styles.btn, styles.btnGhost, busy && styles.btnDisabled]}
@@ -214,8 +300,9 @@ export default function ServerAddressEditor({title = 'API Server Address'}: Prop
           )}
         </TouchableOpacity>
       </View>
+      )}
 
-      {overrideActive && (
+      {SERVER_OVERRIDE_ENABLED && overrideActive && (
         <TouchableOpacity
           style={[styles.btn, styles.btnGhost, styles.resetBtn, busy && styles.btnDisabled]}
           onPress={handleClear}
@@ -262,5 +349,14 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   btnGhost: {backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.border},
   btnGhostText: {color: colors.text, fontWeight: '700', fontSize: FontSize.md},
   resetBtn: {marginTop: 0},
+  choiceList: {gap: Spacing.sm, marginTop: Spacing.xs},
+  choiceRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    borderWidth: 1.5, borderColor: colors.border, borderRadius: Radius.lg,
+    paddingHorizontal: Spacing.md, minHeight: 44,
+  },
+  choiceRowSelected: {borderColor: Colors.accent},
+  choiceText: {color: colors.text, fontSize: FontSize.sm, flexShrink: 1},
+  choiceCheck: {color: Colors.accent, fontWeight: '700'},
   inUse: {fontSize: FontSize.sm, color: colors.textMuted, marginTop: Spacing.xs},
 });

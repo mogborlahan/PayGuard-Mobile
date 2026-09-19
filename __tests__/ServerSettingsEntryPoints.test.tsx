@@ -34,6 +34,10 @@ jest.mock('../src/utils/storage', () => ({
 }));
 
 jest.mock('../src/utils/network', () => ({
+  // These screens only expose the editor when overrides are honoured (dev builds).
+  SERVER_OVERRIDE_ENABLED: true,
+  SERVER_CHOICE_ENABLED: false,
+  getSelectableServers: jest.fn(() => []),
   getDefaultBaseUrl: jest.fn(() => 'http://10.0.2.2:5001'),
   resolveApiBaseUrl: jest.fn().mockResolvedValue('http://10.0.2.2:5001'),
   setApiBaseUrlOverride: jest.fn().mockResolvedValue(undefined),

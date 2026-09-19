@@ -23,6 +23,10 @@ Because a hardcoded LAN IP goes stale whenever DHCP reassigns the host PC's addr
 
 If discovery can't find the server (unusual subnet, firewall, tunnel), the address can be pinned on-device under **Settings → Connection → API Server Address** ("Use automatic" clears it). The override is stored in `SecureStorage` (`payguard.api_base_url_override`) and takes precedence over discovery, so it is never overwritten by a discovered URL.
 
+**Dev builds only.** The free-text override is honoured only when `SERVER_OVERRIDE_ENABLED` is true — i.e. `__DEV__`, or a build with `EXPO_PUBLIC_ALLOW_SERVER_OVERRIDE=true` (internal test builds that need to type any address). In a release build the API is whatever was baked in at build time: an editable address would let anyone with the device (or the server-settings screen) send real logins and OTPs to a host of their choosing. Covered by `__tests__/ServerOverrideGating.test.ts` and `__tests__/ServerOverrideDisabledUi.test.tsx`.
+
+**Switching servers in a release build.** Set `EXPO_PUBLIC_ALT_SERVERS=https://staging.payguard.ng,https://api.payguard.ng` at build time and the same screen offers a **picker** over that list (plus "use the default") instead of a text box — the trusted hosts are decided by the release engineer, not by whoever holds the device. The stored value is re-validated against the list on every read, so an address left behind by a dev build (or written straight into storage) is ignored and cleared. Without the variable, the screen shows a fixed-address notice. Covered by `__tests__/ServerChoice.test.ts` and `__tests__/ServerChoiceUi.test.tsx`.
+
 The same resolved base URL is used by REST and SignalR.
 
 ### Lockdown status
