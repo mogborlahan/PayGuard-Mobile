@@ -2,8 +2,8 @@ import React, {useState} from 'react';
 import {View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch} from 'react-native';
 import {useAuth} from '../../context/AuthContext';
 import {useTheme} from '../../context/ThemeContext';
+import ServerAddressEditor from '../../components/ServerAddressEditor';
 import {Icons} from '../../icons';
-import {getDefaultBaseUrl} from '../../utils/network';
 import {Colors, Spacing, FontSize, Radius, type ThemeTokens} from '../../theme';
 import {useThemedStyles} from '../../theme/useThemedStyles';
 
@@ -45,7 +45,6 @@ export default function SettingsScreen({navigation}: any) {
       title: 'Preferences',
       items: [
         {label: 'Currency', value: 'NGN', isInfo: true},
-        {label: 'API Base URL', value: getDefaultBaseUrl(), isInfo: true},
       ],
     },
   ];
@@ -97,6 +96,13 @@ export default function SettingsScreen({navigation}: any) {
           </View>
         </View>
       ))}
+
+      {/* Connection — pin the API server when automatic discovery can't find it.
+          The editor is shared with the pre-login Server settings screen. */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Connection</Text>
+        <ServerAddressEditor />
+      </View>
 
       <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} disabled={loggingOut}
         accessibilityRole="button" accessibilityLabel="Sign out"

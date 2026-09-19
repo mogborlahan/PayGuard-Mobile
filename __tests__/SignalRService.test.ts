@@ -53,6 +53,9 @@ jest.mock('@microsoft/signalr', () => {
 // ── Mock network configuration ──
 jest.mock('../src/utils/network', () => ({
   getDefaultBaseUrl: jest.fn(() => 'https://zrm0cckl-5105.uks1.devtunnels.ms'),
+  // init() resolves the API URL at runtime (LAN discovery) — both resolve to the
+  // same Dev Tunnel here, matching production where realtime follows the API client.
+  resolveApiBaseUrl: jest.fn(() => Promise.resolve('https://zrm0cckl-5105.uks1.devtunnels.ms')),
 }));
 
 // ── Re-import the mocked module for type access ────────────────

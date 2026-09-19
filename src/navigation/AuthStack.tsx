@@ -6,6 +6,7 @@ import RegisterScreen from '../screens/auth/RegisterScreen';
 import AcceptanceContractScreen from '../screens/auth/AcceptanceContractScreen';
 import ForgotPasswordScreen from '../screens/auth/ForgotPasswordScreen';
 import ResetPasswordScreen from '../screens/auth/ResetPasswordScreen';
+import ServerSettingsScreen from '../screens/auth/ServerSettingsScreen';
 import NotFoundScreen from '../screens/NotFoundScreen';
 
 const Stack = createNativeStackNavigator<AuthStackParamList>();
@@ -18,6 +19,7 @@ export default function AuthStack() {
       <Stack.Screen name="Register" component={RegisterScreen} />
       <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
       <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
+      <Stack.Screen name="ServerSettings" component={ServerSettingsScreen} />
       <Stack.Screen name="NotFound" component={NotFoundScreen} />
     </Stack.Navigator>
   );

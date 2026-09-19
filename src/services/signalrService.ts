@@ -5,7 +5,7 @@ import {
   HttpTransportType,
   LogLevel,
 } from '@microsoft/signalr';
-import {getDefaultBaseUrl} from '../utils/network';
+import {getDefaultBaseUrl, resolveApiBaseUrl} from '../utils/network';
 
 export interface TransactionUpdatePayload {
   transactionId: string;
@@ -44,8 +44,10 @@ class SignalRServiceClass {
   }
 
   async init(): Promise<void> {
-    // All traffic routes through the persistent Dev Tunnel (see utils/network).
-    this.baseUrl = getDefaultBaseUrl();
+    // Use the runtime-resolved API URL (LAN discovery can pick a different host
+    // than the stale .env value — realtime must follow the same server as the
+    // API client, otherwise login works but pushes silently fail).
+    this.baseUrl = (await resolveApiBaseUrl()) || getDefaultBaseUrl();
   }
 
   //  Transaction Hub 

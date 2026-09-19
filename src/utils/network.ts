@@ -26,9 +26,21 @@ export function getDefaultBaseUrl(): string {
   return API_BASE_URL;
 }
 
-/** URL suitable for a lightweight health/readiness connectivity diagnostic. */
+/** URL suitable for a full health/readiness connectivity diagnostic. */
 export function getReadinessUrl(url?: string): string {
   return `${url || API_BASE_URL}/api/health/ready`;
+}
+
+/**
+ * Dependency-free liveness URL, used for reachability probes.
+ *
+ * `/api/health/ready` returns 503 whenever Postgres/Redis are degraded, which made
+ * discovery reject API servers that could still serve requests — including the
+ * consent contract, which needs no dependencies at all. Liveness answers whenever
+ * the API process is up, which is the only thing "is this our server?" needs.
+ */
+export function getLivenessUrl(url?: string): string {
+  return `${url || API_BASE_URL}/api/health`;
 }
 
 // ── LAN IP auto-detection ───────────────────────────────────────────────
@@ -41,12 +53,12 @@ function isLocalDevUrl(url: string): boolean {
   return LOCAL_DEV_URLS.some(local => url.startsWith(local));
 }
 
-/** Quick health-check probe. Returns true if the URL responds with 2xx. */
+/** Quick liveness probe. Returns true if the URL responds with 2xx. */
 async function probeUrl(url: string, timeoutMs = 2000): Promise<boolean> {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const res = await fetch(getReadinessUrl(url), {
+    const res = await fetch(getLivenessUrl(url), {
       method: 'GET',
       signal: controller.signal,
       headers: {'Content-Type': 'application/json'},
@@ -111,6 +123,14 @@ function subnetPrefixOf(ip: string): string {
  */
 function buildPriorityCandidates(deviceIp: string | null, subnetPrefix: string | null): string[] {
   const candidates: string[] = [];
+
+  // Host aliases that need no LAN knowledge: 10.0.2.2 is the Android emulator's
+  // gateway to the host PC (and localhost/127.0.0.1 cover iOS simulators and web).
+  // These matter when EXPO_PUBLIC_API_BASE_URL is a hardcoded address that has
+  // gone stale — the configured URL is no longer one of these aliases, so without
+  // them an emulator would have no candidate to fall back to.
+  candidates.push(...LOCAL_DEV_URLS);
+
   if (deviceIp) candidates.push(`http://${deviceIp}:${DEV_PORT}`);
   if (subnetPrefix) {
     candidates.push(`http://${subnetPrefix}.1:${DEV_PORT}`);   // gateway / router
@@ -175,12 +195,16 @@ async function sweepSubnet(subnetPrefix: string, exclude: Set<string>): Promise<
  * Resolves the best API base URL at runtime.
  *
  * Strategy:
- *  1. If a non-local env var is set (production/staging/tunnel), use it.
- *  2. If the env var is a local dev URL (localhost/10.0.2.2):
- *     a. Check SecureStorage for a previously-detected LAN URL that still works.
- *     b. Probe a prioritized shortlist (gateway, common Docker hosts, …).
- *     c. Sweep the device's full /24 subnet — finds the host PC at ANY address.
- *     d. Fall back to the env var (emulator will work with 10.0.2.2).
+ *  1. Probe the configured env URL (production/staging/tunnel, or a hardcoded LAN
+ *     IP). A LAN IP can go stale when DHCP reassigns the host PC's address, so
+ *     it is verified before being trusted.
+ *  2. If the env URL is unreachable:
+ *     a. Check storage for a previously-discovered URL that still works.
+ *     b. If the env var is a local dev URL (localhost/10.0.2.2), probe it
+ *        (emulators can reach 10.0.2.2 even when LAN discovery can't).
+ *     c. Probe a prioritized shortlist (gateway, common Docker hosts, …).
+ *     d. Sweep the device's full /24 subnet — finds the host PC at ANY address.
+ *     e. Fall back to the env var (the contract screen surfaces a clear error).
  *
  * This runs once per app session and is cached in memory.
  */
@@ -195,21 +219,39 @@ export async function resolveApiBaseUrl(): Promise<string> {
   if (resolvePromise) return resolvePromise;
 
   resolvePromise = (async () => {
-    const envUrl = API_BASE_URL;
-
-    // If the env var is NOT a local dev URL, use it directly
-    // (production, staging, tunnel — these are reachable from any device)
-    if (!isLocalDevUrl(envUrl)) {
-      resolvedUrl = envUrl;
+    // A user-set override (Settings → Connection) is authoritative and is NOT
+    // probed: it exists precisely to rescue devices where automatic discovery
+    // can't reach the server (firewall, unusual subnet, tunnel). If it is wrong
+    // the screens surface the usual "Cannot reach the server" error.
+    const override = await SecureStorage.getApiBaseUrlOverride();
+    if (override) {
+      resolvedUrl = normalizeBaseUrl(override);
       return resolvedUrl;
     }
 
-    // Local dev mode: try cached URL first
+    const envUrl = API_BASE_URL;
+    const envIsLocalDev = isLocalDevUrl(envUrl);
+
+    // Hardcoded LAN/production URLs are probed too, not trusted blindly: DHCP can
+    // reassign the host PC's address, and a stale .env IP must not dead-end every
+    // request — the consent gate showed "Cannot reach the server" with no recovery.
+    if (!envIsLocalDev) {
+      const configuredWorks = await probeUrl(envUrl, 2000);
+      if (configuredWorks) {
+        resolvedUrl = envUrl;
+        return resolvedUrl;
+      }
+      console.warn('[Network] Env URL unreachable (' + envUrl + ') — scanning for a working API server…');
+    }
+
+    // A previously-discovered URL that still works beats re-scanning (covers the
+    // case above where the cached LAN IP is newer than the stale .env value).
     const cachedUrl = await SecureStorage.getApiBaseUrl();
-    if (cachedUrl && !isLocalDevUrl(cachedUrl)) {
-      const working = await probeUrl(cachedUrl, 2000);
+    const cachedNormalized = cachedUrl?.trim().replace(/\/+$/, '') ?? '';
+    if (cachedNormalized && !isLocalDevUrl(cachedNormalized) && cachedNormalized !== envUrl) {
+      const working = await probeUrl(cachedNormalized, 2000);
       if (working) {
-        resolvedUrl = cachedUrl;
+        resolvedUrl = cachedNormalized;
         return resolvedUrl;
       }
       // Stale cache — clear it and continue probing
@@ -217,13 +259,15 @@ export async function resolveApiBaseUrl(): Promise<string> {
     }
 
     // The env var (localhost) works on emulators — test it first
-    const envWorks = await probeUrl(envUrl, 1500);
-    if (envWorks) {
-      resolvedUrl = envUrl;
-      return resolvedUrl;
+    if (envIsLocalDev) {
+      const envWorks = await probeUrl(envUrl, 1500);
+      if (envWorks) {
+        resolvedUrl = envUrl;
+        return resolvedUrl;
+      }
     }
 
-    // Env var doesn't work (physical device) — scan the LAN for the API server
+    // Env URL doesn't work (physical device, or stale LAN IP) — scan the LAN
     console.log('[Network] Env URL unreachable, scanning LAN for API server…');
     const deviceIp = await detectDeviceIp();
     const subnetPrefix = deviceIp ? subnetPrefixOf(deviceIp) : null;
@@ -263,6 +307,44 @@ export async function resolveApiBaseUrl(): Promise<string> {
 export function resetResolvedUrl(): void {
   resolvedUrl = null;
   resolvePromise = null;
+}
+
+/**
+ * Probe a specific base URL for reachability without changing any state.
+ *
+ * Used by the "Test connection" affordance before an address is pinned, so a
+ * typo (or a firewall rule) is caught while the user is still on the screen
+ * rather than after saving and losing the API until they find the setting again.
+ */
+export async function testApiConnection(
+  url: string,
+  timeoutMs = 4000,
+): Promise<{ok: boolean; message: string}> {
+  const normalized = url?.trim().replace(/\/+$/, '') ?? '';
+  if (!normalized) {
+    return {ok: false, message: 'Enter a server address first.'};
+  }
+  const reachable = await probeUrl(normalized, timeoutMs);
+  return reachable
+    ? {ok: true, message: 'Server is reachable.'}
+    : {
+        ok: false,
+        message:
+          `Could not reach ${normalized}. Check the address, that the API is running, ` +
+          'and that this device is on the same network (a firewall may block it).',
+      };
+}
+
+/**
+ * Persist a user-chosen API base URL (Settings → Connection). Pass null or an
+ * empty string to clear the override and return to automatic discovery.
+ *
+ * Clears the in-memory resolution so the next request picks up the change. The
+ * caller must also rebuild the API client (resetApiClient) and re-point SignalR.
+ */
+export async function setApiBaseUrlOverride(url: string | null): Promise<void> {
+  await SecureStorage.setApiBaseUrlOverride(url?.trim().replace(/\/+$/, '') ?? '');
+  resetResolvedUrl();
 }
 
 

@@ -259,6 +259,18 @@ export default function AcceptanceContractScreen({navigation}: any) {
                 <Text style={styles.retryText}>Try Again</Text>
               )}
             </TouchableOpacity>
+            {/* Same recovery path as Login: a wrong/unreachable API address is the
+                most common cause of this error, and registration cannot start
+                without the contract. */}
+            <TouchableOpacity
+              testID="acceptance-contract-server-settings"
+              style={styles.serverSettingsButton}
+              accessibilityRole="button"
+              accessibilityLabel="Server settings"
+              onPress={() => navigation.navigate('ServerSettings')}
+              activeOpacity={0.8}>
+              <Text style={styles.serverSettingsText}>Server settings</Text>
+            </TouchableOpacity>
           </View>
         )}
         <TouchableOpacity
@@ -413,4 +425,6 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
     paddingHorizontal: Spacing.lg,
   },
   retryText: {color: Colors.accent, fontSize: FontSize.md, fontWeight: '700'},
+  serverSettingsButton: {minHeight: 44, alignItems: 'center', justifyContent: 'center'},
+  serverSettingsText: {color: Colors.accent, fontSize: FontSize.sm, fontWeight: '600'},
 });

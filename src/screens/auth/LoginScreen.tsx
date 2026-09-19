@@ -112,6 +112,16 @@ export default function LoginScreen({navigation, route}: any) {
           <Text style={styles.link}>Create an account</Text>
         </TouchableOpacity>
 
+        {/* Reachable pre-login on purpose: if the API address is wrong, signing in
+            fails and this is the only way to correct it. */}
+        <TouchableOpacity
+          onPress={() => navigation.navigate('ServerSettings')}
+          accessibilityRole="link"
+          accessibilityLabel="Server settings"
+          testID="login-server-settings">
+          <Text style={styles.linkSmall}>Trouble connecting? Server settings</Text>
+        </TouchableOpacity>
+
         <View style={styles.trust}>
           <Text style={styles.trustBadge}>256-bit Encryption</Text>
           <Text style={styles.trustBadge}>Escrow Protected</Text>
