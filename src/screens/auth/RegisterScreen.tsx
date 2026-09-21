@@ -6,6 +6,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useAuth} from '../../context/AuthContext';
 import {useTheme} from '../../context/ThemeContext';
+import OtpInput from '../../components/OtpInput';
 import {Icons} from '../../icons';
 import {Colors, Spacing, FontSize, Radius, TouchSlop, FontFamily, type ThemeTokens} from '../../theme';
 import {useThemedStyles} from '../../theme/useThemedStyles';
@@ -352,9 +353,8 @@ export default function RegisterScreen({navigation, route}: any) {
             <Text style={styles.subtitle}>Enter the verification code sent to your email</Text>
             <View>
               <Text style={styles.label}>Verification Code</Text>
-              <TextInput style={styles.input} value={otp} onChangeText={setOtp}
-                placeholder="6-digit code" placeholderTextColor={colors.textMuted}
-                keyboardType="number-pad" maxLength={6} />
+              <OtpInput value={otp} onChangeText={setOtp}
+                testID="register-email-otp" accessibilityLabel="Email verification code" />
             </View>
             <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]}
               onPress={handleVerifyEmail} disabled={loading} activeOpacity={0.8}>
@@ -400,9 +400,8 @@ export default function RegisterScreen({navigation, route}: any) {
             <Text style={styles.subtitle}>Enter the voice OTP sent to your phone</Text>
             <View>
               <Text style={styles.label}>Verification Code</Text>
-              <TextInput style={styles.input} value={phoneOtp} onChangeText={setPhoneOtp}
-                placeholder="6-digit code" placeholderTextColor={colors.textMuted}
-                keyboardType="number-pad" maxLength={6} />
+              <OtpInput value={phoneOtp} onChangeText={setPhoneOtp}
+                testID="register-phone-otp" accessibilityLabel="Phone verification code" />
             </View>
             <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]}
               onPress={handleVerifyPhone} disabled={loading} activeOpacity={0.8}>
