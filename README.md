@@ -76,6 +76,14 @@ The `Hosting port 5105 at https://...` line in the output is the base URL the ap
 
 `API_BASE_URL` in `src/utils/network.ts` defaults to the Android emulator URL. It can be overridden per environment with the `EXPO_PUBLIC_API_BASE_URL` env var (see `.env.example`), which Expo inlines at bundle time — set it in `.env` for `expo start`, or in an `eas.json` build-profile `env` block / EAS env for cloud builds.
 
+The resolved address is never rendered to the user. The acceptance-contract screen's status pill reads
+"Connected" / "Offline" without the host, because it sits in front of registration and printing a raw
+internal address (`10.0.2.2:5001`, `192.168.0.160:5001`) would hand the backend's address to anyone who
+taps Register while telling the user nothing they can act on. The address stays in the console log
+(and on the Server settings screen) for diagnostics — a stale configured URL logging via `console.log`
+rather than `console.warn`, since DHCP moving the host PC is the expected case that discovery exists to
+handle, not a failure.
+
 ## Fonts
 
 Bundled fonts (Comfortaa, JetBrains Mono, Ubuntu) are loaded at startup in `App.tsx` via `expo-font` and registered for native builds through the `expo-font` config plugin in `app.json`.

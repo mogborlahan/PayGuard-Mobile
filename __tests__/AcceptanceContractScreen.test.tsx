@@ -1,5 +1,6 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
+import {Text} from 'react-native';
 import AcceptanceContractScreen from '../src/screens/auth/AcceptanceContractScreen';
 import {ThemeProvider} from '../src/context/ThemeContext';
 
@@ -114,6 +115,29 @@ describe('AcceptanceContractScreen', () => {
     const continueButton = tree.root.findByProps({testID: 'acceptance-contract-continue'});
     expect(continueButton.props.disabled).toBe(true);
     expect(navigation.replace).not.toHaveBeenCalled();
+    ReactTestRenderer.act(() => {
+      tree.unmount();
+    });
+  });
+
+  it('never prints the API host on the status pill', async () => {
+    // This screen sits in front of account creation, so a raw internal address ("10.0.2.2:5001",
+    // "192.168.0.160:5001") would hand the backend's address to anyone who taps Register, while
+    // telling the user nothing they can act on.
+    const {tree} = renderContract();
+    await ReactTestRenderer.act(async () => {});
+
+    const pill = tree.root.findByProps({testID: 'acceptance-contract-net-status'});
+    const shown = pill
+      .findAll((n: any) => n.type === Text && typeof n.props.children === 'string')
+      .map((n: any) => n.props.children as string)
+      .join(' ');
+
+    expect(shown).toContain('Connected');
+    expect(shown).not.toMatch(/localhost|127\.0\.0\.1|10\.0\.2\.2/);
+    expect(shown).not.toMatch(/\d{1,3}(\.\d{1,3}){3}/);
+    expect(shown).not.toMatch(/:\d{4}/);
+
     ReactTestRenderer.act(() => {
       tree.unmount();
     });

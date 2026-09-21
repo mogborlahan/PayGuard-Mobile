@@ -94,7 +94,7 @@ export default function KycScreen({navigation}: any) {
   const bankBlurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Bottom-anchored notice — uses the app-wide modal (shared provider) so every
-  // alert matches the rest of the app and errors show the broken-item icon.
+  // alert matches the rest of the app and errors show the app's error icon.
   const notice = useNotice();
 
   const mountedRef = useRef(true);
@@ -279,13 +279,22 @@ export default function KycScreen({navigation}: any) {
         </View>
       )}
 
-      {/* Status Banner */}
-      <View style={styles.statusCard}>
+      {/* Status Banner.
+          The trust-standing badge is pinned to the top-right corner and the text column reserves
+          room for it, instead of the two being flex siblings. As siblings, the longest description
+          ("Some verifications rejected. Please resubmit.") took the width it wanted and pushed the
+          badge across the text. Pinning it means every status renders the same way — the badge can
+          never collide with the copy, however long that copy gets. */}
+      <View style={styles.statusCard} testID="kyc-status-card">
+        <View style={styles.tierBadge}>
+          <Text style={[styles.tierText, {color: tColor}]} numberOfLines={1}>{tier}</Text>
+          <Text style={styles.tierMetaLabel}>Trust Standing</Text>
+        </View>
         <View style={styles.statusLeft}>
           <View style={styles.statusBadge}>
             <Icons.Shield size={24} color={statusColor(kycStatus)} />
           </View>
-          <View>
+          <View style={styles.statusTextWrap}>
             <Text style={styles.statusLabel}>Status</Text>
             <Text style={[styles.statusValue, {color: statusColor(kycStatus)}]}>
               {statusLabel(kycStatus)}
@@ -299,13 +308,6 @@ export default function KycScreen({navigation}: any) {
                     ? 'Some verifications rejected. Please resubmit.'
                     : 'Complete verification to unlock platform features'}
             </Text>
-          </View>
-        </View>
-        <View style={styles.tierBadge}>
-          <Text style={[styles.tierText, {color: tColor}]}>{tier}</Text>
-          <View style={styles.tierMeta}>
-            <Text style={styles.tierMetaLabel}>Trust</Text>
-            <Text style={styles.tierMetaLabel}>Standing</Text>
           </View>
         </View>
       </View>
@@ -339,10 +341,11 @@ export default function KycScreen({navigation}: any) {
               </View>
               <View style={styles.previewInfo}>
                 <Text style={styles.previewTitle}>Verify BVN</Text>
+                {/* Says only what the user has to do. The verification provider is our supplier,
+                    not their concern, and naming it advertises who to attack; the points are an
+                    internal scoring detail that just adds noise to a call to action. */}
                 <Text style={styles.previewDesc}>
-                  {bvnVerified === null
-                    ? 'Verify your BVN to enable bank account setup'
-                    : 'Verify your BVN via Prembly (+10 pts) to enable bank account setup'}
+                  Verify your BVN to enable bank account setup
                 </Text>
               </View>
             </View>
@@ -387,7 +390,7 @@ export default function KycScreen({navigation}: any) {
                 <View style={styles.previewInfo}>
                   <Text style={styles.previewTitle}>Add Payout Bank Account</Text>
                   <Text style={styles.previewDesc}>
-                    Add your bank account to receive payouts (+5 pts)
+                    Add your bank account to receive payouts
                   </Text>
                 </View>
               </View>
@@ -421,7 +424,7 @@ export default function KycScreen({navigation}: any) {
               <Text style={styles.modalTitle}>Verify BVN</Text>
             </View>
             <Text style={styles.modalDesc}>
-              Enter your 11-digit BVN to verify your bank account via Prembly. This adds +10 to your trust score and enables payout bank account setup.
+              Enter your 11-digit BVN to verify your identity and enable payout bank account setup.
             </Text>
 
             <Text style={styles.inputLabel}>BVN (11 digits)</Text>
@@ -612,20 +615,20 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   errorText: {color: Colors.danger, fontSize: FontSize.sm, fontWeight: '500', flex: 1},
 
   // Status banner
-  statusCard: {backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
-    borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
-  statusLeft: {flexDirection: 'row', alignItems: 'center', gap: Spacing.md, flex: 1},
+  statusCard: {position: 'relative', backgroundColor: colors.surface, borderWidth: 1,
+    borderColor: colors.border, borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg},
+  // 104 leaves the text column clear of the pinned badge, which is as wide as the longest tier
+  // name ("Developing", 14px bold ≈ 88px). Keep the two in step if the tier names change.
+  statusLeft: {flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.md, paddingRight: 104},
+  statusTextWrap: {flex: 1, minWidth: 0},
   statusBadge: {width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceHover,
     justifyContent: 'center', alignItems: 'center'},
   statusLabel: {fontSize: FontSize.xs, color: colors.textMuted, fontWeight: '500'},
   statusValue: {fontSize: FontSize.lg, fontWeight: '700'},
   statusDesc: {fontSize: FontSize.xs, color: colors.textMuted, marginTop: 1, lineHeight: 15},
-  tierBadge: {flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: colors.surfaceHover, borderRadius: Radius.md, paddingVertical: 6, paddingHorizontal: Spacing.md},
+  tierBadge: {position: 'absolute', top: Spacing.xl, right: Spacing.xl, alignItems: 'flex-end'},
   tierText: {fontSize: FontSize.md, fontWeight: '700'},
-  tierMeta: {},
-  tierMetaLabel: {fontSize: FontSize.xs2, color: colors.textMuted, lineHeight: 11, textAlign: 'right'},
+  tierMetaLabel: {fontSize: FontSize.xs2, color: colors.textMuted, marginTop: 1},
 
   // Cards
   card: {marginBottom: Spacing.sm},

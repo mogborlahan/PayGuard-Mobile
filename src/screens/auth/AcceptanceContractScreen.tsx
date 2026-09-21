@@ -18,15 +18,21 @@ type NetStatus = 'probing' | 'resolving' | 'ok' | 'offline';
 
 /**
  * Human-readable label for the current network status.
+ *
+ * The host is never shown. This screen sits in front of account creation, and printing a raw
+ * internal address ("10.0.2.2:5001", "192.168.0.160:5001") tells a prospective user nothing they
+ * can act on while exposing the backend's address to anyone who taps "Register" — a reconnaissance
+ * gift with no upside. The address still matters operationally, so it stays in the console log
+ * alongside the resolved URL and on the Server settings screen.
  */
-function netStatusLabel(status: NetStatus, host: string | null): string {
+function netStatusLabel(status: NetStatus): string {
   switch (status) {
     case 'probing':
       return 'Looking for server…';
     case 'resolving':
       return 'Loading contract…';
     case 'ok':
-      return host ? `Connected · ${host.replace(/^https?:\/\//, '')}` : 'Connected';
+      return 'Connected';
     case 'offline':
       return 'Offline';
   }
@@ -89,7 +95,6 @@ export default function AcceptanceContractScreen({navigation}: any) {
   const [hasReachedEnd, setHasReachedEnd] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
   const [netStatus, setNetStatus] = useState<NetStatus>('probing');
-  const [resolvedHost, setResolvedHost] = useState<string | null>(null);
 
   // Shared fetch used by both the initial mount and the retry button.
   // Accepts an optional `mounted` guard so the initial effect can cancel
@@ -102,7 +107,7 @@ export default function AcceptanceContractScreen({navigation}: any) {
     // Resolve the API base URL (LAN detection + caching)
     const baseUrl = await resolveApiBaseUrl();
     if (mounted && !mounted.current) return;
-    setResolvedHost(baseUrl);
+    // The resolved address is logged for diagnostics but never rendered (see netStatusLabel).
     console.log('[AcceptanceContract] Resolved API URL:', baseUrl);
 
     // Pre-flight health check using the SAME resolved URL
@@ -192,7 +197,7 @@ export default function AcceptanceContractScreen({navigation}: any) {
               },
             ]}
           />
-          <Text style={styles.netStatusText}>{netStatusLabel(netStatus, resolvedHost)}</Text>
+          <Text style={styles.netStatusText}>{netStatusLabel(netStatus)}</Text>
         </View>
         {contract ? (
           <>

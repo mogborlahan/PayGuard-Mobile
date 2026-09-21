@@ -29,7 +29,7 @@ const NoticeContext = createContext<NoticeContextType | undefined>(undefined);
 
 //  Shared bottom-anchored notice modal. Replaces all native Alert.alert toasts so
 // every status message uses the app's own UI. Errors default to the friendly copy
-// and show a large broken-item icon.
+// and show a large, unmistakable error sign.
 export function NoticeProvider({children}: {children: React.ReactNode}) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const styles = useThemedStyles(makeStyles);
@@ -65,7 +65,7 @@ export function NoticeProvider({children}: {children: React.ReactNode}) {
   const renderIcon = () => {
     if (!notice) return null;
     if (notice.type === 'success') return <Icons.CheckCircle size={72} color={Colors.success} />;
-    if (notice.type === 'error') return <Icons.BrokenBox size={110} color={Colors.danger} />;
+    if (notice.type === 'error') return <Icons.ErrorOctagon size={96} color={Colors.danger} />;
     if (notice.type === 'confirm') return <Icons.AlertTriangle size={56} color={Colors.warning} />;
     return <Icons.Info size={56} color={Colors.info} />;
   };
