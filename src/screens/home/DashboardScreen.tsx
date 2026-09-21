@@ -290,7 +290,6 @@ export default function DashboardScreen({navigation}: any) {
   const trustScore = user?.trustScore || 0;
   const tier = tierMeta(trustScore);
   const kycStatus = kycDisplayStatus(user);
-  const trendIcon = trustScore >= 50 ? Icons.TrendingUp : Icons.TrendingDown;
   const initials = ((user?.firstName?.[0] || '') + (user?.lastName?.[0] || '')).toUpperCase() || 'U';
 
   function shortId(id: string) { return id ? `${id.substring(0, 8)}...` : '-'; }
@@ -402,7 +401,14 @@ export default function DashboardScreen({navigation}: any) {
             <Text style={styles.heroStatLabel}>Trust Standing</Text>
             <View style={styles.heroStatRow}>
               <Text style={[styles.heroStatValue, {color: tier.color}]}>{trustDetail?.standingTier || tier.label}</Text>
-              {trendIcon({size: 13, color: trustScore >= 50 ? Colors.success : Colors.danger})}
+              {/* Rendered as an element, never called as a function: the icon components call
+                  useTheme() internally, so invoking one here would append its hook to this
+                  component's hook list and change the hook order between renders (React would
+                  then throw "change in the order of Hooks" — it did, once trust data arrived and
+                  this line started rendering after the loading early-return). */}
+              {trustScore >= 50
+                ? <Icons.TrendingUp size={13} color={Colors.success} />
+                : <Icons.TrendingDown size={13} color={Colors.danger} />}
             </View>
           </TouchableOpacity>
           <TouchableOpacity style={styles.heroStat} onPress={() => navigation.navigate('Transactions')} activeOpacity={0.7}>

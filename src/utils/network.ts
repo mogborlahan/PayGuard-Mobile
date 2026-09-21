@@ -287,7 +287,12 @@ export async function resolveApiBaseUrl(): Promise<string> {
         resolvedUrl = envUrl;
         return resolvedUrl;
       }
-      console.warn('[Network] Env URL unreachable (' + envUrl + ') — scanning for a working API server…');
+      // Deliberately a log, not a warning. A build-time LAN address going stale is the *expected*
+      // case this path exists for (DHCP moves the host PC), so it happens on every launch on a real
+      // device — as a console.warn it surfaced in LogBox as if something were broken, every time,
+      // while discovery was working exactly as designed. A warning is kept for the case where
+      // discovery genuinely finds nothing.
+      console.log('[Network] Configured API URL unreachable (' + envUrl + ') — looking for one that works…');
     }
 
     // A previously-discovered URL that still works beats re-scanning (covers the
