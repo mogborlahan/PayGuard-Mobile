@@ -51,7 +51,7 @@ export default function ResetPasswordScreen({navigation, route}: any) {
               keep it a free-text field so pasting the emailed code works. */}
           <TextInput style={styles.input} value={code} onChangeText={setCode} placeholder="Paste the code from your email" placeholderTextColor={colors.textMuted} autoCapitalize="none" autoCorrect={false} textContentType="oneTimeCode" accessibilityLabel="Reset code" />
           <Text style={styles.label}>New Password</Text>
-          <PasswordInput style={styles.input} value={newPassword} onChangeText={setNewPassword} placeholder="Min 8 characters" placeholderTextColor={colors.textMuted} accessibilityLabel="New password" />
+          <PasswordInput style={styles.input} value={newPassword} onChangeText={setNewPassword} placeholder="Min 12 characters" placeholderTextColor={colors.textMuted} accessibilityLabel="New password" />
           <Text style={styles.label}>Confirm Password</Text>
           <PasswordInput style={styles.input} value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Re-enter password" placeholderTextColor={colors.textMuted} accessibilityLabel="Confirm password" />
           <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]} onPress={handleReset} disabled={loading} activeOpacity={0.8}

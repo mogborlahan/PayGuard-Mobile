@@ -10,9 +10,16 @@
  */
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import {Polygon, Line, Path} from 'react-native-svg';
+import {Text} from 'react-native';
+import Svg, {Polygon, Line, Path} from 'react-native-svg';
 import {Icons} from '../src/icons';
 import {ThemeProvider} from '../src/context/ThemeContext';
+import {Colors} from '../src/theme';
+import {
+  DEFAULT_ERROR_MESSAGE,
+  NoticeProvider,
+  useNotice,
+} from '../src/context/NoticeContext';
 
 function render(node: React.ReactElement) {
   let tree!: ReactTestRenderer.ReactTestRenderer;
@@ -21,6 +28,26 @@ function render(node: React.ReactElement) {
   });
   return tree;
 }
+
+/** Fires one notice as soon as the provider is mounted, the way a failed action would. */
+function raiseNotice(raise: (notice: ReturnType<typeof useNotice>) => void) {
+  function Probe() {
+    const notice = useNotice();
+    React.useEffect(() => raise(notice), [notice, raise]);
+    return null;
+  }
+  return render(
+    <NoticeProvider>
+      <Probe />
+    </NoticeProvider>,
+  );
+}
+
+const renderedText = (tree: ReactTestRenderer.ReactTestRenderer): string[] =>
+  tree.root
+    .findAllByType(Text)
+    .flatMap(node => node.props.children)
+    .filter((child): child is string => typeof child === 'string');
 
 describe('error icon', () => {
   it('is an octagon with an exclamation mark', () => {
@@ -41,5 +68,38 @@ describe('error icon', () => {
 
   it('no longer ships the unrelatable broken-box icon', () => {
     expect((Icons as Record<string, unknown>).BrokenBox).toBeUndefined();
+  });
+
+  // The icon test above proves the shape exists; this proves the *failure notice* is what renders
+  // it. The two were separate before: the notice could be wired to any icon, and nothing failed.
+  it('is what the error notice renders, with the friendly copy and an OK action', () => {
+    const tree = raiseNotice(notice => notice.error('BVN verification failed'));
+
+    // The octagon carries the message — a warning triangle or a bare "!" in a circle would not
+    // produce a Polygon.
+    expect(tree.root.findAllByType(Polygon)).toHaveLength(1);
+
+    // Drawn at the notice's size, in the danger colour: proves the octagon on screen is the
+    // failure notice's icon and not some other icon that happens to be an octagon.
+    expect(
+      tree.root
+        .findAllByType(Svg)
+        .some(svg => svg.props.width === 96 && svg.props.stroke === Colors.danger),
+    ).toBe(true);
+
+    const text = renderedText(tree);
+    expect(text).toContain('BVN verification failed');
+    expect(text).toContain(DEFAULT_ERROR_MESSAGE);
+    expect(text).toContain('OK');
+
+    ReactTestRenderer.act(() => tree.unmount());
+  });
+
+  it('does not render the octagon for a success notice', () => {
+    const tree = raiseNotice(notice => notice.success('BVN Verified'));
+    expect(tree.root.findAllByType(Polygon)).toHaveLength(0);
+    expect(renderedText(tree)).not.toContain(DEFAULT_ERROR_MESSAGE);
+
+    ReactTestRenderer.act(() => tree.unmount());
   });
 });

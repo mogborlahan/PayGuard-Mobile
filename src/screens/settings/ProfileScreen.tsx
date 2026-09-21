@@ -227,7 +227,9 @@ export default function ProfileScreen({navigation}: any) {
 
   const handleChangePassword = async () => {
     if (!currPwd) { toast.warning('Enter current password'); return; }
-    if (!newPwd || newPwd.length < 8) { toast.warning('New password must be at least 8 characters'); return; }
+    // 12, matching IdentityOptions.Password.RequiredLength — the server rejects 8-11, so the
+    // client must not accept them (that mismatch surfaced as a failed change, not a hint).
+    if (!newPwd || newPwd.length < 12) { toast.warning('New password must be at least 12 characters'); return; }
     if (newPwd !== confirmPwd) { toast.warning('Passwords do not match'); return; }
     setPwdLoading(true);
     const err = await changePassword(currPwd, newPwd);
@@ -586,9 +588,9 @@ export default function ProfileScreen({navigation}: any) {
               <Icons.Lock size={20} color={Colors.accent} />
               <Text style={styles.modalTitle}>Change Password</Text>
             </View>
-            <Text style={styles.modalDesc}>Password must contain: at least 8 characters, 1 uppercase, 1 lowercase, 1 digit, and 1 special character.</Text>
+            <Text style={styles.modalDesc}>Password must contain: at least 12 characters, 1 uppercase, 1 lowercase, 1 digit, and 1 special character.</Text>
             <PasswordInput style={styles.input} value={currPwd} onChangeText={setCurrPwd} placeholder="Current password" placeholderTextColor={colors.textMuted} />
-            <PasswordInput style={[styles.input, {marginTop: Spacing.md}]} value={newPwd} onChangeText={setNewPwd} placeholder="New password (min 8 chars)" placeholderTextColor={colors.textMuted} />
+            <PasswordInput style={[styles.input, {marginTop: Spacing.md}]} value={newPwd} onChangeText={setNewPwd} placeholder="New password (min 12 chars)" placeholderTextColor={colors.textMuted} />
             <PasswordInput style={[styles.input, {marginTop: Spacing.md}]} value={confirmPwd} onChangeText={setConfirmPwd} placeholder="Confirm new password" placeholderTextColor={colors.textMuted} />
             <View style={styles.modalActions}>
               <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setShowPwdModal(false)}><Text style={styles.modalCancelText}>Cancel</Text></TouchableOpacity>
