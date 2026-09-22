@@ -21,7 +21,7 @@ export const trustScoreApi = {
 export const scoreAppealApi = {
   async appeal(eventId: string, reason: string): Promise<void> {
     const client = await getApiClient();
-    await client.post('/api/v1/score-appeal', {eventId, reason});
+    await client.post('/api/v1/trust-score/appeals', {eventId, statement: reason});
   },
 };
 

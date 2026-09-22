@@ -85,7 +85,7 @@ export const escrowApi = {
 
   async getReceipt(id: string): Promise<PaymentReceiptResult> {
     const client = await getApiClient();
-    const {data} = await client.get(`/api/payments/${id}/receipt`);
+    const {data} = await client.get(`/api/v1/payments/${id}/receipt`);
     return data;
   },
 
@@ -221,49 +221,49 @@ export const escrowApi = {
 
   async mockFund(id: string): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post(`/api/mock/${id}/fund`);
+    const {data} = await client.post(`/api/v1/mock/${id}/fund`);
     return data;
   },
 
   async mockDispatch(id: string): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post(`/api/mock/${id}/dispatch`);
+    const {data} = await client.post(`/api/v1/mock/${id}/dispatch`);
     return data;
   },
 
   async mockConfirmDelivery(id: string): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post(`/api/mock/${id}/confirm-delivery`);
+    const {data} = await client.post(`/api/v1/mock/${id}/confirm-delivery`);
     return data;
   },
 
   async mockRelease(id: string): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post(`/api/mock/${id}/release`);
+    const {data} = await client.post(`/api/v1/mock/${id}/release`);
     return data;
   },
 
   async mockDispute(id: string): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post(`/api/mock/${id}/dispute`, { reason: 'Mock test dispute' });
+    const {data} = await client.post(`/api/v1/mock/${id}/dispute`, { reason: 'Mock test dispute' });
     return data;
   },
 
   async mockResolveDispute(id: string, inFavorOf?: string): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post(`/api/mock/${id}/resolve-dispute`, { inFavorOf: inFavorOf || 'buyer' });
+    const {data} = await client.post(`/api/v1/mock/${id}/resolve-dispute`, { inFavorOf: inFavorOf || 'buyer' });
     return data;
   },
 
   async mockReturn(id: string): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post(`/api/mock/${id}/return`);
+    const {data} = await client.post(`/api/v1/mock/${id}/return`);
     return data;
   },
 
   async mockRefund(id: string): Promise<any> {
     const client = await getApiClient();
-    const {data} = await client.post(`/api/mock/${id}/refund`);
+    const {data} = await client.post(`/api/v1/mock/${id}/refund`);
     return data;
   },
 

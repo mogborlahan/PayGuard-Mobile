@@ -18,7 +18,7 @@ export const paymentsApi = {
     callbackUrl?: string;
   }): Promise<PaymentResult> {
     const client = await getApiClient();
-    const {data} = await client.post('/api/payments/initialize', req);
+    const {data} = await client.post('/api/v1/payments/initialize', req);
     return data;
   },
 
@@ -28,14 +28,14 @@ export const paymentsApi = {
    */
   async verify(reference: string): Promise<PaymentResult> {
     const client = await getApiClient();
-    const {data} = await client.post('/api/payments/verify', {reference});
+    const {data} = await client.post('/api/v1/payments/verify', {reference});
     return data;
   },
 
   /** Returns the payment record for a transaction (must belong to caller). */
   async getByTransaction(transactionId: string): Promise<PaymentResult> {
     const client = await getApiClient();
-    const {data} = await client.get(`/api/payments/${transactionId}`);
+    const {data} = await client.get(`/api/v1/payments/${transactionId}`);
     return data;
   },
 
@@ -50,14 +50,14 @@ export const paymentsApi = {
     phone?: string;
   }): Promise<VirtualAccountResult> {
     const client = await getApiClient();
-    const {data} = await client.post('/api/payments/virtual-account/assign', req);
+    const {data} = await client.post('/api/v1/payments/virtual-account/assign', req);
     return data;
   },
 
   /** Returns the buyer's currently active virtual account, if any. */
   async getVirtualAccount(): Promise<VirtualAccountResult> {
     const client = await getApiClient();
-    const {data} = await client.get('/api/payments/virtual-account');
+    const {data} = await client.get('/api/v1/payments/virtual-account');
     return data;
   },
 };
