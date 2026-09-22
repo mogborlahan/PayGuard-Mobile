@@ -33,7 +33,10 @@ function render(node: React.ReactElement) {
 function raiseNotice(raise: (notice: ReturnType<typeof useNotice>) => void) {
   function Probe() {
     const notice = useNotice();
-    React.useEffect(() => raise(notice), [notice, raise]);
+    // `raise` is an outer-scope value (not a valid dependency) and `notice` is stable for the
+    // provider's lifetime, so this fires exactly once — which is all the probe needs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    React.useEffect(() => raise(notice), [notice]);
     return null;
   }
   return render(
