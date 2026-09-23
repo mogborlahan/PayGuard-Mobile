@@ -1,5 +1,5 @@
 import React from 'react';
-import {View, Text, StyleSheet, ScrollView, TouchableOpacity, Linking} from 'react-native';
+import {View, Text, Image, StyleSheet, ScrollView, TouchableOpacity, Linking} from 'react-native';
 import {Colors, Spacing, FontSize, Radius, FontFamily, Shadow, type ThemeTokens} from '../../theme';
 import {useThemedStyles} from '../../theme/useThemedStyles';
 import {SUPPORT_EMAIL, SUPPORT_URL} from '../../config';
@@ -15,9 +15,7 @@ export default function AboutScreen({navigation}: any) {
       </TouchableOpacity>
 
       <View style={styles.brandSection}>
-        <View style={styles.logo}>
-          <Text style={styles.logoText}>pg</Text>
-        </View>
+        <Image source={require('../../../assets/icon.png')} style={styles.logo} accessibilityLabel="PayGuard" />
         <Text style={styles.appName}>payguard</Text>
         <Text style={styles.tagline}>"Pay First Without Risk"</Text>
         <Text style={styles.version}>Version 2.0.0</Text>
@@ -75,10 +73,8 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceHover,
     justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.lg},
   brandSection: {alignItems: 'center', marginBottom: Spacing['3xl']},
-  logo: {width: 72, height: 72, borderRadius: Radius.xl, backgroundColor: Colors.accent,
-    justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.md,
+  logo: {width: 72, height: 72, borderRadius: 36, marginBottom: Spacing.md,
     ...Shadow.md},
-  logoText: {color: colors.onAccent, fontSize: 30, fontFamily: FontFamily.brand},
   appName: {fontSize: FontSize['6xl'], color: Colors.accent, letterSpacing: 0.5,
     marginBottom: 6, fontFamily: FontFamily.brand},
   tagline: {fontSize: FontSize.md, color: colors.textSecondary, fontStyle: 'italic',

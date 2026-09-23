@@ -1,6 +1,6 @@
 import React, {useState} from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet,
+  View, Text, Image, TextInput, TouchableOpacity, StyleSheet,
   KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator,
 } from 'react-native';
 import {useAuth} from '../../context/AuthContext';
@@ -44,9 +44,7 @@ export default function LoginScreen({navigation, route}: any) {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.brand}>
-          <View style={styles.logo}>
-            <Text style={styles.logoText}>pg</Text>
-          </View>
+          <Image source={require('../../../assets/icon.png')} style={styles.logo} accessibilityLabel="PayGuard" />
           <Text style={styles.brandName}>payguard</Text>
           <Text style={styles.tagline}>Secure Escrow Payments</Text>
         </View>
@@ -137,13 +135,7 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   brand: {alignItems: 'center', marginBottom: Spacing['3xl']},
   logo: {
     width: 48, height: 48, borderRadius: Radius.sm,
-    backgroundColor: Colors.accent, justifyContent: 'center', alignItems: 'center',
     marginBottom: Spacing.md,
-  },
-  logoText: {
-    color: colors.onAccent,
-    fontSize: FontSize['2xl'],
-    fontFamily: FontFamily.brand,
   },
   brandName: {
     fontSize: FontSize['4xl'],
