@@ -826,12 +826,9 @@ export default function TransactionDetailScreen({route, navigation}: any) {
                 <Text style={styles.dispatchCodeHint}>
                   Enter the 6-digit code the rider read to you from the dispatch call.
                 </Text>
-                {deliveryRecord!.sellerPin && (
-                  <View style={styles.codeHintRow}>
-                    <Text style={styles.codeHintLabel}>Expected code:</Text>
-                    <Text style={styles.codeHintValue}>{deliveryRecord!.sellerPin}</Text>
-                  </View>
-                )}
+                <Text style={styles.dispatchCodeAssurance}>
+                  PayGuard never shows the code here. Enter only the digits the rider read aloud on the call.
+                </Text>
               </>
             )}
             <TextInput
@@ -877,12 +874,9 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             <Text style={styles.dispatchCodeHint}>
               Enter the 6-digit code the rider read out to you in person.
             </Text>
-            {deliveryRecord!.buyerPin && (
-              <View style={styles.codeHintRow}>
-                <Text style={styles.codeHintLabel}>Expected code:</Text>
-                <Text style={[styles.codeHintValue, {color: Colors.success}]}>{deliveryRecord!.buyerPin}</Text>
-              </View>
-            )}
+            <Text style={styles.dispatchCodeAssurance}>
+              PayGuard never shows the code here. Give the rider these digits in person, then enter what they read back.
+            </Text>
             <TextInput
               style={[styles.input, {fontSize: FontSize['4xl'], letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
               value={deliveryPin}
@@ -1521,24 +1515,10 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
     fontWeight: '600',
     textDecorationLine: 'underline',
   },
-  codeHintRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    backgroundColor: colors.bgSecondary,
-    borderRadius: Radius.md,
-    padding: Spacing.md,
-  },
-  codeHintLabel: {
+  dispatchCodeAssurance: {
     fontSize: FontSize.xs,
     color: colors.textMuted,
-  },
-  codeHintValue: {
-    fontSize: FontSize['2xl'],
-    fontWeight: '700',
-    color: Colors.accent,
-    fontFamily: 'monospace',
-    letterSpacing: 4,
+    marginTop: -Spacing.xs,
   },
   // Dispatch form styles
   dispatchForm: {
