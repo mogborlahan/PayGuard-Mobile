@@ -14,7 +14,7 @@ export function ConnectivityBanner() {
 
   return (
     <View style={styles.container} accessible accessibilityLiveRegion="polite">
-      <Text style={styles.icon}></Text>
+      <Text style={styles.icon} />
       <Text style={styles.text}>You are offline. Some features may be unavailable.</Text>
     </View>
   );
@@ -35,7 +35,7 @@ export function OfflineBanner({
 
   return (
     <View style={styles.container} accessible accessibilityLiveRegion="polite">
-      <Text style={styles.icon}></Text>
+      <Text style={styles.icon} />
       <Text style={styles.text}>You are offline. Some features may be unavailable.</Text>
       {onRetry && (
         <TouchableOpacity style={styles.retryBtn} onPress={onRetry} activeOpacity={0.7}

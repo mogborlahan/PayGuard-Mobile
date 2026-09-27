@@ -120,23 +120,25 @@ describe('AcceptanceContractScreen', () => {
     });
   });
 
-  it('never prints the API host on the status pill', async () => {
+  it('never prints the API host anywhere on the screen', async () => {
     // This screen sits in front of account creation, so a raw internal address ("10.0.2.2:5001",
     // "192.168.0.160:5001") would hand the backend's address to anyone who taps Register, while
-    // telling the user nothing they can act on.
+    // telling the user nothing they can act on. The old connectivity pill leaked it; the pill is
+    // gone now, and no text on the screen may show it instead.
     const {tree} = renderContract();
     await ReactTestRenderer.act(async () => {});
 
-    const pill = tree.root.findByProps({testID: 'acceptance-contract-net-status'});
-    const shown = pill
+    const shown = tree.root
       .findAll((n: any) => n.type === Text && typeof n.props.children === 'string')
       .map((n: any) => n.props.children as string)
       .join(' ');
 
-    expect(shown).toContain('Connected');
     expect(shown).not.toMatch(/localhost|127\.0\.0\.1|10\.0\.2\.2/);
     expect(shown).not.toMatch(/\d{1,3}(\.\d{1,3}){3}/);
     expect(shown).not.toMatch(/:\d{4}/);
+
+    // The connectivity signal was removed from this screen entirely.
+    expect(tree.root.findAllByProps({testID: 'acceptance-contract-net-status'})).toHaveLength(0);
 
     ReactTestRenderer.act(() => {
       tree.unmount();
