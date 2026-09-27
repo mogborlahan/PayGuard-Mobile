@@ -127,6 +127,79 @@ export function dismissLockdown() {
 }
 
 /**
+ * Whether this environment serves mock endpoints, per the server's
+ * `GET /api/v1/mockcapability/status`. Defaults to false: a client that has not asked
+ * the server yet must render no mock controls.
+ *
+ * This is a capability, not an authorisation check. The server's `[MockOnly]` filter is
+ * the security control; this is the UI half, and the safe direction for the UI half to
+ * fail is "hide everything". So an unreachable endpoint, a non-OK status, a malformed
+ * body or a missing field all leave this false.
+ */
+let mockCapabilityEnabled = false;
+const mockCapabilityListeners = new Set<(enabled: boolean) => void>();
+
+export function isMockCapabilityEnabled(): boolean {
+  return mockCapabilityEnabled;
+}
+
+export function setMockCapabilityEnabled(enabled: boolean): void {
+  const next = enabled === true;
+  if (next === mockCapabilityEnabled) return;
+  mockCapabilityEnabled = next;
+  mockCapabilityListeners.forEach(l => l(next));
+}
+
+/**
+ * Subscribes to capability changes so a screen rendered before the probe resolved
+ * re-renders once it has. Returns the unsubscribe function.
+ */
+export function onMockCapabilityChange(listener: (enabled: boolean) => void): () => void {
+  mockCapabilityListeners.add(listener);
+  return () => {
+    mockCapabilityListeners.delete(listener);
+  };
+}
+
+/**
+ * Resolves the mock capability from the server.
+ *
+ * Deliberately uses bare axios rather than the shared client, for the same reason as
+ * {@link fetchLockdownStatus}: the shared response interceptor clears auth state on a
+ * 401, and this must be callable before a session exists — it gates the login screen's
+ * descendants, and a capability probe must never be the thing that logs a user out.
+ */
+export async function fetchMockCapability(): Promise<boolean> {
+  try {
+    const baseUrl = await resolveApiBaseUrl();
+    const res = await axios.get(`${baseUrl}/api/v1/mockcapability/status`, {
+      timeout: 8_000,
+      headers: {Accept: 'application/json', 'Cache-Control': 'no-cache'},
+    });
+
+    const data = res?.data;
+    // Never infer "mock is available" from something that isn't the status payload.
+    if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+      return false;
+    }
+
+    return data.enabled === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Fetches the capability and publishes it. Returns the resolved value so the caller can
+ * await it before its first render and avoid a frame of mock controls appearing.
+ */
+export async function refreshMockCapability(): Promise<boolean> {
+  const enabled = await fetchMockCapability();
+  setMockCapabilityEnabled(enabled);
+  return enabled;
+}
+
+/**
  * Reads the server's lockdown state from `GET /api/v1/system/lockdown`.
  * Returns null when it cannot be determined — an unreachable status endpoint proves
  * nothing, so the caller keeps whatever state it already has.

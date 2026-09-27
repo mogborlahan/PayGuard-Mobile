@@ -6,11 +6,21 @@ import {Colors, Spacing, FontSize, Radius, type ThemeTokens} from '../theme';
 import {useThemedStyles} from '../theme/useThemedStyles';
 import {useToast} from '../context/ToastContext';
 import {escrowApi} from '../api/escrow';
+import {useMockCapability} from '../hooks/useMockCapability';
 import {Icons} from '../icons';
 
 type WizardStep = 'role' | 'configure' | 'fund' | 'dispatch' | 'confirm' | 'release' | 'dispute' | 'resolve' | 'return' | 'refund' | 'done';
 
-export default function MockFlowScreen({navigation}: any) {
+/**
+ * The wizard body. Only ever mounted by {@link MockFlowScreen}, which refuses to render
+ * it unless the server advertises mock capability and this is a development build.
+ *
+ * Kept as a separate component so the guard is a render boundary, not a pile of
+ * conditionals inside the flow: when the guard fails, none of the handlers below are
+ * ever attached to a mounted element, so the hardcoded `handoffPhotoUrl: ''`,
+ * `informalAcknowledged: true` and fixed PINs cannot be reached (DD-02).
+ */
+function MockFlowWizard({navigation}: any) {
   const toast = useToast();
   const styles = useThemedStyles(makeStyles);
   const [step, setStep] = useState<WizardStep | null>(null);
@@ -139,7 +149,7 @@ export default function MockFlowScreen({navigation}: any) {
           <Text style={styles.cardIcon}>✓</Text>
           <Text style={styles.cardTitle}>Happy Path</Text>
           <Text style={styles.cardDesc}>Create → Fund → Dispatch → Confirm → Release</Text>
-          {running && <ActivityIndicator color={Colors.accent} style={{marginTop: 8}}
+          {running && <ActivityIndicator color={Colors.accent} style={styles.MarginTop}
             accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />}
         </TouchableOpacity>
         <TouchableOpacity style={styles.card} onPress={runDisputePath} disabled={running} activeOpacity={0.8}
@@ -148,7 +158,7 @@ export default function MockFlowScreen({navigation}: any) {
           <Text style={styles.cardIcon}>⚖️</Text>
           <Text style={styles.cardTitle}>Dispute Path</Text>
           <Text style={styles.cardDesc}>Create → Fund → Dispatch → Confirm → Dispute → Resolve → Return → Refund</Text>
-          {running && <ActivityIndicator color={Colors.accent} style={{marginTop: 8}}
+          {running && <ActivityIndicator color={Colors.accent} style={styles.MarginTop2}
             accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />}
         </TouchableOpacity>
 
@@ -178,6 +188,8 @@ export default function MockFlowScreen({navigation}: any) {
 }
 
 const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  MarginTop: { marginTop: 8 },
+  MarginTop2: { marginTop: 8 },
   container: {flex: 1, backgroundColor: colors.bg},
   header: {padding: Spacing.xl, paddingBottom: Spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border},
   backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceHover,
@@ -214,3 +226,36 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   buttonText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize.xl,
     textAlign: 'center',},
 });
+
+/**
+ * Guarded entry point for the mock wizard.
+ *
+ * Two conditions, both required: a development build, and a server that advertises mock
+ * capability. `MainTabs` already declines to register this screen without the capability
+ * — this is the second lock, for the paths that bypass nav registration (a stale deep
+ * link, a restored navigation state, a future screen that imports it directly).
+ *
+ * `__DEV__` is checked first and unconditionally: a release bundle must not be able to
+ * reach this body even if the server is misconfigured to advertise mock capability.
+ */
+export default function MockFlowScreen({navigation}: any) {
+  const mockEnabled = useMockCapability();
+  const styles = useThemedStyles(makeStyles);
+
+  if (!__DEV__ || !mockEnabled) {
+    return (
+      <View style={styles.resultsContainer}>
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Mock flow unavailable</Text>
+          <Text style={styles.cardDesc}>
+            The end-to-end mock flow is only available in development builds on an
+            environment that serves mock endpoints. No test data was created and no
+            action was taken.
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  return <MockFlowWizard navigation={navigation} />;
+}

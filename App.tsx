@@ -1,7 +1,7 @@
 /**
  * PayGuard Mobile — React Native Escrow App
  */
-import React from 'react';
+import React, {useEffect} from 'react';
 import {StatusBar} from 'react-native';
 import {useFonts} from 'expo-font';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
@@ -10,10 +10,20 @@ import {ToastProvider} from './src/context/ToastContext';
 import {NoticeProvider} from './src/context/NoticeContext';
 import {SignalRProvider} from './src/context/SignalRContext';
 import {ThemeProvider, useTheme} from './src/context/ThemeContext';
+import {refreshMockCapability} from './src/api/client';
 import RootNavigator from './src/navigation/RootNavigator';
 
 function AppContent() {
   const {isDark, colors} = useTheme();
+
+  // Ask the server once whether this environment serves mock endpoints, so the mock
+  // surfaces can be hidden in a release build. Fail-closed: until this resolves — and
+  // if it never does — the capability is false and no mock control renders. Rendering
+  // is deliberately not gated on it, so a slow or unreachable probe delays nothing.
+  useEffect(() => {
+    refreshMockCapability().catch(() => undefined);
+  }, []);
+
   return (
     <>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />

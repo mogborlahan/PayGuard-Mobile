@@ -38,6 +38,7 @@ import SettingsScreen from '../screens/settings/SettingsScreen';
 import ProfileScreen from '../screens/settings/ProfileScreen';
 import TrustScoreScreen from '../screens/TrustScoreScreen';
 import MockFlowScreen from '../screens/MockFlowScreen';
+import {useMockCapability} from '../hooks/useMockCapability';
 import AboutScreen from '../screens/about/AboutScreen';
 import NotFoundScreen from '../screens/NotFoundScreen';
 
@@ -66,6 +67,10 @@ function DisputeStackScreen() {
 }
 
 function MoreStackScreen() {
+  // A scripted money-moving wizard has no place in a store build: it fabricates a
+  // consent record and skips every dispatch guard (DD-02). The server capability flag
+  // decides whether it is registered at all — false until the server says otherwise.
+  const mockEnabled = useMockCapability();
   return (
     <MoreStack.Navigator id="MoreStack" screenOptions={{headerShown: false}}>
       <MoreStack.Screen name="MoreMenu" component={MoreMenuScreen} />
@@ -78,7 +83,7 @@ function MoreStackScreen() {
       <MoreStack.Screen name="Settings" component={SettingsScreen} />
       <MoreStack.Screen name="Profile" component={ProfileScreen} />
       <MoreStack.Screen name="TrustScore" component={TrustScoreScreen} />
-      <MoreStack.Screen name="MockFlow" component={MockFlowScreen} />
+      {mockEnabled ? <MoreStack.Screen name="MockFlow" component={MockFlowScreen} /> : null}
       <MoreStack.Screen name="About" component={AboutScreen} />
       <MoreStack.Screen name="NotFound" component={NotFoundScreen} />
     </MoreStack.Navigator>
@@ -90,17 +95,20 @@ function MoreStackScreen() {
 // Same-util as the FAB; context-aware (MoreMenuScreen's stack navigation vs
 // the tab-level navigation object) via resetMoreStackTo.
 function MoreMenuScreen({navigation}: any) {
-  // Mock Flow creates escrows — hidden for buyers (escrow creation is seller-only).
+  // Mock Flow creates escrows — hidden for buyers (escrow creation is seller-only), and
+  // hidden entirely unless the server advertises mock capability.
   const {activeRole} = useAuth();
   const isBuyer = activeRole === 'Buyer';
+  const mockEnabled = useMockCapability();
   const styles = useThemedStyles(makeMoreStyles);
 
   const menuItems = [
     {title: 'Trust Profile', route: 'TrustScore'},
     {title: 'Delegations', route: 'Delegations'},
     {title: 'KYC Verification', route: 'Kyc'},
-    // Mock Flow creates escrows — hidden for buyers (escrow creation is seller-only).
-    ...(isBuyer ? [] : [{title: 'Mock Flow (E2E)', route: 'MockFlow'}]),
+    // Mock Flow creates escrows — hidden for buyers (escrow creation is seller-only)
+    // and for any environment that does not serve mock endpoints.
+    ...(isBuyer || !mockEnabled ? [] : [{title: 'Mock Flow (E2E)', route: 'MockFlow'}]),
     {title: 'Notifications', route: 'Notifications'},
     {title: 'Settings', route: 'Settings'},
     {title: 'About', route: 'About'},
@@ -259,7 +267,7 @@ function FloatingTabBar({state, navigation}: any) {
 
       {/* FAB cluster anchored bottom-right; the App-level SafeAreaView 'bottom'
           edge already keeps it off the home indicator */}
-      <View style={[fabStyles.cluster, {paddingBottom: 16}]} pointerEvents="box-none">
+      <View style={[fabStyles.cluster, fabStyles.clusterBottom]} pointerEvents="box-none">
         {/* Revealed items */}
         <Animated.View
           style={[fabStyles.items, {opacity: itemOpacity, transform: [{translateY: itemTranslate}]}]}
@@ -318,6 +326,7 @@ function FloatingTabBar({state, navigation}: any) {
 }
 
 const fabStyles = StyleSheet.create({
+  clusterBottom: {paddingBottom: 16},
   wrap: {
     position: 'absolute',
     top: 0,
@@ -420,6 +429,10 @@ export default function MainTabs() {
       // Android back at a tab root returns to the previously viewed tab (not the
       // first route / app exit), so "previous screen" stays reachable everywhere.
       backBehavior="history"
+      // bottom-tabs CALLS `tabBar(props)` directly (BottomTabView), so it must stay a
+      // render function returning an element — passing the component type breaks hooks.
+      // The eslint rule's suggestion (pass the component itself) doesn't fit this API.
+      // eslint-disable-next-line react/no-unstable-nested-components
       tabBar={props => <FloatingTabBar {...props} />}>
       <Tab.Screen name="Home" component={DashboardScreen} />
       <Tab.Screen name="Transactions" component={TransactionStackScreen} />

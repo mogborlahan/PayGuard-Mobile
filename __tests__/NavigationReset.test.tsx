@@ -46,6 +46,17 @@ jest.mock('../src/context/ToastContext', () => ({
   useToast: () => ({show: jest.fn(), success: jest.fn(), error: jest.fn(), warning: jest.fn()}),
 }));
 
+// ── Mock-capability mock ─────────────────────────────────────────────
+// The More menu only offers Mock Flow when the server advertises mock capability
+// (DD-T02/DD-03 hardening). These tests are about navigation mechanics for a
+// development surface, so they default to enabled; the gate itself is asserted in
+// its own describe below, which flips this to false.
+const mockUseMockCapability = jest.fn(() => true);
+
+jest.mock('../src/hooks/useMockCapability', () => ({
+  useMockCapability: () => mockUseMockCapability(),
+}));
+
 // ── Screen stubs: render their own name so we can assert active screens ──
 function mockScreenStub(name: string) {
   const React = require('react');
@@ -364,5 +375,64 @@ describe('More menu items — reset stack so back lands on the menu root', () =>
     pressMoreMenuItem('KYC Verification');
     await flush();
     expect(nestedNames('More')).toEqual(['MoreMenu', 'Kyc']);
+  });
+});
+
+describe('Mock capability gate — Mock Flow is absent when the server does not advertise it', () => {
+  beforeAll(async () => {
+    mockUseMockCapability.mockReturnValue(false);
+    await renderApp();
+  });
+
+  afterAll(() => {
+    mockUseMockCapability.mockReturnValue(true);
+  });
+
+  afterEach(async () => {
+    await flush();
+  });
+
+  // Collect every string rendered anywhere in the tree, so "the item is not there" is
+  // asserted against what the user can actually see rather than against internals.
+  function renderedTexts(): string[] {
+    const out: string[] = [];
+    const walk = (node: any) => {
+      if (node == null) return;
+      if (typeof node === 'string') {
+        out.push(node);
+        return;
+      }
+      if (Array.isArray(node)) {
+        node.forEach(walk);
+        return;
+      }
+      if (node.children) node.children.forEach(walk);
+    };
+    walk(tree!.toJSON());
+    return out;
+  }
+
+  it('does not offer the Mock Flow menu entry', async () => {
+    ReactTestRenderer.act(() => {
+      navRef.navigate('More', {screen: 'MoreMenu', pop: true});
+    });
+    await flush();
+
+    const texts = renderedTexts();
+    expect(texts).not.toContain('Mock Flow (E2E)');
+    // A neighbouring, always-present entry proves the menu rendered at all — so the
+    // assertion above is about this item specifically, not an empty screen.
+    expect(texts).toContain('KYC Verification');
+  });
+
+  it('does not register the MockFlow route, so it cannot be navigated to', async () => {
+    ReactTestRenderer.act(() => {
+      navRef.navigate('More', {screen: 'MockFlow'});
+    });
+    await flush();
+
+    // Navigation to an unregistered screen is a no-op: the stack stays at its root
+    // rather than mounting the wizard.
+    expect(nestedNames('More')).toEqual(['MoreMenu']);
   });
 });

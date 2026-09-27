@@ -16,6 +16,7 @@ import {useThemedStyles} from '../../theme/useThemedStyles';
 import {parseDescription, progressFor, sameUser, isRefundedTxn, sellerPayout} from '../../utils/transaction';
 import {useAuth} from '../../context/AuthContext';
 import {useNotice} from '../../context/NoticeContext';
+import {useMockCapability} from '../../hooks/useMockCapability';
 
 const stageDefs = [
   {key: 'Created', label: 'Created'},
@@ -563,21 +564,32 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   };
 
   // ── Mock Actions ─────────────────────────────────────────────────
+  // Three conditions, all required: the server advertises mock capability, this is a
+  // development build, and the transaction is not an archived refund. Previously the
+  // only gate was `!isRefunded`, so a production user was offered one-click controls
+  // that move real escrow state — M-Dispatch skips the dispatch form entirely and
+  // M-Confirm completes delivery with no IVR verification (DD-01).
   const [showMockActions, setShowMockActions] = useState(false);
+  const mockEnabled = useMockCapability();
+  const mockActionsVisible = __DEV__ && mockEnabled && !isRefunded;
 
   const handleMockFund = async () => {
+    if (!mockActionsVisible) return;
     handleAction(() => escrowApi.mockFund(id), 'Mock fund complete!');
   };
 
   const handleMockDispatch = async () => {
+    if (!mockActionsVisible) return;
     handleAction(() => escrowApi.mockDispatch(id), 'Mock dispatch complete!');
   };
 
   const handleMockConfirmDelivery = async () => {
+    if (!mockActionsVisible) return;
     handleAction(() => escrowApi.mockConfirmDelivery(id), 'Mock delivery confirmed!');
   };
 
   const handleMockRelease = async () => {
+    if (!mockActionsVisible) return;
     handleAction(() => escrowApi.mockRelease(id), 'Mock release complete!');
   };
 
@@ -633,8 +645,8 @@ export default function TransactionDetailScreen({route, navigation}: any) {
     const terminalColor = effStatus === 'Disputed' ? Colors.danger : effStatus === 'UnderReview' ? Colors.warning : colors.textMuted;
 
     return (
-      <View style={{position:'relative', paddingLeft: 28}}>
-        <View style={{position:'absolute', left: 11, top: 10, bottom: 10, width: 2, backgroundColor: colors.border, borderRadius: 1}} />
+      <View style={styles.Position}>
+        <View style={styles.stageSpine} />
 
         {stageDefs.map((s, i) => {
           const isCompleted = i < currentIdx;
@@ -646,24 +658,23 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           const dotBg = isCompleted ? Colors.success : isActive ? Colors.warning : colors.surface;
           const titleColor = isCompleted ? Colors.success : isActive ? Colors.warning : colors.textMuted;
           const dotSize = isActive ? 14 : 12;
+          const dotRadius = dotSize / 2;
           const eventTime = getEventTime(s.key, txn);
 
           return (
-            <View key={s.key} style={{paddingBottom: 20, position:'relative'}}>
-              <View style={{
-                position:'absolute', left: -22, top: 3,
-                width: dotSize, height: dotSize, borderRadius: dotSize/2,
-                backgroundColor: dotBg, borderWidth: 2, borderColor: dotColor,
-                alignItems:'center', justifyContent:'center',
-                ...(isActive ? {shadowColor: Colors.warning, shadowOffset: {width:0,height:0}, shadowOpacity:0.5, shadowRadius: 6, elevation: 6} : {}),
-              }}>
-                {isCompleted ? <View style={{width:6,height:6,borderRadius:3,backgroundColor:'#fff'}} /> : null}
+            <View key={s.key} style={styles.PaddingBottom}>
+              <View style={[
+                styles.stageDot,
+                {width: dotSize, height: dotSize, borderRadius: dotRadius, backgroundColor: dotBg, borderColor: dotColor},
+                ...(isActive ? [styles.stageDotActiveShadow] : []),
+              ]}>
+                {isCompleted ? <View style={styles.Width} /> : null}
               </View>
-              <View style={{paddingLeft: 4}}>
-                <Text style={{fontSize: FontSize.md, fontWeight: '600', color: titleColor}}>{s.label}</Text>
-                {eventTime ? <Text style={{fontSize: FontSize.xs2, color: colors.textMuted, marginTop: 1}}>{eventTime}</Text> : null}
+              <View style={styles.PaddingLeft}>
+                <Text style={[styles.stageTitle, {color: titleColor}]}>{s.label}</Text>
+                {eventTime ? <Text style={styles.stageTime}>{eventTime}</Text> : null}
                 {getStageDesc(s.key, isCompleted, isActive) ? (
-                  <Text style={{fontSize: FontSize.xs, color: colors.textMuted, lineHeight: 16, marginTop: 2}}>
+                  <Text style={styles.stageDesc}>
                     {getStageDesc(s.key, isCompleted, isActive)}
                   </Text>
                 ) : null}
@@ -673,17 +684,15 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         })}
 
         {isTerminal ? (
-          <View style={{paddingBottom: 0, position:'relative'}}>
-            <View style={{position:'absolute', left: -22, top: 3, width: 12, height: 12, borderRadius: 6,
-              backgroundColor: terminalColor, borderWidth: 2, borderColor: terminalColor,
-              alignItems:'center', justifyContent:'center'}}>
-              <View style={{width:6,height:2,backgroundColor:'#fff',borderRadius:1}} />
+          <View style={styles.PaddingBottom2}>
+            <View style={[styles.stageDotTerminal, {backgroundColor: terminalColor, borderColor: terminalColor}]}>
+              <View style={styles.Width2} />
             </View>
-            <View style={{paddingLeft: 4}}>
-              <Text style={{fontSize: FontSize.md, fontWeight: '600', color: terminalColor}}>
+            <View style={styles.PaddingLeft2}>
+              <Text style={[styles.stageTitle, {color: terminalColor}]}>
                 {effStatus === 'Disputed' ? 'Disputed' : effStatus === 'UnderReview' ? 'Under Review' : effStatus}
               </Text>
-              <Text style={{fontSize: FontSize.xs, color: colors.textMuted, marginTop: 2}}>
+              <Text style={styles.stageDescTerminal}>
                 {effStatus === 'Disputed' ? 'A dispute has been opened' : effStatus === 'UnderReview' ? 'Dispute under admin review — funds remain held' : 'Transaction ' + effStatus.toLowerCase()}
               </Text>
             </View>
@@ -727,7 +736,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           <View style={[styles.refundBannerIcon, refundFailed && styles.refundBannerIconDanger]}>
             <Icons.Shield size={16} color={refundFailed ? Colors.warning : Colors.success} />
           </View>
-          <View style={{flex: 1}}>
+          <View style={styles.Flex}>
             <Text style={[styles.refundBannerTitle, {color: refundFailed ? Colors.warning : Colors.success}]}>
               {refundTitle}
             </Text>
@@ -832,7 +841,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
               </>
             )}
             <TextInput
-              style={[styles.input, {fontSize: FontSize['4xl'], letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
+              style={[styles.input, styles.otpInput]}
               value={dispatchCodeDigits}
               onChangeText={setDispatchCodeDigits}
               placeholder="000000"
@@ -878,7 +887,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
               PayGuard never shows the code here. Give the rider these digits in person, then enter what they read back.
             </Text>
             <TextInput
-              style={[styles.input, {fontSize: FontSize['4xl'], letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
+              style={[styles.input, styles.otpInput]}
               value={deliveryPin}
               onChangeText={setDeliveryPin}
               placeholder="000000"
@@ -1138,10 +1147,10 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         {showReturnPinForm && (
           <View style={styles.dispatchForm}>
             <Text style={styles.dispatchTitle}>Confirm Return Receipt</Text>
-            <Text style={{color: colors.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md}}>
+            <Text style={styles.otpHintText}>
               Enter the 6-digit return PIN you received from the buyer.
             </Text>
-            <TextInput style={[styles.input, {fontSize: FontSize['4xl'], letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'}]}
+            <TextInput style={[styles.input, styles.otpInput]}
               value={returnPin} onChangeText={setReturnPin}
               placeholder="000000" maxLength={6} keyboardType="number-pad"
               placeholderTextColor={colors.textMuted} />
@@ -1166,8 +1175,8 @@ export default function TransactionDetailScreen({route, navigation}: any) {
       </View>
       )}
 
-      {/* ── Mock Actions (testing shortcuts) — hidden for archived refunds ── */}
-      {!isRefunded && (
+      {/* ── Mock Actions (testing shortcuts) — dev builds on a mock-capable server only ── */}
+      {mockActionsVisible && (
       <>
       <TouchableOpacity
         style={styles.mockToggle}
@@ -1400,6 +1409,24 @@ export default function TransactionDetailScreen({route, navigation}: any) {
 }
 
 const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  Position: { position:'relative', paddingLeft: 28 },
+  stageSpine: {position:'absolute', left: 11, top: 10, bottom: 10, width: 2, backgroundColor: colors.border, borderRadius: 1},
+  stageDot: {position:'absolute', left: -22, top: 3, borderWidth: 2, alignItems:'center', justifyContent:'center'},
+  stageDotActiveShadow: {shadowColor: Colors.warning, shadowOffset: {width:0,height:0}, shadowOpacity:0.5, shadowRadius: 6, elevation: 6},
+  stageDotTerminal: {position:'absolute', left: -22, top: 3, width: 12, height: 12, borderRadius: 6, borderWidth: 2, alignItems:'center', justifyContent:'center'},
+  stageTitle: {fontSize: FontSize.md, fontWeight: '600'},
+  stageTime: {fontSize: FontSize.xs2, color: colors.textMuted, marginTop: 1},
+  stageDesc: {fontSize: FontSize.xs, color: colors.textMuted, lineHeight: 16, marginTop: 2},
+  stageDescTerminal: {fontSize: FontSize.xs, color: colors.textMuted, marginTop: 2},
+  otpInput: {fontSize: FontSize['4xl'], letterSpacing: 8, textAlign: 'center', fontFamily: 'monospace'},
+  otpHintText: {color: colors.textSecondary, fontSize: FontSize.sm, marginBottom: Spacing.md},
+  PaddingBottom: { paddingBottom: 20, position:'relative' },
+  Width: { width:6,height:6,borderRadius:3,backgroundColor:'#fff' },
+  PaddingLeft: { paddingLeft: 4 },
+  PaddingBottom2: { paddingBottom: 0, position:'relative' },
+  Width2: { width:6,height:2,backgroundColor:'#fff',borderRadius:1 },
+  PaddingLeft2: { paddingLeft: 4 },
+  Flex: { flex: 1 },
   container: {flex: 1, backgroundColor: colors.bg},
   content: {padding: Spacing.lg, paddingBottom: 100},
   backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceHover,
