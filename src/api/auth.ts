@@ -95,9 +95,15 @@ export const authApi = {
     // or profile refresh would leave user.userId undefined and silently flip every
     // transaction to the wrong role. Map it once here; also map the seller escrow id
     // (`escrowId` -> `kycEscrowId`) so the dashboard KYC tile never goes stale.
+    //
+    // The profile DTO serializes the phone as `phoneNumber` (UserProfileResult.PhoneNumber) while
+    // the mobile contract is `phone` — without this mapping the verified number never reached the
+    // UI, so Profile showed "Not provided" and the step-up destination had nothing to mask, even
+    // though the number was verified during registration.
     return {
       ...data,
       userId: data?.userId || data?.id || undefined,
+      phone: data?.phone || data?.phoneNumber || undefined,
       kycEscrowId: data?.kycEscrowId || data?.escrowId || undefined,
       credentialVersion: data?.credentialVersion ?? 1,
       // The backend serializes UserProfileResult.KYCStatus as `kycStatus`, but map

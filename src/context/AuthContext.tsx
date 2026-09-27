@@ -203,6 +203,15 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
         return 'Admin accounts cannot access this app. Please use the Admin Web Portal instead.';
       }
       await persistAuthData(res);
+      // The setup-credentials response carries only identity basics, so the phone
+      // the user just verified would be missing until the next cold start (the
+      // profile fetch in restoreSession). Hydrate the full profile here so the
+      // verified phone number is applied everywhere immediately — Profile,
+      // payments, and the step-up OTP destination.
+      try {
+        const profile = await authApi.getProfile();
+        setUser(prev => (prev ? {...prev, ...profile, activeRole: prev.activeRole} : prev));
+      } catch {}
       return null;
     } catch (err: any) {
       return getErrorMessage(err) || 'Account setup failed';
