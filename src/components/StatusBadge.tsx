@@ -3,6 +3,7 @@ import {View, Text, StyleSheet} from 'react-native';
 import {Colors, Radius, FontSize, type ThemeTokens} from '../theme';
 import {useTheme} from '../context/ThemeContext';
 import {Icons, IconName} from '../icons';
+import {statusToneFor} from '../constants/statusTones';
 
 interface Props {
   /**
@@ -32,61 +33,35 @@ function humanize(status: string | null | undefined): string {
 //   red    = dispute / failed      (AlertTriangle / XCircle)
 //   gray   = archived / cancelled  (XCircle)
 // The icon dot pairs with color so statuses never rely on color alone.
+//
+// The table itself is generated (src/constants/statusTones.ts, from
+// config/delivery-status-tones.json) so this badge, the web app and both admin surfaces
+// cannot each invent their own answer for a status. The token *names* in the table are
+// resolved against the active theme here, which is what makes them work in dark mode.
 type StatusConfig = {bg: string; text: string; icon: IconName};
 
+// `muted` is not a theme token — the badge has always used a fixed translucent grey for
+// archived states, so the name is mapped here rather than hardcoding a hex in the table.
+const MUTED_BG = 'rgba(122,139,168,0.12)';
+
+const resolve = (token: string, colors: ThemeTokens): string => {
+  if (token === 'muted') return MUTED_BG;
+  if (token === 'textMuted') return colors.textMuted;
+  if (token === 'textSecondary') return colors.textSecondary;
+  // Colors also holds the `light`/`dark` sub-palettes, hence the unknown check rather than
+  // a Record<string, string> cast: a token that resolves to a palette object rather than a
+  // colour string is a bug in the table, and must not reach <View backgroundColor>.
+  const value = (Colors as Record<string, unknown>)[token];
+  return typeof value === 'string' ? value : colors.textSecondary;
+};
+
 const getConfig = (s: string | null | undefined, colors: ThemeTokens): StatusConfig => {
-  switch (s) {
-    case 'Pending':
-    case 'AwaitingFunding':
-      return {bg: Colors.warningLight, text: Colors.warning, icon: 'Clock'};
-    case 'Funded':
-      // Funds secured in escrow — locked up
-      return {bg: Colors.infoLight, text: Colors.info, icon: 'Lock'};
-    case 'InProgress':
-    case 'Dispatched':
-      // Item dispatched / in transit (Dispatched is the backend displayStatus
-      // headline for any funded/in-progress txn with an active delivery record)
-      return {bg: Colors.infoLight, text: Colors.info, icon: 'Send'};
-    case 'DispatchPinIssued':
-    case 'DispatchCallInProgress':
-    case 'DeliveryCallInProgress':
-    case 'RiderArrived':
-      // IVR delivery sub-states — awaiting the rider/code step
-      return {bg: Colors.warningLight, text: Colors.warning, icon: 'Clock'};
-    case 'InTransit':
-    case 'DispatchConfirmed':
-      // Rider picked up / on the way
-      return {bg: Colors.infoLight, text: Colors.info, icon: 'Send'};
-    case 'DeliveryConfirmed':
-      // Code verified — awaiting the buyer's "Package Received" tap
-      return {bg: Colors.successLight, text: Colors.success, icon: 'CheckCircle'};
-    case 'DispatchLocked':
-    case 'DeliveryLocked':
-    case 'DeliveryOverdue':
-      // Delivery problems — needs attention
-      return {bg: Colors.dangerLight, text: Colors.danger, icon: 'AlertTriangle'};
-    case 'Delivered':
-      // Delivered = item arrived, buyer must confirm/release — awaiting user action,
-      // so it pairs Clock (amber) rather than a checkmark which reads as "completed".
-      return {bg: Colors.warningLight, text: Colors.warning, icon: 'Clock'};
-    case 'Released':
-    case 'Completed':
-    case 'Verified':
-    case 'Resolved':
-      return {bg: Colors.successLight, text: Colors.success, icon: 'Check'};
-    case 'Disputed':
-      return {bg: Colors.dangerLight, text: Colors.danger, icon: 'AlertTriangle'};
-    case 'Cancelled':
-    case 'Rejected':
-    case 'Dismissed':
-    case 'Refunded':
-      return {bg: 'rgba(122,139,168,0.12)', text: colors.textMuted, icon: 'XCircle'};
-    case 'Open':
-    case 'UnderReview':
-      return {bg: Colors.warningLight, text: Colors.warning, icon: 'Clock'};
-    default:
-      return {bg: Colors.accentLight, text: colors.textSecondary, icon: 'Info'};
-  }
+  const tone = statusToneFor(s);
+  return {
+    bg: resolve(tone.bg, colors),
+    text: resolve(tone.text, colors),
+    icon: tone.icon,
+  };
 };
 
 export default function StatusBadge({status, size = 'md'}: Props) {
