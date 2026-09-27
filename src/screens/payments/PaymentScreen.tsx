@@ -243,7 +243,7 @@ export default function PaymentScreen({route, navigation}: any) {
                     {(params.sellerName || 'S').charAt(0).toUpperCase()}
                   </Text>
                 </View>
-                <View style={{flex: 1}}>
+                <View style={styles.Flex}>
                   <Text style={styles.sellerName} numberOfLines={1}>{params.sellerName}</Text>
                   {params.sellerTrustScore != null && (
                     <Text style={styles.sellerTrust}>Trust score: {params.sellerTrustScore.toFixed(0)}</Text>
@@ -276,7 +276,7 @@ export default function PaymentScreen({route, navigation}: any) {
           <View style={styles.methodCard}>
             <View style={styles.methodHeader}>
               <View style={styles.methodIcon}><Icons.Shield size={18} color={Colors.accent} /></View>
-              <View style={{flex: 1}}>
+              <View style={styles.Flex2}>
                 <Text style={styles.methodTitle}>Pay with Card / Bank</Text>
                 <Text style={styles.methodDesc}>Secure checkout via Paystack (cards, USSD, bank transfer)</Text>
               </View>
@@ -298,7 +298,7 @@ export default function PaymentScreen({route, navigation}: any) {
           <View style={styles.methodCard}>
             <View style={styles.methodHeader}>
               <View style={styles.methodIcon}><Icons.DollarSign size={18} color={Colors.escrow} /></View>
-              <View style={{flex: 1}}>
+              <View style={styles.Flex3}>
                 <Text style={styles.methodTitle}>Bank Transfer (BaaS)</Text>
                 <Text style={styles.methodDesc}>Transfer into a dedicated account to fund escrow</Text>
               </View>
@@ -314,7 +314,7 @@ export default function PaymentScreen({route, navigation}: any) {
                 </View>
                 <View style={styles.vaRow}>
                   <Text style={styles.vaLabel}>Account Number</Text>
-                  <Text style={[styles.vaValue, {fontFamily: 'monospace'}]}>{virtualAccount.accountNumber}</Text>
+                  <Text style={[styles.vaValue, styles.FontFamily]}>{virtualAccount.accountNumber}</Text>
                 </View>
                 <View style={styles.vaRow}>
                   <Text style={styles.vaLabel}>Account Name</Text>
@@ -399,6 +399,10 @@ export default function PaymentScreen({route, navigation}: any) {
 }
 
 const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  FontFamily: { fontFamily: 'monospace' },
+  Flex: { flex: 1 },
+  Flex2: { flex: 1 },
+  Flex3: { flex: 1 },
   container: {flex: 1, backgroundColor: colors.bg},
   content: {padding: Spacing.lg, paddingBottom: 120},
   backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceHover,

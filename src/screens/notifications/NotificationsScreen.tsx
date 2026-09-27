@@ -260,7 +260,7 @@ export default function NotificationsScreen({navigation}: any) {
                   onPress={() => setNewPrefEnabled(!newPrefEnabled)}
                   accessibilityRole="switch" accessibilityState={{checked: newPrefEnabled}}
                   accessibilityLabel="Enable new preference">
-                  <Text style={{color: newPrefEnabled ? Colors.success : colors.textMuted, fontWeight: '600'}}>
+                  <Text style={[styles.enableToggleText, {color: newPrefEnabled ? Colors.success : colors.textMuted}]}>
                     {newPrefEnabled ? 'Enabled' : 'Disabled'}
                   </Text>
                 </TouchableOpacity>
@@ -392,7 +392,7 @@ export default function NotificationsScreen({navigation}: any) {
               <Text style={styles.modalTitle}>Notification Digest</Text>
             </View>
             {digestLoading ? (
-              <ActivityIndicator color={Colors.accent} style={{marginVertical: 40}} />
+              <ActivityIndicator color={Colors.accent} style={styles.MarginVertical} />
             ) : digestData ? (
               <>
                 <Text style={styles.digestUnread}>
@@ -429,6 +429,8 @@ export default function NotificationsScreen({navigation}: any) {
 }
 
 const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  enableToggleText: {fontWeight: '600'},
+  MarginVertical: { marginVertical: 40 },
   container: {flex: 1, backgroundColor: colors.bg},
   content: {padding: Spacing.lg, paddingBottom: 100},
 

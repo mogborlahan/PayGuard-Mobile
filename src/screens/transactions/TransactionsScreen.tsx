@@ -267,7 +267,7 @@ export default function TransactionsScreen({navigation}: any) {
           </View>
         </TouchableOpacity>
         {refunded ? (
-          <View style={[styles.refundedTag, {alignSelf: 'flex-end', marginTop: Spacing.sm}]}>
+          <View style={[styles.refundedTag, styles.refundedTagInline]}>
             <Text style={styles.refundedTagText}>Refunded — no further action</Text>
           </View>
         ) : (
@@ -320,7 +320,7 @@ export default function TransactionsScreen({navigation}: any) {
         <View style={styles.sellerActions}>
           {refunded ? (
             // Refunded = archived: single disabled "Refunded" tag, no actions.
-            <View style={[styles.refundedBtn, {flex: 1}]}>
+            <View style={[styles.refundedBtn, styles.Flex]}>
               <Icons.CheckCircle size={14} color={colors.textMuted} />
               <Text style={styles.refundedBtnText}> Refunded</Text>
             </View>
@@ -548,6 +548,8 @@ export default function TransactionsScreen({navigation}: any) {
 }
 
 const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  refundedTagInline: {alignSelf: 'flex-end', marginTop: Spacing.sm},
+  Flex: { flex: 1 },
   container: {flex: 1, backgroundColor: colors.bg},
   content: {padding: Spacing.lg, paddingBottom: 120},
   header: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.xs},

@@ -15,7 +15,7 @@ export default function AboutScreen({navigation}: any) {
       </TouchableOpacity>
 
       <View style={styles.brandSection}>
-        <Image source={require('../../../assets/icon.png')} style={styles.logo} accessibilityLabel="PayGuard" />
+        <Image source={require('../../../assets/logo.png')} style={styles.logo} accessibilityLabel="PayGuard" />
         <Text style={styles.appName}>payguard</Text>
         <Text style={styles.tagline}>"Pay First Without Risk"</Text>
         <Text style={styles.version}>Version 2.0.0</Text>
@@ -73,8 +73,9 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceHover,
     justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.lg},
   brandSection: {alignItems: 'center', marginBottom: Spacing['3xl']},
-  logo: {width: 72, height: 72, borderRadius: 36, marginBottom: Spacing.md,
-    ...Shadow.md},
+  // Circular mark already cropped to its own edge — it fills the 72x72 box with
+  // no white plate behind it.
+  logo: {width: 72, height: 72, marginBottom: Spacing.md, ...Shadow.md},
   appName: {fontSize: FontSize['6xl'], color: Colors.accent, letterSpacing: 0.5,
     marginBottom: 6, fontFamily: FontFamily.brand},
   tagline: {fontSize: FontSize.md, color: colors.textSecondary, fontStyle: 'italic',

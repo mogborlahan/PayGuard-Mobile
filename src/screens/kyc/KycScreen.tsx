@@ -461,7 +461,7 @@ export default function KycScreen({navigation}: any) {
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.primaryBtn, (bvnSubmitting || !bvnConsent) && {opacity: 0.6}]}
+                style={[styles.primaryBtn, (bvnSubmitting || !bvnConsent) && styles.Opacity]}
                 onPress={handleVerifyBvn} disabled={bvnSubmitting || !bvnConsent}
                 accessibilityRole="button" accessibilityLabel="Verify BVN"
                 accessibilityState={{disabled: bvnSubmitting || !bvnConsent, busy: bvnSubmitting}}>
@@ -571,7 +571,7 @@ export default function KycScreen({navigation}: any) {
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.primaryBtn, (bankSubmitting || !bankConsent) && {opacity: 0.6}]}
+                style={[styles.primaryBtn, (bankSubmitting || !bankConsent) && styles.Opacity]}
                 onPress={handleSetBankAccount} disabled={bankSubmitting || !bankConsent}
                 accessibilityRole="button" accessibilityLabel="Save bank account"
                 accessibilityState={{disabled: bankSubmitting || !bankConsent, busy: bankSubmitting}}>
@@ -595,6 +595,7 @@ export default function KycScreen({navigation}: any) {
 }
 
 const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  Opacity: { opacity: 0.6 },
   container: {flex: 1, backgroundColor: colors.bg},
   content: {padding: Spacing.lg, paddingBottom: 100},
   center: {flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg},

@@ -209,7 +209,7 @@ export default function DisputeDetailScreen({route, navigation}: any) {
               return (
                 <View key={ev.id} style={styles.evidenceItem}>
                   <Icons.Upload size={20} color={Colors.accent} />
-                  <View style={{flex: 1}}>
+                  <View style={styles.Flex}>
                     <Text style={styles.evidenceDesc}>{ev.description || 'Evidence file'}</Text>
                     <Text style={styles.evidenceMeta}>Uploaded {new Date(ev.uploadedAt).toLocaleDateString()} by {who}</Text>
                     {ev.fileHash ? <Text style={styles.evidenceHash} numberOfLines={1}>sha256 {ev.fileHash}</Text> : null}
@@ -224,7 +224,7 @@ export default function DisputeDetailScreen({route, navigation}: any) {
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Add Evidence</Text>
             {!showEvidenceForm ? (
-              <TouchableOpacity style={[styles.fullDetailBtn, {backgroundColor: colors.surface, borderWidth: 1, borderColor: Colors.accent, borderStyle: 'dashed'}]}
+              <TouchableOpacity style={[styles.fullDetailBtn, styles.evidenceBtnDashed, {backgroundColor: colors.surface, borderColor: Colors.accent}]}
                 onPress={() => setShowEvidenceForm(true)}
                 accessibilityRole="button" accessibilityLabel="Add proof or evidence link">
                 <Icons.Upload size={18} color={Colors.accent} />
@@ -244,7 +244,7 @@ export default function DisputeDetailScreen({route, navigation}: any) {
                     accessibilityState={{disabled: submittingEvidence}}>
                     <Text style={styles.msgCancelBtnText}>Cancel</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={[styles.submitBtn, !evidenceUrl.trim() && {opacity: 0.4}]}
+                  <TouchableOpacity style={[styles.submitBtn, !evidenceUrl.trim() && styles.Opacity]}
                     onPress={handleAddEvidence} disabled={submittingEvidence || !evidenceUrl.trim()}
                     accessibilityRole="button" accessibilityLabel="Submit evidence"
                     accessibilityState={{disabled: submittingEvidence || !evidenceUrl.trim(), busy: submittingEvidence}}>
@@ -330,7 +330,7 @@ export default function DisputeDetailScreen({route, navigation}: any) {
           placeholder={chatLocked ? 'Conversation locked' : 'Type a message...'}
           placeholderTextColor={colors.textMuted} multiline editable={!chatLocked}
           accessibilityLabel="Type a message" />
-        <TouchableOpacity style={[styles.sendBtn, (!msg.trim() || chatLocked) && {opacity: 0.4}]}
+        <TouchableOpacity style={[styles.sendBtn, (!msg.trim() || chatLocked) && styles.Opacity]}
           onPress={handleSend} disabled={sending || !msg.trim() || chatLocked}
           accessibilityRole="button" accessibilityLabel="Send message"
           accessibilityState={{disabled: sending || !msg.trim() || chatLocked, busy: sending}}>
@@ -343,6 +343,9 @@ export default function DisputeDetailScreen({route, navigation}: any) {
 }
 
 const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  evidenceBtnDashed: {borderWidth: 1, borderStyle: 'dashed'},
+  Opacity: { opacity: 0.4 },
+  Flex: { flex: 1 },
   container: {flex: 1, backgroundColor: colors.bg},
   content: {padding: Spacing.lg, paddingBottom: 120},
   backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceHover,

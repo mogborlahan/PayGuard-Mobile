@@ -45,7 +45,7 @@ export default function NotFoundScreen({navigation}: any) {
         </Text>
 
         <View style={styles.illustration}>
-          <Text style={styles.illustrationIcon}></Text>
+          <Text style={styles.illustrationIcon} />
           <View style={styles.illustrationLine}>
             <View style={styles.brokenLine} />
           </View>

@@ -35,20 +35,16 @@ function formatAmount(v?: number): string {
 // is a forwarding/phishing red flag the seller must see. Rendered inline on the
 // link card so it surfaces without opening the link.
 function MismatchWarning({count}: {count?: number}) {
+  // Sits at module scope, so the screen's `styles` binding is not in scope here; the
+  // hoisted MarginTop entry lives in the themed factory, so resolve it via the hook.
+  const styles = useThemedStyles(makeStyles);
   if (!count || count <= 0) return null;
   return (
-    <View style={{
-      marginTop: 8,
-      padding: 8,
-      borderRadius: 8,
-      backgroundColor: 'rgba(248,113,113,0.10)',
-      borderWidth: 1,
-      borderColor: 'rgba(248,113,113,0.30)',
-    }}>
-      <Text style={{color: Colors.danger, fontSize: 12, fontWeight: '600'}}>
+    <View style={styles.MarginTop}>
+      <Text style={[styles.mismatchTitle, {color: Colors.danger}]}>
         ⚠ {count} wrong-recipient attempt{count === 1 ? '' : 's'} on this directed link
       </Text>
-      <Text style={{color: Colors.danger, fontSize: 11, opacity: 0.85, marginTop: 2}}>
+      <Text style={[styles.mismatchBody, {color: Colors.danger}]}>
         Someone other than the intended buyer tried to open or redeem it. If you did
         not share it elsewhere, the link may have been forwarded — consider cancelling it.
       </Text>
@@ -345,7 +341,7 @@ export default function PaymentLinksScreen({navigation}: any) {
                         {(verifiedLink.sellerName || 'S').charAt(0).toUpperCase()}
                       </Text>
                     </View>
-                    <View style={{flex: 1}}>
+                    <View style={styles.Flex}>
                       <Text style={styles.detailSellerName} numberOfLines={1}>
                         {verifiedLink.sellerName || 'Verified Seller'}
                       </Text>
@@ -493,7 +489,7 @@ export default function PaymentLinksScreen({navigation}: any) {
         <View style={styles.kycWarning}>
           <Icons.AlertTriangle size={16} color={Colors.warning} />
           <Text style={styles.kycWarningText}>
-            Your KYC status must be <Text style={{fontWeight: '700'}}>Verified</Text> to generate payment links.{' '}
+            Your KYC status must be <Text style={styles.FontWeight}>Verified</Text> to generate payment links.{' '}
             {user?.kycStatus === 'Rejected'
               ? 'Your KYC was rejected. Please resubmit from the KYC page.'
               : user?.kycStatus === 'Pending'
@@ -575,6 +571,16 @@ export default function PaymentLinksScreen({navigation}: any) {
   );
 }
 const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  mismatchTitle: {fontSize: 12, fontWeight: '600'},
+  mismatchBody: {fontSize: 11, opacity: 0.85, marginTop: 2},
+  MarginTop: { marginTop: 8,
+      padding: 8,
+      borderRadius: 8,
+      backgroundColor: 'rgba(248,113,113,0.10)',
+      borderWidth: 1,
+      borderColor: 'rgba(248,113,113,0.30)', },
+  Flex: { flex: 1 },
+  FontWeight: { fontWeight: '700' },
   container: {flex: 1, backgroundColor: colors.bg},
   content: {padding: Spacing.lg, paddingBottom: 120},
   center: {flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg},

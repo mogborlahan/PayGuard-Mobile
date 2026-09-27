@@ -19,7 +19,7 @@ export default function AdminBlockedScreen() {
       <View style={styles.content}>
         {/* Icon */}
         <View style={styles.iconContainer}>
-          <Text style={styles.icon}></Text>
+          <Text style={styles.icon} />
         </View>
 
         {/* Title */}

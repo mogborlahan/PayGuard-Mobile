@@ -44,7 +44,7 @@ export default function LoginScreen({navigation, route}: any) {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.brand}>
-          <Image source={require('../../../assets/icon.png')} style={styles.logo} accessibilityLabel="PayGuard" />
+          <Image source={require('../../../assets/logo.png')} style={styles.logo} accessibilityLabel="PayGuard" />
           <Text style={styles.brandName}>payguard</Text>
           <Text style={styles.tagline}>Secure Escrow Payments</Text>
         </View>
@@ -133,8 +133,10 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   scroll: {flexGrow: 1, justifyContent: 'center', padding: Spacing.xl},
   brand: {alignItems: 'center', marginBottom: Spacing['3xl']},
+  // The mark is a gold circle on a transparent background and is cropped tight to
+  // its own edge, so it fills the box exactly — no white plate behind it.
   logo: {
-    width: 48, height: 48, borderRadius: Radius.sm,
+    width: 48, height: 48,
     marginBottom: Spacing.md,
   },
   brandName: {

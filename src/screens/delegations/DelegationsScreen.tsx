@@ -31,6 +31,9 @@ const SCOPE_OPTIONS: {value: number; label: string; flag: DelegationScopeFlag; h
 function scopeLabel(scope: number | string): string {
   const n = typeof scope === 'string' ? Number(scope) : scope;
   if (!n) return 'None';
+  // Bitwise AND is the point: scope flags are a bitmask, so the test is
+  // "all bits of o.value are set", not "nonzero overlap".
+  // eslint-disable-next-line no-bitwise
   const parts = SCOPE_OPTIONS.filter(o => (n & o.value) === o.value).map(o => o.label);
   return parts.length ? parts.join(', ') : String(n);
 }
@@ -333,7 +336,7 @@ export default function DelegationsScreen({navigation}: any) {
               )}
 
               <TouchableOpacity
-                style={[styles.submitBtn, creating && {opacity: 0.6}]}
+                style={[styles.submitBtn, creating && styles.Opacity]}
                 onPress={submitCreate}
                 disabled={creating}>
                 {creating ? (
@@ -355,6 +358,7 @@ export default function DelegationsScreen({navigation}: any) {
 
 const makeStyles = (colors: ThemeTokens) =>
   StyleSheet.create({
+  Opacity: { opacity: 0.6 },
     container: {flex: 1, backgroundColor: colors.bg},
     headerRow: {
       flexDirection: 'row',

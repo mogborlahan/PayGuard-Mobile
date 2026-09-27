@@ -152,7 +152,7 @@ export default function EscrowCreationScreen({navigation}: any) {
             <Icons.ArrowLeft size={20} color={Colors.accent} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>New Escrow</Text>
-          <View style={{width: 36}} />
+          <View style={styles.Width} />
         </View>
         <View style={styles.restrictedWrap}>
           <Icons.Lock size={32} color={Colors.warning} />
@@ -180,7 +180,7 @@ export default function EscrowCreationScreen({navigation}: any) {
           <Icons.ArrowLeft size={20} color={Colors.accent} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>New Escrow</Text>
-        <View style={{width: 36}} />
+        <View style={styles.Width2} />
       </View>
 
       <ScrollView
@@ -208,7 +208,7 @@ export default function EscrowCreationScreen({navigation}: any) {
           </View>
         )}
 
-        <View style={[styles.card, !isKycVerified && {opacity: 0.5}]} pointerEvents={isKycVerified ? 'auto' : 'none'}>
+        <View style={[styles.card, !isKycVerified && styles.Opacity]} pointerEvents={isKycVerified ? 'auto' : 'none'}>
           <Text style={styles.stepLabel}>Step 1</Text>
           <Text style={styles.sectionTitle}>Seller Escrow ID</Text>
           <Text style={styles.sectionDesc}>
@@ -252,7 +252,7 @@ export default function EscrowCreationScreen({navigation}: any) {
             </View>
           ) : (
             <TouchableOpacity
-              style={[styles.resolveBtn, resolving && {opacity: 0.6}]}
+              style={[styles.resolveBtn, resolving && styles.Opacity2]}
               onPress={handleResolveSeller}
               disabled={resolving}
               accessibilityRole="button" accessibilityLabel="Look up seller by Escrow ID"
@@ -267,7 +267,7 @@ export default function EscrowCreationScreen({navigation}: any) {
         </View>
 
         {resolved && seller && (
-          <View style={[styles.card, !isKycVerified && {opacity: 0.5}]} pointerEvents={isKycVerified ? 'auto' : 'none'}>
+          <View style={[styles.card, !isKycVerified && styles.Opacity]} pointerEvents={isKycVerified ? 'auto' : 'none'}>
             <Text style={styles.stepLabel}>Step 2</Text>
             <Text style={styles.sectionTitle}>Transaction Details</Text>
 
@@ -327,7 +327,7 @@ export default function EscrowCreationScreen({navigation}: any) {
             </Text>
 
             <TouchableOpacity
-              style={[styles.createBtn, submitting && {opacity: 0.6}]}
+              style={[styles.createBtn, submitting && styles.Opacity2]}
               onPress={handleCreateEscrow}
               disabled={submitting}
               accessibilityRole="button" accessibilityLabel="Create escrow"
@@ -353,6 +353,10 @@ export default function EscrowCreationScreen({navigation}: any) {
 }
 
 const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  Opacity: { opacity: 0.5 },
+  Opacity2: { opacity: 0.6 },
+  Width: { width: 36 },
+  Width2: { width: 36 },
   container: {flex: 1, backgroundColor: colors.bg},
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',

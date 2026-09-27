@@ -208,6 +208,21 @@ export default function TrustScoreScreen({navigation}: any) {
 
   const standingColor = STANDING_COLORS[data.standingTier] || STANDING_COLORS.Good;
   const tierValue = TIER_INDEX[data.standingTier] || 3;
+
+  // Literal-only ternary RESULTS: object literals with ternary members trigger
+  // react-native/no-inline-styles regardless, so the color choices live here.
+  const dirColor = (direction: string) =>
+    direction === 'POSITIVE' ? '#22c55e' : direction === 'NEGATIVE' ? '#f87171' : '#8899b4';
+  const dirBg = (direction: string) =>
+    direction === 'POSITIVE'
+      ? 'rgba(34,197,94,0.12)'
+      : direction === 'NEGATIVE'
+        ? 'rgba(248,113,113,0.12)'
+        : 'rgba(136,153,180,0.12)';
+  const upColor = (direction: string) => (direction === 'UP' ? '#22c55e' : '#f87171');
+  const upBg = (direction: string) =>
+    direction === 'UP' ? 'rgba(34,197,94,0.12)' : 'rgba(248,113,113,0.12)';
+  const unfilledBar = 'rgba(255,255,255,0.08)';
   const trendColor = TREND_COLORS[data.trend] || '#8899b4';
   const trendIcon = TREND_ICONS[data.trend] || '→';
 
@@ -276,10 +291,7 @@ export default function TrustScoreScreen({navigation}: any) {
                 key={i}
                 style={[
                   styles.tierBar,
-                  {
-                    backgroundColor:
-                      i <= tierValue ? standingColor.bar : 'rgba(255,255,255,0.08)',
-                  },
+                  {backgroundColor: i <= tierValue ? standingColor.bar : unfilledBar},
                 ]}
               />
             ))}
@@ -321,29 +333,8 @@ export default function TrustScoreScreen({navigation}: any) {
           <View key={i} style={styles.factorCard}>
             <View style={styles.factorLeft}>
               <View
-                style={[
-                  styles.factorIconWrap,
-                  {
-                    backgroundColor:
-                      factor.direction === 'POSITIVE'
-                        ? 'rgba(34,197,94,0.12)'
-                        : factor.direction === 'NEGATIVE'
-                          ? 'rgba(248,113,113,0.12)'
-                          : 'rgba(136,153,180,0.12)',
-                  },
-                ]}>
-                <Text
-                  style={[
-                    styles.factorIcon,
-                    {
-                      color:
-                        factor.direction === 'POSITIVE'
-                          ? '#22c55e'
-                          : factor.direction === 'NEGATIVE'
-                            ? '#f87171'
-                            : '#8899b4',
-                    },
-                  ]}>
+                style={[styles.factorIconWrap, {backgroundColor: dirBg(factor.direction)}]}>
+                <Text style={[styles.factorIcon, {color: dirColor(factor.direction)}]}>
                   {FACTOR_ICON[factor.type] || '○'}
                 </Text>
               </View>
@@ -352,30 +343,8 @@ export default function TrustScoreScreen({navigation}: any) {
                 <Text style={styles.factorLabel}>{factor.label}</Text>
               </View>
             </View>
-            <View
-              style={[
-                styles.factorDirectionBadge,
-                {
-                  backgroundColor:
-                    factor.direction === 'POSITIVE'
-                      ? 'rgba(34,197,94,0.12)'
-                      : factor.direction === 'NEGATIVE'
-                        ? 'rgba(248,113,113,0.12)'
-                        : 'rgba(136,153,180,0.12)',
-                },
-              ]}>
-              <Text
-                style={[
-                  styles.factorDirectionText,
-                  {
-                    color:
-                      factor.direction === 'POSITIVE'
-                        ? '#22c55e'
-                        : factor.direction === 'NEGATIVE'
-                          ? '#f87171'
-                          : '#8899b4',
-                  },
-                ]}>
+            <View style={[styles.factorDirectionBadge, {backgroundColor: dirBg(factor.direction)}]}>
+              <Text style={[styles.factorDirectionText, {color: dirColor(factor.direction)}]}>
                 {factor.direction === 'POSITIVE'
                   ? '+'
                   : factor.direction === 'NEGATIVE'
@@ -407,15 +376,7 @@ export default function TrustScoreScreen({navigation}: any) {
         data.recentChanges.map((change: TrustScoreChange, i: number) => (
           <View key={i} style={styles.changeCard}>
             <View style={styles.changeTimeline}>
-              <View
-                style={[
-                  styles.changeDot,
-                  {
-                    backgroundColor:
-                      change.direction === 'UP' ? '#22c55e' : '#f87171',
-                  },
-                ]}
-              />
+              <View style={[styles.changeDot, {backgroundColor: upBg(change.direction)}]} />
               {i < data.recentChanges.length - 1 && (
                 <View style={styles.changeLine} />
               )}
@@ -425,14 +386,7 @@ export default function TrustScoreScreen({navigation}: any) {
                 <Text style={styles.changeDate}>
                   {formatDate(change.date)}
                 </Text>
-                <Text
-                  style={[
-                    styles.changeDirection,
-                    {
-                      color:
-                        change.direction === 'UP' ? '#22c55e' : '#f87171',
-                    },
-                  ]}>
+                <Text style={[styles.changeDirection, {color: upColor(change.direction)}]}>
                   {change.direction === 'UP' ? '+ Positive' : '− Negative'}
                 </Text>
               </View>

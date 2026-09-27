@@ -81,7 +81,7 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
 
   // Fee preview
   const priceNum = parseFloat(unitPrice) || 0;
-  const qtyNum = parseInt(quantity) || 1;
+  const qtyNum = parseInt(quantity, 10) || 1;
   const deliveryNum = parseFloat(deliveryFee) || 0;
   const itemTotal = priceNum * qtyNum;
   const sellerFee = itemTotal * 0.01;
@@ -288,13 +288,13 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
             </Text>
 
             <View style={styles.row}>
-              <TouchableOpacity style={[styles.chip, {flex: 1}, linkType === 'Directed' && styles.chipActive]}
+              <TouchableOpacity style={[styles.chip, styles.Flex6, linkType === 'Directed' && styles.chipActive]}
                 onPress={() => selectLinkType('Directed')} hitSlop={TouchSlop.compact}
                 accessibilityRole="button" accessibilityState={{selected: linkType === 'Directed'}}
                 accessibilityLabel="Directed escrow link">
                 <Text style={[styles.chipText, linkType === 'Directed' && styles.chipTextActive]}>Directed</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.chip, {flex: 1}, linkType === 'Open' && styles.chipActive]}
+              <TouchableOpacity style={[styles.chip, styles.Flex6, linkType === 'Open' && styles.chipActive]}
                 onPress={() => selectLinkType('Open')} hitSlop={TouchSlop.compact}
                 accessibilityRole="button" accessibilityState={{selected: linkType === 'Open'}}
                 accessibilityLabel="Open escrow link">
@@ -359,7 +359,7 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
                 <Text style={styles.primaryBtnText}>Continue to Create Link</Text>
               </TouchableOpacity>
             ) : !verifiedBuyer ? (
-              <TouchableOpacity style={[styles.primaryBtn, verifying && {opacity: 0.6}]}
+              <TouchableOpacity style={[styles.primaryBtn, verifying && styles.Opacity]}
                 onPress={handleVerifyBuyer} disabled={verifying}
                 accessibilityRole="button" accessibilityLabel="Verify buyer by Escrow ID"
                 accessibilityState={{disabled: verifying, busy: verifying}}>
@@ -423,12 +423,12 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
 
           {/* Price + Quantity row */}
           <View style={styles.row}>
-            <View style={{flex: 2}}>
+            <View style={styles.Flex}>
               <Text style={styles.inputLabel}>Unit Price (₦) *</Text>
               <TextInput style={styles.input} placeholder="e.g. 500000" keyboardType="decimal-pad"
                 value={unitPrice} onChangeText={setUnitPrice} placeholderTextColor={colors.textMuted} />
             </View>
-            <View style={{flex: 1}}>
+            <View style={styles.Flex2}>
               <Text style={styles.inputLabel}>Quantity</Text>
               <TextInput style={styles.input} placeholder="1" keyboardType="number-pad"
                 value={quantity} onChangeText={v => setQuantity(v.replace(/[^0-9]/g, ''))} placeholderTextColor={colors.textMuted} />
@@ -442,7 +442,7 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
 
           {/* Category + Inspection row */}
           <View style={styles.row}>
-            <View style={{flex: 1}}>
+            <View style={styles.Flex3}>
               <Text style={styles.inputLabel}>Category</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false}
                 onLayout={e => categorySnap.setViewport(e.nativeEvent.layout.width)}
@@ -463,14 +463,14 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
 
           {/* Currency + Inspection */}
           <View style={styles.row}>
-            <View style={{flex: 1}}>
+            <View style={styles.Flex4}>
               <Text style={styles.inputLabel}>Currency</Text>
               <View style={styles.currencyBox}>
                 <Icons.DollarSign size={14} color={Colors.accent} />
                 <Text style={styles.currencyText}>NGN</Text>
               </View>
             </View>
-            <View style={{flex: 2}}>
+            <View style={styles.Flex5}>
               <Text style={styles.inputLabel}>Inspection Window</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false}
                 onLayout={e => inspectionSnap.setViewport(e.nativeEvent.layout.width)}
@@ -500,7 +500,7 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
           {/* Product Images */}
           <Text style={styles.inputLabel}>Product Image URLs * <Text style={styles.inputHintTag}>(at least 1 required)</Text></Text>
           <View style={styles.imageInputRow}>
-            <TextInput style={[styles.input, {flex: 1}]} placeholder="https://example.com/product.jpg"
+            <TextInput style={[styles.input, styles.Flex6]} placeholder="https://example.com/product.jpg"
               value={imageInput} onChangeText={setImageInput} autoCapitalize="none" autoCorrect={false}
               placeholderTextColor={colors.textMuted} />
             <TouchableOpacity style={styles.addImageBtn} onPress={addImageUrl}
@@ -551,7 +551,7 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
           </View>
 
           {/* Submit */}
-          <TouchableOpacity style={[styles.primaryBtn, styles.submitBtn, submitting && {opacity: 0.6}]}
+          <TouchableOpacity style={[styles.primaryBtn, styles.submitBtn, submitting && styles.Opacity]}
             onPress={handleCreate} disabled={submitting}
             accessibilityRole="button" accessibilityLabel="Generate payment link"
             accessibilityState={{disabled: submitting, busy: submitting}}>
@@ -571,6 +571,13 @@ export default function CreatePaymentLinkScreen({navigation}: any) {
 }
 
 const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
+  Flex6: { flex: 1 },
+  Opacity: { opacity: 0.6 },
+  Flex: { flex: 2 },
+  Flex2: { flex: 1 },
+  Flex3: { flex: 1 },
+  Flex4: { flex: 1 },
+  Flex5: { flex: 2 },
   container: {flex: 1, backgroundColor: colors.bg},
   content: {padding: Spacing.lg, paddingBottom: 100},
 

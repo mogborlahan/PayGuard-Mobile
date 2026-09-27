@@ -15,30 +15,6 @@ import {Colors, FontSize, Radius, Spacing, type ThemeTokens} from '../../theme';
 import {useThemedStyles} from '../../theme/useThemedStyles';
 import {resolveApiBaseUrl} from '../../utils/network';
 
-type NetStatus = 'probing' | 'resolving' | 'ok' | 'offline';
-
-/**
- * Human-readable label for the current network status.
- *
- * The host is never shown. This screen sits in front of account creation, and printing a raw
- * internal address ("10.0.2.2:5001", "192.168.0.160:5001") tells a prospective user nothing they
- * can act on while exposing the backend's address to anyone who taps "Register" — a reconnaissance
- * gift with no upside. The address still matters operationally, so it stays in the console log
- * alongside the resolved URL and on the Server settings screen.
- */
-function netStatusLabel(status: NetStatus): string {
-  switch (status) {
-    case 'probing':
-      return 'Looking for server…';
-    case 'resolving':
-      return 'Loading contract…';
-    case 'ok':
-      return 'Connected';
-    case 'offline':
-      return 'Offline';
-  }
-}
-
 /**
  * Build a user-friendly error message from an Axios/API error.
  * Distinguishes between network errors, server errors, and 404s.
@@ -95,7 +71,6 @@ export default function AcceptanceContractScreen({navigation}: any) {
   const [loading, setLoading] = useState(true);
   const [hasReachedEnd, setHasReachedEnd] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
-  const [netStatus, setNetStatus] = useState<NetStatus>('probing');
 
   // Shared fetch used by both the initial mount and the retry button.
   // Accepts an optional `mounted` guard so the initial effect can cancel
@@ -103,7 +78,6 @@ export default function AcceptanceContractScreen({navigation}: any) {
   const fetchContract = React.useCallback(async (mounted?: {current: boolean}) => {
     setLoading(true);
     setLoadError(null);
-    setNetStatus('probing');
 
     // Resolve the API base URL (LAN detection + caching)
     const baseUrl = await resolveApiBaseUrl();
@@ -117,13 +91,10 @@ export default function AcceptanceContractScreen({navigation}: any) {
 
     if (!health.reachable) {
       console.warn('[AcceptanceContract] Server unreachable:', health.message);
-      setNetStatus('offline');
       setLoadError(health.message);
       setLoading(false);
       return;
     }
-
-    setNetStatus('resolving');
 
     // Fetch the contract using the SAME resolved URL directly,
     // bypassing the API client to guarantee both calls hit the same server.
@@ -144,7 +115,6 @@ export default function AcceptanceContractScreen({navigation}: any) {
       const current: ConsentContractResponse = await res.json();
       if (mounted && !mounted.current) return;
       setContract(current);
-      setNetStatus('ok');
       setLoading(false);
       setIsRetrying(false);
     } catch (err: any) {
@@ -179,25 +149,7 @@ export default function AcceptanceContractScreen({navigation}: any) {
         showsVerticalScrollIndicator
         scrollEventThrottle={16}
         onScroll={handleScroll}>
-        <Image source={require('../../../assets/icon.png')} style={styles.brandMark} accessibilityLabel="PayGuard" />
-        <View style={styles.netStatusPill} testID="acceptance-contract-net-status">
-          <View
-            style={[
-              styles.netStatusDot,
-              {
-                backgroundColor:
-                  netStatus === 'probing'
-                    ? Colors.warning
-                    : netStatus === 'resolving'
-                      ? Colors.info
-                      : netStatus === 'ok'
-                        ? Colors.success
-                        : Colors.danger,
-              },
-            ]}
-          />
-          <Text style={styles.netStatusText}>{netStatusLabel(netStatus)}</Text>
-        </View>
+        <Image source={require('../../../assets/logo.png')} style={styles.brandMark} accessibilityLabel="PayGuard" />
         {contract ? (
           <>
             <Text style={styles.eyebrow}>BEFORE YOU START · {contract.version}</Text>
@@ -310,10 +262,11 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   scroll: {flex: 1},
   content: {padding: Spacing.xl, paddingBottom: Spacing['3xl']},
+  // Circular mark already cropped to its own edge — it fills the box with no white
+  // plate behind it.
   brandMark: {
     width: 42,
     height: 42,
-    borderRadius: Radius.sm,
     marginBottom: Spacing.xl,
   },
   eyebrow: {color: Colors.accent, fontSize: FontSize.xs, fontWeight: '700', letterSpacing: 1.2},
@@ -339,21 +292,6 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
     paddingTop: Spacing.xl,
     alignItems: 'center',
   },
-  netStatusPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: Spacing.xs,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: Radius.sm,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    marginBottom: Spacing.md,
-  },
-  netStatusDot: {width: 8, height: 8, borderRadius: 4},
-  netStatusText: {color: colors.textSecondary, fontSize: FontSize.xs},
   endMarkerText: {color: Colors.success, fontSize: FontSize.xs, fontWeight: '700', letterSpacing: 1},
   endMarkerHint: {color: colors.textMuted, fontSize: FontSize.xs, textAlign: 'center', marginTop: Spacing.sm},
   loadingState: {minHeight: 260, alignItems: 'center', justifyContent: 'center'},
