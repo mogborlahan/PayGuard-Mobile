@@ -112,24 +112,16 @@ export const escrowApi = {
   },
 
   /**
-   * Buyer acknowledges the rider has arrived ("Rider is Here"). The backend places an
-   * outbound call to the rider announcing the buyer's delivery code; the rider reads it
-   * to the buyer in person, who then confirms via confirmDeliveryByPin.
+   * Buyer acknowledges the rider has arrived ("Rider is Here"). Arms the delivery leg and
+   * places no call: the delivery leg is inbound (DEC-6), so the rider dials the handoff
+   * number from their own phone and that call is bound by caller ID and announces the
+   * buyer's delivery code. The buyer's code entry stays locked until it arrives.
+   *
+   * Returns the rider/bus number to read out to them.
    */
   async riderIsHere(id: string): Promise<any> {
     const client = await getApiClient();
     const {data} = await client.post(`/api/v1/delivery/${id}/rider-is-here`);
-    return data;
-  },
-
-  /**
-   * Buyer asks the system to re-call the rider and re-announce the delivery code
-   * (the rider missed the first call / the buyer didn't hear the code).
-   * The delivery stays in RiderArrived — this is a soft re-call, NOT a reissue.
-   */
-  async reAnnounceRiderCode(id: string): Promise<any> {
-    const client = await getApiClient();
-    const {data} = await client.post(`/api/v1/delivery/${id}/re-announce-rider-code`);
     return data;
   },
 

@@ -405,15 +405,17 @@ export default function TransactionDetailScreen({route, navigation}: any) {
     });
   };
 
-  // ── Re-send rider code (rider missed the first call / code not heard) ──
+  // ── Nudge the rider to call the handoff number ──────────────────
+  // Under the inbound handoff (DEC-6) the platform never calls the rider, so there is no
+  // re-send to perform. This just refreshes the record and points the buyer at the number
+  // the rider needs to dial; their copy of the code comes from that call, not from us.
   const handleReAnnounceRiderCode = async () => {
     setBusy(true); setError(''); setSuccess('');
     try {
-      await escrowApi.reAnnounceRiderCode(id);
-      setSuccess('We called the rider again with your delivery code.');
       const d = await escrowApi.getDeliveryRecord(id);
       if (mountedRef.current) setDeliveryRecord(d);
-    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Re-call failed'); }
+      setSuccess('Your delivery code is shown above. If the rider has not called the handoff number yet, ask them to dial it.');
+    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Could not refresh the delivery record'); }
     setBusy(false);
   };
 
@@ -915,7 +917,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
               {busy ? (
                 <ActivityIndicator color={Colors.accent} size="small" />
               ) : (
-                <Text style={styles.resendCallBtnText}>Re-send rider code</Text>
+                <Text style={styles.resendCallBtnText}>Show handoff number</Text>
               )}
             </TouchableOpacity>
           </Animated.View>
