@@ -331,6 +331,20 @@ export interface SubmitDispatchRequest {
   handoffPhotoUrl?: string;
   handoffPhotoTakenAt?: string;
   informalAcknowledged?: boolean;
+  warningDisplayed?: boolean;
+}
+
+/**
+ * The seller's own half of the 12-digit split, returned when the dispatch form opens (DEC-5).
+ *
+ * There is deliberately no buyer half on this type: the seller is asked to photograph their own
+ * six digits, and the buyer half is shown to the buyer alone.
+ */
+export interface DispatchFormCodeResult {
+  sellerPin: string;
+  reissued: boolean;
+  expiresAt: string;
+  message: string;
 }
 
 export interface DeliveryRecordDetailResult {

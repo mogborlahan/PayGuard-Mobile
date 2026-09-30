@@ -81,6 +81,9 @@ export default function TransactionDetailScreen({route, navigation}: any) {
 
   // ── Dispatch form state ────────────────────────────────────────────
   const [showDispatchForm, setShowDispatchForm] = useState(false);
+  // The seller's own half of the 12-digit split, fetched when the form opens (DEC-5) so the
+  // 6 digits can go on a slip and into the handoff photo. Null until that call succeeds.
+  const [dispatchCode, setDispatchCode] = useState<{sellerPin: string; reissued: boolean; message: string} | null>(null);
   const [dispatchType, setDispatchType] = useState('InformalRider');
   const [riderName, setRiderName] = useState('');
   const [riderPhone, setRiderPhone] = useState('');
@@ -94,7 +97,8 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   // High-value threshold (matches DeliveryService.HighValueThreshold = ₦500k):
   // amounts at or above it REQUIRE a formal courier with tracking.
   const isHighValue = (detail?.amount || 0) >= 500000;
-  const photoRequired = dispatchType !== 'FormalCourier';
+  // A handoff photo is required for every dispatch type, including formal courier: a courier
+  // tracking number proves a parcel moved between hubs, not that this buyer got this item.
   // Informal riders and bus-park drop-offs have no tracking — the seller must see a
   // warning and consent before the Submit Dispatch button becomes active.
   const isInformalOrBus = dispatchType === 'InformalRider' || dispatchType === 'BusPark';
@@ -203,6 +207,43 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             : 'Your refund is being returned to your registered bank account.')
         : 'The buyer has been refunded for this transaction.');
 
+  // Track whether we've already logged the warning for each screen to avoid duplicate calls
+  const warningLoggedRef = React.useRef({dispatch: false, delivery: false});
+
+  // Log anti-phishing warning display when dispatch code card is shown (seller)
+  React.useEffect(() => {
+    if (isSeller && deliveryRecord && 
+        (deliveryRecord.status === 'DispatchPinIssued' || deliveryRecord.status === 'DispatchCallInProgress') &&
+        !warningLoggedRef.current.dispatch) {
+      warningLoggedRef.current.dispatch = true;
+      escrowApi.logWarningDisplayed(id, 'dispatch').catch(() => {
+        // Fire-and-forget: silently ignore failures (network errors, etc.)
+        warningLoggedRef.current.dispatch = false; // Allow retry on next render
+      });
+    }
+    // Reset when the screen is no longer shown
+    if (!(deliveryRecord && 
+          (deliveryRecord.status === 'DispatchPinIssued' || deliveryRecord.status === 'DispatchCallInProgress'))) {
+      warningLoggedRef.current.dispatch = false;
+    }
+  }, [isSeller, deliveryRecord?.status, id]);
+
+  // Log anti-phishing warning display when delivery code card is shown (buyer)
+  React.useEffect(() => {
+    if (isBuyerView && deliveryRecord && deliveryRecord.status === 'RiderArrived' &&
+        !warningLoggedRef.current.delivery) {
+      warningLoggedRef.current.delivery = true;
+      escrowApi.logWarningDisplayed(id, 'delivery').catch(() => {
+        // Fire-and-forget: silently ignore failures (network errors, etc.)
+        warningLoggedRef.current.delivery = false; // Allow retry on next render
+      });
+    }
+    // Reset when the screen is no longer shown
+    if (!(deliveryRecord && deliveryRecord.status === 'RiderArrived')) {
+      warningLoggedRef.current.delivery = false;
+    }
+  }, [isBuyerView, deliveryRecord?.status, id]);
+
   // Dashboard row CTA focus: open the matching action form ONCE per screen
   // mount (e.g., 'dispatch' opens the seller dispatch form, 'confirm' opens
   // the buyer delivery-PIN form). Non-form actions (fund/release/dispute)
@@ -219,7 +260,8 @@ export default function TransactionDetailScreen({route, navigation}: any) {
     // remains the authority on submit (StartDeliveryAsync re-validates).
     const canDispatch = detail.canDispatch || detail.status === 'Funded';
     if (focusAction === 'dispatch' && canDispatch && isSeller) {
-      setShowDispatchForm(true);
+      // Mint the code before revealing the form, not on submit.
+      handleOpenDispatchForm();
       focusAppliedRef.current = key;
     } else if (focusAction === 'confirm' && detail.status === 'InProgress' && isBuyerView) {
       // The delivery-code form only opens once the rider-arrival call has announced the
@@ -258,6 +300,31 @@ export default function TransactionDetailScreen({route, navigation}: any) {
     }
   };
 
+  /**
+   * Opens the dispatch form, minting the split code server-side first (DEC-5).
+   *
+   * The code has to exist before the photo is taken, otherwise it cannot be written on the slip
+   * the photo is required to show. Reopening within the TTL returns the same code, so a photo
+   * already taken stays valid; past the TTL the seller is told their code changed rather than
+   * being handed new digits with no explanation.
+   */
+  const handleOpenDispatchForm = async () => {
+    setError('');
+    setBusy(true);
+    try {
+      const opened = await escrowApi.openDispatchForm(id);
+      if (mountedRef.current) setDispatchCode(opened);
+      if (mountedRef.current) setShowDispatchForm(true);
+    } catch (e: any) {
+      if (mountedRef.current) {
+        setDispatchCode(null);
+        setError(e?.response?.data?.error || e?.message || 'Could not open the dispatch form');
+      }
+    } finally {
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
   const handleSubmitDispatch = async () => {
     if (!riderName.trim() || !riderPhone.trim()) {
       setError('Rider name and phone are required');
@@ -273,8 +340,8 @@ export default function TransactionDetailScreen({route, navigation}: any) {
       setError('Tracking code is required for formal courier dispatch');
       return;
     }
-    if (photoRequired && !handoffPhotoUrl.trim()) {
-      setError('Handoff photo is required for informal / bus-park dispatch');
+    if (!handoffPhotoUrl.trim()) {
+      setError('Handoff photo is required for every dispatch type');
       return;
     }
     if (isInformalOrBus && !informalAck) {
@@ -433,12 +500,11 @@ export default function TransactionDetailScreen({route, navigation}: any) {
     try {
       const res = await escrowApi.verifyDeliveryCode(id, deliveryPin);
       if (res?.isMatch) {
-        // Code verified — auto-confirm delivery to complete the handoff (matching
-        // the seller's dispatch-code flow which auto-confirms after verification).
-        await escrowApi.confirmDeliveryByPin(id, '');
-        setSuccess('Delivery confirmed! Funds will be released to the seller.');
-        const t = await escrowApi.getDetail(id);
-        if (mountedRef.current) setDetail(t);
+        // Code verified — buyer must now explicitly tap "Package Received" to complete delivery.
+        // The auto-confirm was removed (DD-T10): verification and completion are separate steps.
+        setSuccess('Code verified! Tap "Package Received" to confirm receipt and release funds.');
+        const d = await escrowApi.getDeliveryRecord(id);
+        if (mountedRef.current) setDeliveryRecord(d);
       } else {
         setError(res?.message || 'Invalid code.');
       }
@@ -490,9 +556,9 @@ export default function TransactionDetailScreen({route, navigation}: any) {
       const sid = dispatchCallSid || '';
       const res = await escrowApi.mockEnterDtmf(sid, dispatchCodeDigits, true);
       if (res?.isMatch) {
-        // Code verified — automatically confirm dispatch to move to InTransit
-        await escrowApi.confirmDispatch(id);
-        setSuccess('Dispatch complete! Item is now in transit.');
+        // Code verified — seller must now explicitly tap "Dispatch" to complete the handoff.
+        // The auto-confirm was removed (DD-T10): verification and completion are separate steps.
+        setSuccess('Dispatch code verified! Tap "Dispatch" to confirm and move the item to InTransit.');
         setShowDispatchCodeForm(false);
         setDispatchCodeDigits('');
         setDispatchCallSid('');
@@ -840,6 +906,9 @@ export default function TransactionDetailScreen({route, navigation}: any) {
                 <Text style={styles.dispatchCodeAssurance}>
                   PayGuard never shows the code here. Enter only the digits the rider read aloud on the call.
                 </Text>
+                <Text style={styles.antiPhishingWarning}>
+                  Give this 6-digit code to your rider only when you hand them the package in person. Never read it out over a phone call beforehand.
+                </Text>
               </>
             )}
             <TextInput
@@ -857,7 +926,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
                 style={(busy || callPlacing || dispatchCodeDigits.length !== 6) ? styles.btnPrimaryDisabled : styles.btnPrimary}
                 onPress={handleVerifyDispatchCode}
                 disabled={busy || callPlacing || dispatchCodeDigits.length !== 6}>
-                {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}>Verify & Dispatch</Text>}
+                {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}>Verify code</Text>}
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.btnOutline}
@@ -887,6 +956,9 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             </Text>
             <Text style={styles.dispatchCodeAssurance}>
               PayGuard never shows the code here. Give the rider these digits in person, then enter what they read back.
+            </Text>
+            <Text style={styles.antiPhishingWarning}>
+              Give this 6-digit code to your rider only when you hand them the package in person. Never read it out over a phone call beforehand.
             </Text>
             <TextInput
               style={[styles.input, styles.otpInput]}
@@ -973,7 +1045,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         {/* ── Dispatch (Seller only, Funded status) ──────────────── */}
         {(detail.canDispatch || detail.status === 'Funded') && isSeller && !showDispatchForm && (
           <TouchableOpacity style={styles.btnPrimary}
-            onPress={() => setShowDispatchForm(true)} disabled={busy}>
+            onPress={handleOpenDispatchForm} disabled={busy}>
             {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}>Start Delivery</Text>}
           </TouchableOpacity>
         )}
@@ -981,6 +1053,23 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         {detail.canDispatch && isSeller && showDispatchForm && (
           <View style={styles.dispatchForm}>
             <Text style={styles.dispatchTitle}>Dispatch Details</Text>
+
+            {/* The seller's own 6 digits, shown before the photo is taken so the slip can
+                carry them. Wording here is identical to the web copy on purpose. */}
+            {dispatchCode && (
+              <View style={styles.dispatchCodeBox}>
+                <Text style={styles.dispatchCodeLabel}>YOUR 6-DIGIT HANDOFF CODE</Text>
+                <Text style={styles.dispatchCodeValue}>{dispatchCode.sellerPin}</Text>
+                {dispatchCode.reissued && (
+                  <Text style={styles.dispatchCodeWarn}>{dispatchCode.message}</Text>
+                )}
+                <Text style={styles.dispatchCodeHelp}>
+                  Write the 6 digits shown above on a slip and include it in the photo. Give this
+                  6-digit code to your rider only when you hand them the package in person. Never
+                  read it out over a phone call beforehand.
+                </Text>
+              </View>
+            )}
 
             <View style={styles.dispatchTypeRow}>
               {dispatchTypes.map(dt => (
@@ -1011,7 +1100,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
               </>
             )}
             <TextInput style={styles.input} value={handoffPhotoUrl} onChangeText={setHandoffPhotoUrl}
-              placeholder={photoRequired ? 'Handoff photo URL *' : 'Handoff photo URL (optional)'}
+              placeholder="Handoff photo URL *"
               placeholderTextColor={colors.textMuted} />
 
             {isHighValue && dispatchType !== 'FormalCourier' && (
@@ -1549,6 +1638,13 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
     color: colors.textMuted,
     marginTop: -Spacing.xs,
   },
+  antiPhishingWarning: {
+    fontSize: FontSize.xs,
+    color: Colors.warning,
+    fontWeight: '600',
+    marginTop: Spacing.sm,
+    marginBottom: Spacing.xs,
+  },
   // Dispatch form styles
   dispatchForm: {
     backgroundColor: colors.bgSecondary,
@@ -1563,6 +1659,41 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
     fontWeight: '700',
     color: colors.text,
     marginBottom: Spacing.sm,
+  },
+  // The seller's own half of the split. Kept visually distinct from the inputs below it:
+  // these digits are the thing to copy onto a slip, not something to edit.
+  dispatchCodeBox: {
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: Colors.accent,
+    borderRadius: Radius.lg,
+    padding: Spacing.lg,
+    gap: Spacing.xs,
+  },
+  dispatchCodeLabel: {
+    fontSize: FontSize.xs,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+  },
+  dispatchCodeValue: {
+    fontSize: FontSize['5xl'],
+    fontWeight: '700',
+    letterSpacing: 6,
+    color: Colors.accent,
+    fontFamily: 'monospace',
+  },
+  dispatchCodeWarn: {
+    fontSize: FontSize.xs,
+    color: Colors.warning,
+    fontWeight: '600',
+  },
+  dispatchCodeHelp: {
+    fontSize: FontSize.sm,
+    color: colors.textMuted,
+    lineHeight: 18,
+    marginTop: Spacing.xs,
   },
   dispatchWarning: {
     fontSize: FontSize.xs,

@@ -7,6 +7,7 @@ import {
   ReleaseFundsRequest,
   PaymentReceiptResult,
   SubmitDispatchRequest,
+  DispatchFormCodeResult,
   DeliveryRecordDetailResult,
   ReturnRecordResult,
   SubmitReturnDispatchRequest,
@@ -105,6 +106,19 @@ export const escrowApi = {
     return data;
   },
 
+  /**
+   * Opens the seller's dispatch form, minting the 12-digit split up front (DEC-5) so the seller
+   * can write their own half on a slip and include it in the handoff photo.
+   *
+   * Only the seller's half is returned — the buyer's half is minted and stored but never sent
+   * here. Reopening within the TTL returns the same code; past it, a fresh one.
+   */
+  async openDispatchForm(id: string): Promise<DispatchFormCodeResult> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/v1/delivery/${id}/open-dispatch-form`, {});
+    return data;
+  },
+
   async triggerDispatchCall(id: string): Promise<any> {
     const client = await getApiClient();
     const {data} = await client.post(`/api/v1/delivery/${id}/trigger-dispatch-call`);
@@ -134,6 +148,18 @@ export const escrowApi = {
   async stillWaiting(id: string): Promise<any> {
     const client = await getApiClient();
     const {data} = await client.post(`/api/v1/delivery/${id}/still-waiting`);
+    return data;
+  },
+
+  /**
+   * Logs that the anti-phishing warning was displayed on a PIN verification screen.
+   * Fire-and-forget audit evidence per Dispatch Architecture §5.4.
+   * @param id - Transaction ID
+   * @param warningType - "dispatch" (seller dispatch code screen) or "delivery" (buyer delivery code screen)
+   */
+  async logWarningDisplayed(id: string, warningType: 'dispatch' | 'delivery'): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/v1/delivery/${id}/log-warning-displayed`, { warningType });
     return data;
   },
 

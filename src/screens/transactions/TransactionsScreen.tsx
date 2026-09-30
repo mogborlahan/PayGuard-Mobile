@@ -63,11 +63,15 @@ export default function TransactionsScreen({navigation}: any) {
   const [informalAck, setInformalAck] = useState(false);
   const [dispatching, setDispatching] = useState(false);
   const [dispatchError, setDispatchError] = useState('');
+  // The seller's own half of the 12-digit split, fetched when the form opens (DEC-5) so the
+  // 6 digits can go on a slip and into the handoff photo. Null until that call succeeds.
+  const [dispatchCode, setDispatchCode] = useState<{sellerPin: string; reissued: boolean; message: string} | null>(null);
   const dispatchTypes = ['InformalRider', 'FormalCourier', 'BusPark'];
   // High-value threshold (matches DeliveryService.HighValueThreshold = ₦500k):
   // amounts at or above it REQUIRE a formal courier with tracking.
   const isHighValue = (dispatchTxn?.amount || 0) >= 500000;
-  const photoRequired = dispatchType !== 'FormalCourier';
+  // A handoff photo is required for every dispatch type, including formal courier: a courier
+  // tracking number proves a parcel moved between hubs, not that this buyer got this item.
   // Informal riders and bus-park drop-offs have no tracking — the seller must see a
   // warning and consent before the Submit Dispatch button becomes active.
   const isInformalOrBus = dispatchType === 'InformalRider' || dispatchType === 'BusPark';
@@ -114,7 +118,14 @@ export default function TransactionsScreen({navigation}: any) {
   const openDetail = (id: string) => navigation.navigate('TransactionDetail', {id});
 
   // ── Dispatch handlers ────────────────────────────────────────────
-  const openDispatchModal = (txn: TransactionResult) => {
+  /**
+   * Opens the dispatch form, minting the split code server-side first (DEC-5).
+   *
+   * The code must exist before the photo is taken, otherwise it cannot be written on the slip
+   * the photo is required to show. Reopening within the TTL returns the same code so a photo
+   * already taken stays valid.
+   */
+  const openDispatchModal = async (txn: TransactionResult) => {
     setDispatchTxn(txn);
     // High-value escrows must use a formal courier — default to it when applicable.
     setDispatchType((txn.amount || 0) >= 500000 ? 'FormalCourier' : 'InformalRider');
@@ -127,6 +138,17 @@ export default function TransactionsScreen({navigation}: any) {
     setHandoffPhotoUrl('');
     setInformalAck(false);
     setDispatchError('');
+
+    setDispatching(true);
+    try {
+      const opened = await escrowApi.openDispatchForm(txn.id);
+      setDispatchCode(opened);
+    } catch (e: any) {
+      setDispatchCode(null);
+      setDispatchError(e?.response?.data?.error || e?.message || 'Could not open the dispatch form');
+    } finally {
+      setDispatching(false);
+    }
   };
 
   const changeDispatchType = (dt: string) => {
@@ -165,8 +187,8 @@ export default function TransactionsScreen({navigation}: any) {
       setDispatchError('Tracking code is required for formal courier dispatch');
       return;
     }
-    if (photoRequired && !handoffPhotoUrl.trim()) {
-      setDispatchError('Handoff photo is required for informal / bus-park dispatch');
+    if (!handoffPhotoUrl.trim()) {
+      setDispatchError('Handoff photo is required for every dispatch type');
       return;
     }
     if (isInformalOrBus && !informalAck) {
@@ -444,6 +466,23 @@ export default function TransactionsScreen({navigation}: any) {
               </Text>
             )}
 
+            {/* The seller's own 6 digits, shown before the photo is taken so the slip can
+                carry them. Wording here is identical to the web copy on purpose. */}
+            {dispatchCode && (
+              <View style={styles.dispatchCodeBox}>
+                <Text style={styles.dispatchCodeLabel}>YOUR 6-DIGIT HANDOFF CODE</Text>
+                <Text style={styles.dispatchCodeValue}>{dispatchCode.sellerPin}</Text>
+                {dispatchCode.reissued && (
+                  <Text style={styles.dispatchCodeWarn}>{dispatchCode.message}</Text>
+                )}
+                <Text style={styles.dispatchCodeHelp}>
+                  Write the 6 digits shown above on a slip and include it in the photo. Give this
+                  6-digit code to your rider only when you hand them the package in person. Never
+                  read it out over a phone call beforehand.
+                </Text>
+              </View>
+            )}
+
             <View style={styles.dispatchTypeRow}>
               {dispatchTypes.map(dt => (
                 <TouchableOpacity key={dt}
@@ -483,7 +522,7 @@ export default function TransactionsScreen({navigation}: any) {
                 placeholder="Pickup station (optional)" placeholderTextColor={colors.textMuted} />
             )}
             <TextInput style={styles.input} value={handoffPhotoUrl} onChangeText={setHandoffPhotoUrl}
-              placeholder={photoRequired ? 'Handoff photo URL *' : 'Handoff photo URL (optional)'}
+              placeholder="Handoff photo URL *"
               placeholderTextColor={colors.textMuted} />
 
             {isHighValue && dispatchType !== 'FormalCourier' && (
@@ -650,6 +689,42 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   modalTitle: {fontSize: FontSize.xl, fontWeight: '700', color: colors.text},
   modalItem: {fontSize: FontSize.xs, color: colors.textMuted, marginBottom: Spacing.lg},
   dispatchTypeRow: {flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.md},
+  // The seller's own half of the split. Kept visually distinct from the inputs below it:
+  // these digits are the thing to copy onto a slip, not something to edit.
+  dispatchCodeBox: {
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: Colors.accent,
+    borderRadius: Radius.lg,
+    padding: Spacing.lg,
+    marginBottom: Spacing.md,
+    gap: Spacing.xs,
+  },
+  dispatchCodeLabel: {
+    fontSize: FontSize.xs,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+  },
+  dispatchCodeValue: {
+    fontSize: FontSize['5xl'],
+    fontWeight: '700',
+    letterSpacing: 6,
+    color: Colors.accent,
+    fontFamily: 'monospace',
+  },
+  dispatchCodeWarn: {
+    fontSize: FontSize.xs,
+    color: Colors.warning,
+    fontWeight: '600',
+  },
+  dispatchCodeHelp: {
+    fontSize: FontSize.sm,
+    color: colors.textMuted,
+    lineHeight: 18,
+    marginTop: Spacing.xs,
+  },
   dispatchTypeBtn: {flex: 1, paddingVertical: Spacing.sm, alignItems: 'center', borderRadius: Radius.md,
     borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.bgSecondary,
     justifyContent: 'center',},

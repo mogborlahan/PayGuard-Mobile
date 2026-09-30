@@ -46,7 +46,10 @@ function MockFlowWizard({navigation}: any) {
       append('Escrow funded');
 
       append('Submitting dispatch...');
-      await escrowApi.submitDispatch(id, {dispatchType: 'InformalRider', riderOrBusName: 'Mock Rider', riderOrBusPhone: '0800000000', handoffPhotoUrl: '', informalAcknowledged: true});
+      // A handoff photo is required for every dispatch type (DD-T29), so the mock wizard has to
+      // supply one. The wizard skips the dispatch form entirely, which is exactly why it used to
+      // get away with an empty value.
+      await escrowApi.submitDispatch(id, {dispatchType: 'InformalRider', riderOrBusName: 'Mock Rider', riderOrBusPhone: '0800000000', handoffPhotoUrl: 'https://mock-storage.com/handoff.jpg', informalAcknowledged: true});
       append('Dispatched');
 
       append('Confirming delivery...');
@@ -82,7 +85,8 @@ function MockFlowWizard({navigation}: any) {
       append('Funded');
 
       append('Dispatching...');
-      await escrowApi.submitDispatch(id, {dispatchType: 'InformalRider', riderOrBusName: 'Mock Rider', riderOrBusPhone: '0800000000', handoffPhotoUrl: '', informalAcknowledged: true});
+      // Same as above: the handoff photo is mandatory for every dispatch type (DD-T29).
+      await escrowApi.submitDispatch(id, {dispatchType: 'InformalRider', riderOrBusName: 'Mock Rider', riderOrBusPhone: '0800000000', handoffPhotoUrl: 'https://mock-storage.com/handoff.jpg', informalAcknowledged: true});
       append('Dispatched');
 
       append('Confirming delivery...');
