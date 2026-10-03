@@ -117,6 +117,10 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   const [dispatchCallSid, setDispatchCallSid] = useState('');
   const [callPlacing, setCallPlacing] = useState(false);
 
+  // ── Resend cooldown state ──────────────────────────────────────────
+  const [resendCooldownUntil, setResendCooldownUntil] = useState<number>(0);
+  const RESEND_COOLDOWN_MS = 60_000; // 60 seconds
+
   // ── Return dispatch form state ────────────────────────────────────
   const [showReturnForm, setShowReturnForm] = useState(false);
   const [retRiderName, setRetRiderName] = useState('');
@@ -226,7 +230,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           (deliveryRecord.status === 'DispatchPinIssued' || deliveryRecord.status === 'DispatchCallInProgress'))) {
       warningLoggedRef.current.dispatch = false;
     }
-  }, [isSeller, deliveryRecord?.status, id]);
+  }, [isSeller, deliveryRecord, id]);
 
   // Log anti-phishing warning display when delivery code card is shown (buyer)
   React.useEffect(() => {
@@ -242,13 +246,39 @@ export default function TransactionDetailScreen({route, navigation}: any) {
     if (!(deliveryRecord && deliveryRecord.status === 'RiderArrived')) {
       warningLoggedRef.current.delivery = false;
     }
-  }, [isBuyerView, deliveryRecord?.status, id]);
+  }, [isBuyerView, deliveryRecord, id]);
 
   // Dashboard row CTA focus: open the matching action form ONCE per screen
   // mount (e.g., 'dispatch' opens the seller dispatch form, 'confirm' opens
   // the buyer delivery-PIN form). Non-form actions (fund/release/dispute)
   // already render their buttons inline — no auto-trigger needed.
   const focusAppliedRef = useRef<string | null>(null);
+
+  /**
+   * Opens the seller's dispatch form and fetches the pre-generated 6+6 split code.
+   *
+   * The code has to exist before the photo is taken, otherwise it cannot be written on the slip
+   * the photo is required to show. Reopening within the TTL returns the same code, so a photo
+   * already taken stays valid; past the TTL the seller is told their code changed rather than
+   * being handed new digits with no explanation.
+   */
+  const handleOpenDispatchForm = React.useCallback(async () => {
+    setError('');
+    setBusy(true);
+    try {
+      const opened = await escrowApi.openDispatchForm(id);
+      if (mountedRef.current) setDispatchCode(opened);
+      if (mountedRef.current) setShowDispatchForm(true);
+    } catch (e: any) {
+      if (mountedRef.current) {
+        setDispatchCode(null);
+        setError(e?.response?.data?.error || e?.message || 'Could not open the dispatch form');
+      }
+    } finally {
+      if (mountedRef.current) setBusy(false);
+    }
+  }, [id]);
+
   useEffect(() => {
     if (!detail || !focusAction) return;
     const key = `${focusAction}:${detail.id}`;
@@ -271,7 +301,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         focusAppliedRef.current = key;
       }
     }
-  }, [detail, focusAction, isSeller, isBuyerView, deliveryRecord]);
+  }, [detail, focusAction, isSeller, isBuyerView, deliveryRecord, handleOpenDispatchForm, setShowPinForm]);
 
   const handleAction = async (action: () => Promise<void>, msg: string, clear?: () => void) => {
     setBusy(true); setError(''); setSuccess('');
@@ -297,31 +327,6 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         clear?.();
         setBusy(false);
       }
-    }
-  };
-
-  /**
-   * Opens the dispatch form, minting the split code server-side first (DEC-5).
-   *
-   * The code has to exist before the photo is taken, otherwise it cannot be written on the slip
-   * the photo is required to show. Reopening within the TTL returns the same code, so a photo
-   * already taken stays valid; past the TTL the seller is told their code changed rather than
-   * being handed new digits with no explanation.
-   */
-  const handleOpenDispatchForm = async () => {
-    setError('');
-    setBusy(true);
-    try {
-      const opened = await escrowApi.openDispatchForm(id);
-      if (mountedRef.current) setDispatchCode(opened);
-      if (mountedRef.current) setShowDispatchForm(true);
-    } catch (e: any) {
-      if (mountedRef.current) {
-        setDispatchCode(null);
-        setError(e?.response?.data?.error || e?.message || 'Could not open the dispatch form');
-      }
-    } finally {
-      if (mountedRef.current) setBusy(false);
     }
   };
 
@@ -406,7 +411,14 @@ export default function TransactionDetailScreen({route, navigation}: any) {
 
   // Re-send dispatch call to rider (rider missed the first call)
   const handleResendDispatchCall = async () => {
+    const now = Date.now();
+    if (now < resendCooldownUntil) {
+      const remaining = Math.ceil((resendCooldownUntil - now) / 1000);
+      setError(`Please wait ${remaining}s before re-sending the call.`);
+      return;
+    }
     setCallPlacing(true); setError(''); setSuccess('');
+    setResendCooldownUntil(now + RESEND_COOLDOWN_MS);
     try {
       const res = await escrowApi.triggerDispatchCall(id);
       if (res?.callSid && mountedRef.current) setDispatchCallSid(res.callSid);
@@ -477,13 +489,44 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   // re-send to perform. This just refreshes the record and points the buyer at the number
   // the rider needs to dial; their copy of the code comes from that call, not from us.
   const handleReAnnounceRiderCode = async () => {
+    const now = Date.now();
+    if (now < resendCooldownUntil) {
+      const remaining = Math.ceil((resendCooldownUntil - now) / 1000);
+      setError(`Please wait ${remaining}s before re-announcing.`);
+      return;
+    }
     setBusy(true); setError(''); setSuccess('');
+    setResendCooldownUntil(now + RESEND_COOLDOWN_MS);
     try {
       const d = await escrowApi.getDeliveryRecord(id);
       if (mountedRef.current) setDeliveryRecord(d);
       setSuccess('Your delivery code is shown above. If the rider has not called the handoff number yet, ask them to dial it.');
     } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Could not refresh the delivery record'); }
     setBusy(false);
+  };
+
+  // ── IVR Outcome Messages ──────────────────────────────────────────
+  // Returns the appropriate message for the latest dispatch call outcome.
+  const getIvrOutcomeMessage = (outcome?: string): string | null => {
+    if (!outcome) return null;
+    switch (outcome) {
+      case 'NoAnswer':
+        return 'Rider unreachable — retry or contact support';
+      case 'Dropped':
+        return 'Call dropped — call back within 5 minutes to retry, your entry was not recorded';
+      case 'Timeout':
+        return 'Call timed out — retry or contact support';
+      case 'Mismatch':
+        return 'Code mismatch — the code entered did not match. A new code reissue is required — contact support';
+      default:
+        return null;
+    }
+  };
+
+  // ── Resend Cooldown Helper ────────────────────────────────────────
+  const getResendCooldownRemaining = (): number => {
+    const remaining = resendCooldownUntil - Date.now();
+    return remaining > 0 ? Math.ceil(remaining / 1000) : 0;
   };
 
   // ── Delivery Code Verification (two-step, step 1) ───────────────
@@ -885,6 +928,24 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             {deliveryRecord!.confirmedAt ? <View style={styles.detailRow}><Text style={styles.detailLabel}>Confirmed</Text><Text style={styles.detailValue}>{new Date(deliveryRecord!.confirmedAt!).toLocaleString()}</Text></View> : null}
             <View style={styles.detailRow}><Text style={styles.detailLabel}>Waiting Pings</Text><Text style={styles.detailValue}>{deliveryRecord!.stillWaitingPingCount}</Text></View>
             {deliveryRecord!.handoffPhotoUrl ? <View style={styles.detailRow}><Text style={styles.detailLabel}>Handoff Photo</Text><Text style={[styles.detailValue, {color: Colors.accent}]}>{deliveryRecord!.handoffPhotoUrl}</Text></View> : null}
+            {deliveryRecord!.status === 'DispatchLocked' && (
+              <View style={styles.lockoutMessage}>
+                <Text style={styles.lockoutTitle}>Dispatch Locked</Text>
+                <Text>A new code reissue is required — contact support</Text>
+              </View>
+            )}
+            {deliveryRecord!.status === 'DeliveryLocked' && (
+              <View style={styles.lockoutMessage}>
+                <Text style={styles.lockoutTitle}>Delivery Locked</Text>
+                <Text>A new code reissue is required — contact support</Text>
+              </View>
+            )}
+            {deliveryRecord!.status === 'DeliveryOverdue' && (
+              <View style={styles.lockoutMessage}>
+                <Text style={styles.lockoutTitle}>Delivery Overdue</Text>
+                <Text>This delivery is overdue. You can raise a dispute to resolve this.</Text>
+              </View>
+            )}
           </>
         )}
         <View style={styles.detailDivider} />
@@ -909,6 +970,11 @@ export default function TransactionDetailScreen({route, navigation}: any) {
                 <Text style={styles.antiPhishingWarning}>
                   Give this 6-digit code to your rider only when you hand them the package in person. Never read it out over a phone call beforehand.
                 </Text>
+                {getIvrOutcomeMessage(deliveryRecord!.latestDispatchCallOutcome) && (
+                  <Text style={styles.ivrOutcomeMessage}>
+                    {getIvrOutcomeMessage(deliveryRecord!.latestDispatchCallOutcome)}
+                  </Text>
+                )}
               </>
             )}
             <TextInput
@@ -937,9 +1003,11 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             <TouchableOpacity
               style={styles.resendCallBtn}
               onPress={handleResendDispatchCall}
-              disabled={callPlacing || busy}>
+              disabled={callPlacing || busy || getResendCooldownRemaining() > 0}>
               {callPlacing ? (
                 <ActivityIndicator color={Colors.accent} size="small" />
+              ) : getResendCooldownRemaining() > 0 ? (
+                <Text style={styles.resendCallBtnText}>Re-send in {getResendCooldownRemaining()}s</Text>
               ) : (
                 <Text style={styles.resendCallBtnText}>Re-send dispatch call to rider</Text>
               )}
@@ -960,6 +1028,14 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             <Text style={styles.antiPhishingWarning}>
               Give this 6-digit code to your rider only when you hand them the package in person. Never read it out over a phone call beforehand.
             </Text>
+            <Text style={styles.buyerInstruction}>
+              Do not let the rider leave until you've given them this code.
+            </Text>
+            {getIvrOutcomeMessage(deliveryRecord!.latestDispatchCallOutcome) && (
+              <Text style={styles.ivrOutcomeMessage}>
+                {getIvrOutcomeMessage(deliveryRecord!.latestDispatchCallOutcome)}
+              </Text>
+            )}
             <TextInput
               style={[styles.input, styles.otpInput]}
               value={deliveryPin}
@@ -985,9 +1061,11 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             <TouchableOpacity
               style={styles.resendCallBtn}
               onPress={handleReAnnounceRiderCode}
-              disabled={busy}>
+              disabled={busy || getResendCooldownRemaining() > 0}>
               {busy ? (
                 <ActivityIndicator color={Colors.accent} size="small" />
+              ) : getResendCooldownRemaining() > 0 ? (
+                <Text style={styles.resendCallBtnText}>Re-announce in {getResendCooldownRemaining()}s</Text>
               ) : (
                 <Text style={styles.resendCallBtnText}>Show handoff number</Text>
               )}
@@ -1965,10 +2043,50 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
     fontFamily: 'monospace',
   
     textAlign: 'center',},
-  mockHint: {
+mockHint: {
     fontSize: FontSize.xs,
     color: colors.textMuted,
     marginTop: Spacing.sm,
     fontStyle: 'italic',
   },
+
+  // IVR Outcome styles (DD-T12)
+  ivrOutcomeMessage: {
+    marginTop: Spacing.md,
+    padding: Spacing.md,
+    backgroundColor: 'rgba(245,158,11,0.15)',
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(245,158,11,0.3)',
+    fontSize: FontSize.sm,
+    color: Colors.warning,
+    textAlign: 'center',
+  },
+  buyerInstruction: {
+    marginTop: Spacing.md,
+    padding: Spacing.md,
+    backgroundColor: 'rgba(34,197,94,0.1)',
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(34,197,94,0.2)',
+    fontSize: FontSize.sm,
+    fontWeight: '600',
+    color: Colors.success,
+    textAlign: 'center',
+  },
+  lockoutMessage: {
+    marginTop: Spacing.md,
+    padding: Spacing.md,
+    backgroundColor: 'rgba(239,68,68,0.1)',
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: 'rgba(239,68,68,0.2)',
+  },
+  lockoutTitle: {
+    fontSize: FontSize.md,
+    fontWeight: '700',
+    color: Colors.danger,
+    marginBottom: Spacing.xs,
+  },
+
 });

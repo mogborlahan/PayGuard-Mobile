@@ -377,6 +377,12 @@ export interface DeliveryRecordDetailResult {
   lockedReason?: string;
   reissueCount: number;
   hasReissueAvailable: boolean;
+  warningDisplayed: boolean;
+  warningDisplayedAt?: string;
+  informalAcknowledged: boolean;
+  informalAcknowledgedAt?: string;
+  latestDispatchCallOutcome?: string;
+  latestDispatchCallAt?: string;
 }
 
 // ── Payment Receipt ──────────────────────────────────────────────────
