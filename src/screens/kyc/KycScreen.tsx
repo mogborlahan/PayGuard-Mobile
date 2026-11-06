@@ -617,10 +617,10 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
 
   // Status banner
   statusCard: {position: 'relative', backgroundColor: colors.surface, borderWidth: 1,
-    borderColor: colors.border, borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg},
+    borderColor: colors.border, borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.lg, overflow: 'hidden'},
   // 104 leaves the text column clear of the pinned badge, which is as wide as the longest tier
   // name ("Developing", 14px bold ≈ 88px). Keep the two in step if the tier names change.
-  statusLeft: {flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.md, paddingRight: 104},
+  statusLeft: {flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.md, paddingRight: 104, overflow: 'hidden'},
   statusTextWrap: {flex: 1, minWidth: 0, overflow: 'hidden'},
   statusBadge: {width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceHover,
     justifyContent: 'center', alignItems: 'center'},
