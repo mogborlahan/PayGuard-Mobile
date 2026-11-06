@@ -97,16 +97,7 @@ export default function SettingsScreen({navigation}: any) {
         </View>
       ))}
 
-      {/* Connection — pin the API server when automatic discovery can't find it.
-          The editor is shared with the pre-login Server settings screen. */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Connection</Text>
-        <ServerAddressEditor />
-      </View>
-
-      <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} disabled={loggingOut}
-        accessibilityRole="button" accessibilityLabel="Sign out"
-        accessibilityState={{disabled: loggingOut, busy: loggingOut}}>
+      <TouchableOpacity style={styles.logoutBtn} onPress={() => navigation.navigate("Auth")} accessibilityRole="button" accessibilityLabel="Sign out">
         <Text style={styles.logoutText}>{loggingOut ? 'Logging out...' : 'Sign Out'}</Text>
       </TouchableOpacity>
 

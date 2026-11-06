@@ -621,7 +621,7 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   // 104 leaves the text column clear of the pinned badge, which is as wide as the longest tier
   // name ("Developing", 14px bold ≈ 88px). Keep the two in step if the tier names change.
   statusLeft: {flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.md, paddingRight: 104},
-  statusTextWrap: {flex: 1, minWidth: 0},
+  statusTextWrap: {flex: 1, minWidth: 0, overflow: 'hidden'},
   statusBadge: {width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceHover,
     justifyContent: 'center', alignItems: 'center'},
   statusLabel: {fontSize: FontSize.xs, color: colors.textMuted, fontWeight: '500'},

@@ -218,7 +218,7 @@ export default function DelegationsScreen({navigation}: any) {
     <View style={styles.container}>
       <View style={styles.headerRow}>
         <TouchableOpacity onPress={() => navigation.goBack?.()} style={styles.backBtn}>
-          <Text style={styles.backText}>‹</Text>
+          <Icons.ArrowLeft size={20} color={Colors.accent} />
         </TouchableOpacity>
         <Text style={styles.title}>Delegations</Text>
         <TouchableOpacity onPress={openCreate} style={styles.addBtn}>
@@ -367,8 +367,7 @@ const makeStyles = (colors: ThemeTokens) =>
       paddingTop: 12,
       paddingBottom: 8,
     },
-    backBtn: {paddingRight: 12},
-    backText: {fontSize: FontSize['3xl'], color: colors.text, fontWeight: '700'},
+    backBtn: {width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceHover, justifyContent: 'center', alignItems: 'center', marginTop: 2},
     title: {flex: 1, fontSize: FontSize['2xl'], fontWeight: '700', color: colors.text},
     addBtn: {paddingVertical: 6, paddingHorizontal: 12},
     addText: {fontSize: FontSize.md, fontWeight: '600', color: Colors.accent},
