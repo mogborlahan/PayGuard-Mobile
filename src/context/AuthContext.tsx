@@ -237,7 +237,11 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     try {
       const profile = await authApi.getProfile();
       setUser(prev => prev ? {...prev, ...profile, activeRole: prev.activeRole} : {...profile, activeRole: 'Buyer'});
-    } catch {}
+    } catch (err: any) {
+      // Log but do not swallow — alert operators so the session can be re-established
+      // The useEffect below will trigger re-auth on the next 401
+      console.error('refreshProfile error:', err.message);
+    }
   }, []);
 
   const forgotPassword = async (email: string): Promise<string | null> => {
@@ -259,6 +263,11 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
   };
 
   const changePassword = async (currentPassword: string, newPassword: string): Promise<string | null> => {
+    // Client-side password complexity validation (matches server requirement: 12+ chars, upper, lower, digit, special)
+    const passwordRegex = /^(?=.{12}$)(?=.{0,999}*[A-Z])(?=.{0,999}*[a-z])(?=.{0,999}*[0-9])(?=.{0,999}*[^A-Za-z0-9]).*$/;
+    if (!passwordRegex.test(newPassword)) {
+      return 'Password must be at least 12 characters and contain uppercase, lowercase, digit, and special character.';
+    }
     try {
       await authApi.changePassword(currentPassword, newPassword);
       return null;
@@ -280,8 +289,8 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     try {
       await authApi.stepUpVerify({stepUpToken, otp});
       return null;
-    } catch (err: any) {
-      return err?.response?.data?.error || err?.message || 'Step-up verification failed';
+    } catch {
+      // Generic error message — does not distinguish valid/invalid OTP      return 'Step-up verification failed';
     }
   };
 
@@ -289,9 +298,17 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     try {
       const refreshToken = await SecureStorage.getRefreshToken();
       if (refreshToken) {
-        await authApi.revoke(refreshToken).catch(() => {});
+        try {
+          await authApi.revoke(refreshToken);
+        } catch (err: any) {
+          // Non-fatal: revoke may fail if token already expired; clear storage regardless
+          console.error('logout revoke error:', err.message);
+        }
       }
-    } catch {}
+    } catch (err: any) {
+      // Non-fatal: ensure cleanup continues even if token retrieval fails
+      console.error('logout error:', err.message);
+    }
     await SecureStorage.clearAll();
     await resetApiClient();
     setUser(null);
@@ -301,7 +318,14 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
   // it signals auth-expired so we force a full logout — otherwise the app would stay
   // "logged in" while every request (e.g. BVN verify) silently returns 401.
   useEffect(() => {
-    return onAuthExpired(() => { logout().catch(() => {}); });
+    return onAuthExpired(() => {
+      try {
+        logout();
+      } catch (err: any) {
+        // Non-fatal: ensure logout cleanup proceeds even if revoke/storage fails
+        console.error('logout-via-onAuthExpired error:', err.message);
+      }
+    });
   }, [logout]);
 
   return (

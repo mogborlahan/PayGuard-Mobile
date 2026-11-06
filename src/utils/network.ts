@@ -1,9 +1,17 @@
 import {SecureStorage} from './storage';
+import {AccessibilityInfo} from 'react-native';
 
-/**
- * PayGuard API base URL.
- *
- * Expo inlines EXPO_PUBLIC_API_BASE_URL at build time. The default intentionally
+/** * Returns true when console.log statements for network discovery should be shown. * In production, respects the user's reduce-motion setting; in development, always shown. */
+function shouldShowNetworkDiscoveryLogs(): boolean {
+  if (__DEV__) return true; // Always show in dev
+  try {
+    return !AccessibilityInfo.isReduceMotionEnabled();
+  } catch {
+    // If AccessibilityInfo is not available, show logs as fallback    return true;
+  }
+}
+
+/** * PayGuard API base URL. Expo inlines EXPO_PUBLIC_API_BASE_URL at build time. The default intentionally
  * uses the Android emulator host alias so local Android builds do not depend on a
  * machine-specific LAN address. Use an HTTPS tunnel or production URL for devices.
  */
