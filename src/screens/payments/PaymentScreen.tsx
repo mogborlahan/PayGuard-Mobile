@@ -436,7 +436,9 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   methodDesc: {fontSize: FontSize.xs, color: colors.textMuted, marginTop: 2, lineHeight: 16},
 
   primaryBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
-    alignItems: 'center', justifyContent: 'center', minHeight: 48},
+    alignItems: 'center', justifyContent: 'center', minHeight: 48,
+    boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
+  },
   primaryBtnText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize.md,
     textAlign: 'center',},
   btnDisabled: {opacity: 0.6},

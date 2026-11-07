@@ -264,7 +264,7 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
 
   const changePassword = async (currentPassword: string, newPassword: string): Promise<string | null> => {
     // Client-side password complexity validation (matches server requirement: 12+ chars, upper, lower, digit, special)
-    const passwordRegex = /^(?=.{12}$)(?=.{0,999}*[A-Z])(?=.{0,999}*[a-z])(?=.{0,999}*[0-9])(?=.{0,999}*[^A-Za-z0-9]).*$/;
+    const passwordRegex = /^(?=.{12}$)(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).*$/;
     if (!passwordRegex.test(newPassword)) {
       return 'Password must be at least 12 characters and contain uppercase, lowercase, digit, and special character.';
     }

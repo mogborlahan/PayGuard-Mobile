@@ -661,7 +661,9 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
 
   // Shared
   primaryBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.xl, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start'},
+    paddingHorizontal: Spacing.xl, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start',
+    boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
+  },
   verifyBtn: {alignSelf: 'stretch', justifyContent: 'center'},
   verifyBtnDisabled: {backgroundColor: colors.textMuted, opacity: 0.9},
   primaryBtnText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize.md},

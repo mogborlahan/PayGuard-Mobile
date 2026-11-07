@@ -347,6 +347,7 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Spacing.lg,
+    boxShadow: 'inset 0 1px 0 #d4af37, inset 0 -2px 0 rgba(0,0,0,0.03), 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px -6px #d4af37',
   },
   buttonDisabled: {opacity: 0.45},
   buttonText: {color: colors.onAccent, fontSize: FontSize.lg, fontWeight: '700'},
