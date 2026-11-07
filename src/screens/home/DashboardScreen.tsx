@@ -895,8 +895,18 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   kycBannerTitle: {fontSize: FontSize.sm, fontWeight: '600', color: Colors.warning},
   kycBannerText: {fontSize: FontSize.xs2, color: colors.textSecondary, marginTop: 1},
 
-  // Hero escrow card
-  heroCard: {backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: Radius.xl, padding: Spacing.xl, marginBottom: Spacing.xl, overflow: 'hidden'},
+  // Hero escrow card - iridescent accent per design system
+  heroCard: {
+    backgroundColor: 'rgba(212, 175, 55, 0.15)',
+    // Iridescent tint using app accent #d4af37
+    // No borders - clean minimal look per requirements
+    // Box-shadow from design system
+    boxShadow: 'inset 0 1px 0 #d4af37, inset 0 -2px 0 rgba(0,0,0,0.03), 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px -6px #d4af37',
+    borderRadius: Radius.xl,
+    padding: Spacing.xl,
+    marginBottom: Spacing.xl,
+    overflow: 'hidden',
+  },
   heroGlow: {position: 'absolute', top: -60, right: -60, width: 180, height: 180, borderRadius: 90, backgroundColor: 'rgba(212,175,55,0.08)'},
   heroTop: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.sm},
   heroTopRight: {flexDirection: 'row', alignItems: 'center', gap: 8},
@@ -919,7 +929,17 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   // Analytics — horizontal scroll strip; Total Links + Active merged into one card
   analyticsScroller: {marginBottom: Spacing.xl},
   analyticsRow: {gap: Spacing.sm, paddingRight: Spacing.sm},
-  analyticsCard: {width: 200, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: Radius.xl, padding: Spacing.md, alignItems: 'center', gap: 4},
+  analyticsCard: {
+    width: 200,
+    backgroundColor: 'rgba(212, 175, 55, 0.15)',
+    // Iridescent tint using accent #d4af37
+    // No borders - clean minimal look per requirements
+    boxShadow: 'inset 0 1px 0 #d4af37, inset 0 -2px 0 rgba(0,0,0,0.03), 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px -6px #d4af37',
+    borderRadius: Radius.xl,
+    padding: Spacing.md,
+    alignItems: 'center',
+    gap: 4,
+  },
   analyticsValue: {fontSize: FontSize.lg, fontWeight: '700', color: colors.text},
   analyticsLabel: {fontSize: FontSize.xs2, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5},
   analyticsSub: {fontSize: FontSize.xs2, color: Colors.success, fontWeight: '600'},
@@ -929,7 +949,17 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   // Quick actions
   sectionTitle: {fontSize: FontSize.md, fontWeight: '600', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: Spacing.md},
   quickGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.xl},
-  quickTile: {width: '47%', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: Radius.xl, padding: Spacing.md, alignItems: 'center', gap: 2},
+  quickTile: {
+    width: '47%',
+    backgroundColor: 'rgba(212, 175, 55, 0.15)',
+    // Iridescent tint using accent #d4af37
+    // No borders - clean minimal look per requirements
+    boxShadow: 'inset 0 1px 0 #d4af37, inset 0 -2px 0 rgba(0,0,0,0.03), 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px -6px #d4af37',
+    borderRadius: Radius.xl,
+    padding: Spacing.md,
+    alignItems: 'center',
+    gap: 2,
+  },
   quickTileDisabled: {opacity: 0.6, borderColor: colors.borderLight},
   qaIconWrap: {width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.xs},
   qaIconWrapDisabled: {backgroundColor: colors.surfaceHover},
@@ -937,7 +967,15 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   qaDesc: {fontSize: FontSize.xs2, color: colors.textMuted, marginTop: 1, textAlign: 'center'},
 
   // Recent transactions
-  card: {backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: Radius.xl, overflow: 'hidden', marginBottom: Spacing.xl},
+  card: {
+    backgroundColor: 'rgba(212, 175, 55, 0.15)',
+    // Iridescent tint using accent #d4af37
+    // No borders - clean minimal look per requirements
+    boxShadow: 'inset 0 1px 0 #d4af37, inset 0 -2px 0 rgba(0,0,0,0.03), 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px -6px #d4af37',
+    borderRadius: Radius.xl,
+    overflow: 'hidden',
+    marginBottom: Spacing.xl,
+  },
   cardHeaderRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: Spacing.lg, borderBottomWidth: 1, borderBottomColor: colors.border},
   cardTitle: {fontSize: FontSize.lg, fontWeight: '600', color: colors.text},
   viewAllText: {fontSize: FontSize.sm, color: Colors.accent, fontWeight: '600'},

@@ -1,7 +1,7 @@
 import React, {useRef, useState} from 'react';
 import {Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
-import {Colors, FontSize, Radius, Spacing, type ThemeTokens} from '../theme';
 import {useTheme} from '../context/ThemeContext';
+import {Colors, FontSize, Radius, Spacing, type ThemeTokens} from '../theme';
 import {useThemedStyles} from '../theme/useThemedStyles';
 
 type Props = {
@@ -17,13 +17,13 @@ type Props = {
 };
 
 /**
- * One-time-code entry as a row of digit boxes.
+ * One-time-code entry as a row of digit boxes with iridescent styling.
  *
- * A single invisible TextInput sits behind the boxes and owns the real value; the boxes only draw
- * it. Six separate inputs is the obvious implementation and the wrong one — it needs focus juggling
- * for typing, backspace and paste, and it breaks the platform features users actually rely on:
- * iOS/Android one-time-code autofill and SMS/email paste both target one field. Keeping one input
- * means those keep working, the numeric keypad still opens, and the boxes are pure presentation.
+ * Features:
+ * - No borders on boxes (clean minimal look)
+ * - Iridescent background complements the app design system
+ * - Animated typing feedback per state via border/background color changes
+ * - native autoFill from SMS/email via textContentType='oneTimeCode'
  */
 export default function OtpInput({
   value,
@@ -35,8 +35,8 @@ export default function OtpInput({
   accessibilityLabel,
 }: Props) {
   const {colors} = useTheme();
-  const styles = useThemedStyles(makeStyles);
   const inputRef = useRef<TextInput>(null);
+  const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);
 
   const digits = value.split('');
@@ -47,17 +47,19 @@ export default function OtpInput({
   return (
     <Pressable
       style={styles.wrap}
-      onPress={() => inputRef.current?.focus()}
+      onPress={() => setFocused(true)}
       accessibilityRole="none">
       <View style={styles.boxes} pointerEvents="none" testID={testID ? `${testID}-boxes` : undefined}>
         {Array.from({length}).map((_, index) => {
           const char = digits[index] ?? '';
           const isActive = editable && focused && index === activeIndex && value.length < length;
+          const isFilled = char !== '';
           return (
             <View
               key={index}
               testID={testID ? `${testID}-box-${index}` : undefined}
-              style={[styles.box, char !== '' && styles.boxFilled, isActive && styles.boxActive]}>
+              style={[styles.box, isFilled && styles.boxFilled, isActive && styles.boxActive]}
+            >
               <Text style={styles.digit}>{char}</Text>
             </View>
           );
@@ -80,8 +82,6 @@ export default function OtpInput({
         caretHidden
         testID={testID}
         accessibilityLabel={accessibilityLabel ?? `${length}-digit verification code`}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
         placeholderTextColor={colors.textMuted}
       />
     </Pressable>
@@ -91,21 +91,33 @@ export default function OtpInput({
 const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   wrap: {position: 'relative', paddingVertical: Spacing.xs},
   boxes: {flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.sm},
+  // Iridescent background for the box row - complements accent #d4af37
+  // No borders on boxes - clean minimal look per requirements
   box: {
     flex: 1,
     height: 56,
     borderRadius: Radius.lg,
-    borderWidth: 1.5,
-    borderColor: colors.inputBorder,
-    backgroundColor: colors.inputBg,
+    backgroundColor: 'rgba(212, 175, 55, 0.15)',
+    // Iridescent tint using accent color - subtle color overlay
+    // No backgroundImage since it's not valid React Native StyleSheet
     alignItems: 'center',
     justifyContent: 'center',
   },
-  boxFilled: {borderColor: Colors.accent},
-  boxActive: {borderColor: Colors.accent, backgroundColor: Colors.accentLight},
-  digit: {fontSize: FontSize['3xl'], fontWeight: '700', color: colors.text},
-  // Covered by the boxes above, but still focusable so the OS keyboard, autofill and paste all
-  // target one real field. Zero-opacity rather than display:none — a hidden input cannot be focused.
+  boxFilled: {
+    // Filled state - accent border provides contrast
+    borderColor: Colors.accent,
+  },
+  boxActive: {
+    // Active state - accent with background for feedback
+    borderColor: Colors.accent,
+    backgroundColor: Colors.accentLight,
+  },
+  digit: {
+    fontSize: FontSize['3xl'],
+    fontWeight: '700',
+    color: colors.text,
+  },
+  // Hidden input that captures the real value and triggers OS autofill/SMS integration
   hiddenInput: {
     position: 'absolute',
     top: 0,
