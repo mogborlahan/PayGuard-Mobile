@@ -20,7 +20,10 @@ export default function ForgotPasswordScreen({navigation}: any) {
   const styles = useThemedStyles(makeStyles);
 
   const handleSend = async () => {
-    if (!email.trim()) { toast.show('Enter your email address', 'warning'); return; }
+    if (!email.trim()) { toast.show(
+        'What happened: Email missing\nWhy it happened: An email address is required to send a password reset code\nAction: Enter your email address and try again',
+        'warning'
+      ); return; }
     setLoading(true);
     const err = await forgotPassword(email.trim());
     setLoading(false);

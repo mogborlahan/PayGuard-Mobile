@@ -23,9 +23,18 @@ export default function ResetPasswordScreen({navigation, route}: any) {
   const styles = useThemedStyles(makeStyles);
 
   const handleReset = async () => {
-    if (!code.trim()) { toast.show('Paste the reset code from your email', 'warning'); return; }
-    if (!newPassword || newPassword.length < 12) { toast.show('Password must be at least 12 characters with uppercase, lowercase, digit, and special character', 'warning'); return; }
-    if (newPassword !== confirmPassword) { toast.show('Passwords do not match', 'warning'); return; }
+    if (!code.trim()) { toast.show(
+        'What happened: Reset code missing\nWhy it happened: The password reset code was not provided\nAction: Paste the reset code from your email and try again',
+        'warning'
+      ); return; }
+    if (!newPassword || newPassword.length < 12) { toast.show(
+        'What happened: Password invalid\nWhy it happened: Password must be at least 12 characters with uppercase, lowercase, digit, and special character\nAction: Provide a valid password and try again',
+        'warning'
+      ); return; }
+    if (newPassword !== confirmPassword) { toast.show(
+        'What happened: Passwords do not match\nWhy it happened: The confirmation password does not match the new password\nAction: Re-enter the same password and try again',
+        'warning'
+      ); return; }
     setLoading(true);
     const err = await resetPassword(email, code.trim(), newPassword);
     setLoading(false);

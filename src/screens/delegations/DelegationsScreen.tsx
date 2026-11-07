@@ -120,15 +120,21 @@ export default function DelegationsScreen({navigation}: any) {
 
   const submitCreate = async () => {
     if (!delegatePublicId.trim()) {
-      toast.error('Enter the delegate\u2019s public Escrow ID');
+      toast.error(
+        'What happened: Delegate ID missing\nWhy it happened: The delegate\'s public Escrow ID is required to create a delegation\nAction: Enter the delegate\'s public Escrow ID and try again'
+      );
       return;
     }
     if (purpose.trim().length < 5) {
-      toast.error('Purpose must be at least 5 characters');
+      toast.error(
+        'What happened: Purpose too short\nWhy it happened: The delegation purpose must be at least 5 characters\nAction: Provide a clear purpose for the delegation and try again'
+      );
       return;
     }
     if (selectedScopeHighRisk && !password.trim()) {
-      toast.error('This scope is high-risk \u2014 enter your password to authorize (step-up)');
+      toast.error(
+        'What happened: Step-up required\nWhy it happened: This delegation scope requires step-up authentication\nAction: Enter your account password to authorize the delegation'
+      );
       return;
     }
     const days = parseInt(expiryDays || '30', 10);
@@ -151,8 +157,9 @@ export default function DelegationsScreen({navigation}: any) {
       setShowCreate(false);
       await load();
     } catch (e: any) {
-      const msg = e?.response?.data?.error || e?.message || 'Failed to create delegation';
-      toast.error(msg);
+      toast.error(
+        'What happened: Failed to create delegation\nWhy it happened: The delegation could not be created due to a server or validation error\nAction: Check your inputs and try again, or contact support if the issue persists'
+      );
     } finally {
       setCreating(false);
     }
@@ -173,7 +180,9 @@ export default function DelegationsScreen({navigation}: any) {
               toast.success('Delegation revoked');
               await load();
             } catch (e: any) {
-              toast.error(e?.response?.data?.error || e?.message || 'Failed to revoke');
+              toast.error(
+                'What happened: Failed to revoke delegation\nWhy it happened: The delegation could not be revoked, possibly because it is already inactive or an error occurred\nAction: Try again or contact support if the issue persists'
+              );
             }
           },
         },

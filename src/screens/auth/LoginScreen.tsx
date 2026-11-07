@@ -23,7 +23,9 @@ export default function LoginScreen({navigation, route}: any) {
 
   const handleLogin = async () => {
     if (!email.trim() || !password.trim()) {
-      setError('Email and password are required');
+      setError(
+        "What happened: Login credentials missing\nWhy it happened: Both email and password are needed to sign in\nAction: Enter your email and password and try again"
+      );
       return;
     }
     setLoading(true);

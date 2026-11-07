@@ -119,11 +119,15 @@ export default function RegisterScreen({navigation, route}: any) {
 
   const handleRegisterNin = async () => {
     if (!nin.trim() || nin.trim().length !== 11) {
-      setError('NIN must be exactly 11 digits');
+      setError(
+        "What happened: NIN validation failed\nWhy it happened: The National Identification Number must be exactly 11 digits\nAction: Enter your valid 11-digit NIN and try again"
+      );
       return;
     }
     if (!consent) {
-      setError('You must consent to NIN verification to create an account');
+      setError(
+        "What happened: Consent required\nWhy it happened: You must authorize NIN verification to create an account\nAction: Tick the authorization box and continue"
+      );
       return;
     }
     setLoading(true);
@@ -150,7 +154,9 @@ export default function RegisterScreen({navigation, route}: any) {
 
   const handleSetEmail = async () => {
     if (!email.trim()) {
-      setError('Email is required');
+      setError(
+        "What happened: Email missing\nWhy it happened: An email address is required to send a verification code\nAction: Enter your email and try again"
+      );
       return;
     }
     setLoading(true);
@@ -166,7 +172,9 @@ export default function RegisterScreen({navigation, route}: any) {
 
   const handleVerifyEmail = async () => {
     if (!otp.trim()) {
-      setError('OTP is required');
+      setError(
+        "What happened: Verification code missing\nWhy it happened: The email verification code was not provided\nAction: Enter the code from your email and try again"
+      );
       return;
     }
     setLoading(true);
@@ -182,7 +190,9 @@ export default function RegisterScreen({navigation, route}: any) {
 
   const handleSetPhone = async () => {
     if (!phone.trim() || phone.trim().length < 7) {
-      setError('Please enter a valid phone number');
+      setError(
+        "What happened: Phone number invalid\nWhy it happened: A valid phone number (at least 7 digits) is required for voice OTP\nAction: Enter your phone number and try again"
+      );
       return;
     }
     setLoading(true);
@@ -214,7 +224,9 @@ export default function RegisterScreen({navigation, route}: any) {
 
   const handleSetupCredentials = async () => {
     if (!username.trim()) {
-      setError('Username is required');
+      setError(
+        "What happened: Username missing\nWhy it happened: A username is needed to create your account\nAction: Choose a username (3-20 chars, lowercase, digits, underscore, hyphen) and try again"
+      );
       return;
     }
     if (!usernameIsValid) {
@@ -226,7 +238,9 @@ export default function RegisterScreen({navigation, route}: any) {
       return;
     }
     if (!confirmPassword.trim() || !confirmMatches) {
-      setError('Passwords do not match');
+      setError(
+        "What happened: Passwords do not match\nWhy it happened: The confirmation password does not match the original password\nAction: Re-enter the same password and try again"
+      );
       return;
     }
     setLoading(true);
