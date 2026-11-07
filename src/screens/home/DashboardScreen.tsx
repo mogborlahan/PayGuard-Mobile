@@ -33,9 +33,10 @@ export default function DashboardScreen({navigation}: any) {
   const toast = useToast();
   const {colors} = useTheme();
   const styles = useThemedStyles(makeStyles);
-  const [recentTxns, setRecentTxns] = useState<TransactionResult[]>([]);
+  const [recentTxns, setRecentTxns] = useState<TransactionResult[]>();
   const [trustDetail, setTrustDetail] = useState<TrustScoreSelfViewResponse | null>(null);
   const [analytics, setAnalytics] = useState<any>(null);
+  const [analyticsPrev, setAnalyticsPrev] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [showTrustModal, setShowTrustModal] = useState(false);
@@ -70,7 +71,7 @@ export default function DashboardScreen({navigation}: any) {
         paymentLinkApi.getAnalytics().catch(() => null),
       ]);
       if (mountedRef.current) {
-        setTrustDetail(trustFull);
+        setAnalyticsPrev(analytics);
         setAnalytics(analyticsData);
         setRecentTxns(
           (Array.isArray(txns) ? txns : [])
@@ -451,18 +452,45 @@ export default function DashboardScreen({navigation}: any) {
               <Text style={styles.analyticsValue}>{analytics.totalLinks || 0}</Text>
               <Text style={styles.analyticsLabel}>Total Links</Text>
               <Text style={styles.analyticsSub}>{analytics.activeLinks || 0} active now</Text>
+              {analyticsPrev?.totalLinks != null && analyticsPrev.totalLinks !== analytics.totalLinks && (
+                <View style={{position: 'absolute', top: 4, right: 4}}>
+                  {analytics.totalLinks > (analyticsPrev?.totalLinks || 0) ? (
+                    <View style={styles.trendUp}><Icons.TrendingUp size={10} color={Colors.success} /></View>
+                  ) : analytics.totalLinks < (analyticsPrev?.totalLinks || 0) ? (
+                    <View style={styles.trendDown}><Icons.TrendingDown size={10} color={Colors.danger} /></View>
+                  ) : null}
+                </View>
+              )}
             </View>
             <View style={styles.analyticsCard}
               onLayout={e => analyticsSnap.registerItem(e.nativeEvent.layout.x, e.nativeEvent.layout.width)}>
               <Icons.TrendingUp size={14} color={Colors.warning} />
               <Text style={styles.analyticsValue}>{analytics.conversionRate != null ? analytics.conversionRate.toFixed(1) + '%' : '-'}</Text>
               <Text style={styles.analyticsLabel}>Conversion</Text>
+              {analyticsPrev?.conversionRate != null && analyticsPrev.conversionRate !== analytics.conversionRate && (
+                <View style={{position: 'absolute', top: 4, right: 4}}>
+                  {analytics.conversionRate > (analyticsPrev?.conversionRate || 0) ? (
+                    <View style={styles.trendUp}><Icons.TrendingUp size={10} color={Colors.success} /></View>
+                  ) : analytics.conversionRate < (analyticsPrev?.conversionRate || 0) ? (
+                    <View style={styles.trendDown}><Icons.TrendingDown size={10} color={Colors.danger} /></View>
+                  ) : null}
+                </View>
+              )}
             </View>
             <View style={styles.analyticsCard}
               onLayout={e => analyticsSnap.registerItem(e.nativeEvent.layout.x, e.nativeEvent.layout.width)}>
               <Icons.DollarSign size={14} color={Colors.escrow} />
               <Text style={styles.analyticsValue}>{formatMoney(analytics.totalVolume || 0)}</Text>
               <Text style={styles.analyticsLabel}>Volume</Text>
+              {analyticsPrev?.totalVolume != null && analyticsPrev.totalVolume !== analytics.totalVolume && (
+                <View style={{position: 'absolute', top: 4, right: 4}}>
+                  {analytics.totalVolume > (analyticsPrev?.totalVolume || 0) ? (
+                    <View style={styles.trendUp}><Icons.TrendingUp size={10} color={Colors.success} /></View>
+                  ) : analytics.totalVolume < (analyticsPrev?.totalVolume || 0) ? (
+                    <View style={styles.trendDown}><Icons.TrendingDown size={10} color={Colors.danger} /></View>
+                  ) : null}
+                </View>
+              )}
             </View>
           </ScrollView>
         </>
@@ -939,9 +967,39 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
     padding: Spacing.md,
     alignItems: 'center',
     gap: 4,
+    position: 'relative',
   },
-  analyticsValue: {fontSize: FontSize.lg, fontWeight: '700', color: colors.text},
+  analyticsValue: {fontSize: FontSize.lg, fontWeight: '700', color: colors.text,
+    // Trend indicator positioned absolute over the value
+    // padding left to make room for the trend badge
+    paddingLeft: 24},
   analyticsLabel: {fontSize: FontSize.xs2, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5},
+  // Trend badge
+  trendBadge: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    fontSize: FontSize.xs,
+    fontWeight: '600',
+  },
+  // Trend up
+  trendUp: {
+    backgroundColor: 'rgba(34, 197, 94, 0.15)',
+    color: Colors.success,
+  },
+  // Trend down
+  trendDown: {
+    backgroundColor: 'rgba(248, 113, 113, 0.15)',
+    color: Colors.danger,
+  },
+  // Trend neutral
+  trendNeutral: {
+    backgroundColor: 'rgba(156, 163, 175, 0.15)',
+    color: colors.textMuted,
+  },
   analyticsSub: {fontSize: FontSize.xs2, color: Colors.success, fontWeight: '600'},
   releaseErrorBox: {backgroundColor: Colors.dangerLight, borderRadius: Radius.md, padding: Spacing.md, marginBottom: Spacing.sm},
   releaseErrorText: {color: Colors.danger, fontSize: FontSize.sm},
