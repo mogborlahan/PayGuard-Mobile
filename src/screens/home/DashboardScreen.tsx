@@ -497,6 +497,29 @@ export default function DashboardScreen({navigation}: any) {
       )}
 
       {/* Active Transactions — the user's entire active transaction list */}
+      {/* Time Series */}
+      {analytics && (
+        <View style={styles.timeSeriesContainer}>
+          <View style={styles.timeSeriesTitle}>Transaction Trends</View>
+          <View style={styles.timeSeriesWrapper}>
+            <View style={styles.timeSeriesItem}>
+              <Text style={styles.timeSeriesLabel}>Links</Text>
+              <View style={styles.timeSeriesPathTotal} />
+              <View style={styles.timeSeriesPathConversion} />
+              <View style={styles.timeSeriesPathVolume} />
+            </View>
+            <View style={styles.timeSeriesItem}>
+              <Text style={styles.timeSeriesLabel}>Conversion</Text>
+              <Text style={styles.timeSeriesValue}>{analytics.conversionRate != null ? analytics.conversionRate.toFixed(1) + '%' : '-'}</Text>
+            </View>
+            <View style={styles.timeSeriesItem}>
+              <Text style={styles.timeSeriesLabel}>Volume</Text>
+              <Text style={styles.timeSeriesValue}>{formatMoney(analytics.totalVolume || 0)}</Text>
+            </View>
+          </View>
+        </View>
+      )}
+
       {activeTxns.length > 0 && (
         <View style={styles.card}>
           <View style={styles.cardHeaderRow}>
@@ -583,8 +606,32 @@ export default function DashboardScreen({navigation}: any) {
         </View>
       )}
 
+      {/* Transaction Table */}
+      {activeTxns.length > 0 && (
+        <View style={styles.card}>
+          <View style={styles.cardHeaderRow}>
+            <Text style={styles.sectionTitle}>Active Transactions</Text>
+          </View>
+          {activeTxns.map(t => {
+            const isBuyerOfTxn = sameUser(t.buyerId, user?.userId);
+            const otherParty = isBuyerOfTxn ? (t as any).sellerName : (t as any).buyerName;
+            const partyName = otherParty || shortId(isBuyerOfTxn ? (t as any).sellerId : (t as any).buyerId);
+            const action = nextActionFor(t, isBuyerOfTxn);
+            return (
+              <View style={{padding: Spacing.md, borderBottomWidth: 1, borderBottomColor: 'rgba(212,175,55,0.2)'}}>
+                <Text style={{fontSize: FontSize.xs2, color: colors.textMuted, textTransform: 'uppercase'}}>{itemNameOf(t)}</Text>
+                <Text style={{fontSize: FontSize.xs, color: colors.text}}>{partyName}</Text>
+                <Text style={{fontSize: FontSize.xs, color: colors.text}}>{formatDate(t.createdAt)}</Text>
+                <Text style={{fontSize: FontSize.xs, color: isBuyerOfTxn ? Colors.success : Colors.warning}}>
+                  {isBuyerOfTxn ? t.amount : sellerPayout(t)}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+      )}
+
       {/* Quick Actions */}
-      <Text style={styles.sectionTitle}>Quick Actions</Text>
       <View style={styles.quickGrid}>
         {isBuyer ? (
           <>
@@ -649,6 +696,21 @@ export default function DashboardScreen({navigation}: any) {
           </>
         )}
       </View>
+
+      {/* Transaction Map */}
+      {activeTxns.length > 0 && (
+        <View style={styles.mapContainer}>          <View style={styles.mapHeader}>            <Text style={styles.sectionTitle}>Transaction Map</Text>          </View>          <View style={styles.mapStrip}>            {activeTxns.map(t => {
+              const isBuyerOfTxn = sameUser(t.buyerId, user?.userId);
+              const otherParty = isBuyerOfTxn ? (t as any).sellerName : (t as any).buyerName;
+              const partyName = otherParty || shortId(isBuyerOfTxn ? (t as any).sellerId : (t as any).buyerId);
+              const txnProgress = progressFor(t.status);
+              const isComplete = t.status === 'Delivered' || t.status === 'Released' || t.status === 'Completed';
+              return (
+                <View key={t.id} style={styles.mapItem}>                  <View style={styles.mapDot} />                  <Text style={styles.mapLabel}>{itemNameOf(t)}</Text>                  <Text style={styles.mapParty}>{partyName}</Text>                  <View style={styles.mapProgress} />                  <Text style={styles.mapStatus}>{t.status}</Text>
+                </View>
+              );
+            })}          </View>        </View>
+      )}
 
       {/* Empty states */}
       {txns.length === 0 && !isBuyer && (
@@ -1116,4 +1178,27 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   verifyAmount: {fontSize: FontSize['2xl'], fontWeight: '700', color: Colors.accent},
   verifySeller: {fontSize: FontSize.lg, fontWeight: '600', color: colors.text, marginTop: 4},
   verifyDesc: {fontSize: FontSize.sm, color: colors.textSecondary},
+
+  // Map styles
+  mapContainer: {padding: Spacing.xl, backgroundColor: Colors.primary},
+  mapHeader: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.md},
+  mapStrip: {flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md},
+  mapItem: {flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(212,175,55,0.08)', borderRadius: Radius.sm, padding: Spacing.sm, minWidth: '45%'},  
+  mapDot: {width: 8, height: 8, backgroundColor: Colors.accent, borderRadius: 4, marginRight: Spacing.sm, flexShrink: 0},
+  mapLabel: {fontSize: FontSize.xs2, color: colors.text, fontWeight: '600', marginRight: Spacing.sm, flex: 1},
+  mapParty: {fontSize: FontSize.xs, color: colors.textMuted},
+  mapProgress: {width: '40%', height: 4, backgroundColor: 'rgba(212,175,55,0.3)', borderRadius: 2, marginHorizontal: Spacing.sm},
+  mapStatus: {fontSize: FontSize.xs, color: colors.textMuted},
+
+  // Time series styles
+  timeSeriesContainer: {padding: Spacing.xl, backgroundColor: Colors.primary},
+  timeSeriesTitle: {fontSize: FontSize.md, fontWeight: '600', color: colors.text, marginBottom: Spacing.md},
+  timeSeriesWrapper: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.md},
+  timeSeriesItem: {flexDirection: 'column', alignItems: 'center', textAlign: 'center', minWidth: '30%'},
+  timeSeriesLabel: {fontSize: FontSize.xs2, color: colors.textMuted, marginBottom: Spacing.xs, textTransform: 'uppercase'},
+
+  timeSeriesValue: {fontSize: FontSize.xs, color: colors.text, fontWeight: '600'},
+  timeSeriesPathTotal: {height: 30, width: 2, backgroundColor: 'rgba(212,175,55,0.8)', marginTop: 4},
+  timeSeriesPathConversion: {height: 30, width: 2, backgroundColor: 'rgba(34,197,94,0.8)', marginTop: 4, transform: 'rotate(-90deg)'},
+  timeSeriesPathVolume: {height: 30, width: 2, backgroundColor: 'rgba(124,58,237,0.8)', marginTop: 4, transform: 'rotate(-90deg)'},
 });
