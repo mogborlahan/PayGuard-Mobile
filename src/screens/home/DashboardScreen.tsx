@@ -991,7 +991,7 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
     // Iridescent tint using app accent #d4af37
     // No borders - clean minimal look per requirements
     // Box-shadow from design system
-    boxShadow: 'inset 0 1px 0 #d4af37, inset 0 -2px 0 rgba(0,0,0,0.03), 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px -6px #d4af37',
+    boxShadow: `inset 0 1px 0 ${Colors.accent}, inset 0 -2px 0 rgba(0,0,0,0.03), 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px -6px ${Colors.accent}`,
     borderRadius: Radius.xl,
     padding: Spacing.xl,
     marginBottom: Spacing.xl,
@@ -1024,7 +1024,7 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
     backgroundColor: 'rgba(212, 175, 55, 0.15)',
     // Iridescent tint using accent #d4af37
     // No borders - clean minimal look per requirements
-    boxShadow: 'inset 0 1px 0 #d4af37, inset 0 -2px 0 rgba(0,0,0,0.03), 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px -6px #d4af37',
+    boxShadow: `inset 0 1px 0 ${Colors.accent}, inset 0 -2px 0 rgba(0,0,0,0.03), 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px -6px ${Colors.accent}`,
     borderRadius: Radius.xl,
     padding: Spacing.md,
     alignItems: 'center',
@@ -1082,7 +1082,7 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
     backgroundColor: 'rgba(212, 175, 55, 0.15)',
     // Iridescent tint using accent #d4af37
     // No borders - clean minimal look per requirements
-    boxShadow: 'inset 0 1px 0 #d4af37, inset 0 -2px 0 rgba(0,0,0,0.03), 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px -6px #d4af37',
+    boxShadow: `inset 0 1px 0 ${Colors.accent}, inset 0 -2px 0 rgba(0,0,0,0.03), 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px -6px ${Colors.accent}`,
     borderRadius: Radius.xl,
     padding: Spacing.md,
     alignItems: 'center',
@@ -1099,7 +1099,7 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
     backgroundColor: 'rgba(212, 175, 55, 0.15)',
     // Iridescent tint using accent #d4af37
     // No borders - clean minimal look per requirements
-    boxShadow: 'inset 0 1px 0 #d4af37, inset 0 -2px 0 rgba(0,0,0,0.03), 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px -6px #d4af37',
+    boxShadow: `inset 0 1px 0 ${Colors.accent}, inset 0 -2px 0 rgba(0,0,0,0.03), 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px -6px ${Colors.accent}`,
     borderRadius: Radius.xl,
     overflow: 'hidden',
     marginBottom: Spacing.xl,
