@@ -610,7 +610,6 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   buttonSecondaryText: {color: colors.text, fontWeight: '700', fontSize: FontSize.xl, textAlign: 'center'},
   button: {backgroundColor: Colors.accent, borderRadius: Radius.lg,
     padding: Spacing.lg, alignItems: 'center', minHeight: 48, justifyContent: 'center', marginTop: Spacing.sm,
-    boxShadow: `inset 0 1px 0 ${Colors.accent}, inset 0 -2px 0 rgba(0,0,0,0.03), 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px -6px ${Colors.accent}`,
   },
   buttonDisabled: {opacity: 0.5},
   buttonText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize.xl, textAlign: 'center'},

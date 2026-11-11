@@ -682,7 +682,7 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   primaryBtn: {backgroundColor: Colors.accent, borderRadius: Radius.lg, paddingVertical: Spacing.md,
     paddingHorizontal: Spacing.xl, flexDirection: 'row', alignItems: 'center', gap: 6,
     justifyContent: 'center',
-    boxShadow: `inset 0 1px 0 ${Colors.accent}, inset 0 -2px 0 rgba(0,0,0,0.03), 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px -6px ${Colors.accent}`,},
+  },
   primaryBtnText: {color: colors.onAccent, fontWeight: '700', fontSize: FontSize.md,
     textAlign: 'center',},
   bankFieldWrap: {position: 'relative'},
