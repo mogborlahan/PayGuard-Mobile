@@ -21,10 +21,41 @@ import StatusBadge from '../../components/StatusBadge';
 import SkeletonLoader from '../../components/SkeletonLoader';
 import EmptyState from '../../components/EmptyState';
 import PasswordInput from '../../components/PasswordInput';
+import WeeklyActivityChart, {type WeeklyActivityDay} from '../../components/WeeklyActivityChart';
 import {useSnapStrip} from '../../hooks/useSnapStrip';
 
 function tierMeta(score: number): {label: string; color: string; light: string} {
   return scoreTier(score, 75, 55, 30);
+}
+
+function localDateKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function buildWeeklyActivity(txns: TransactionResult[]): WeeklyActivityDay[] {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const days = Array.from({length: 7}, (_, index) => {
+    const date = new Date(today);
+    date.setDate(today.getDate() - (6 - index));
+    return {
+      key: localDateKey(date),
+      label: date.toLocaleDateString('en-US', {weekday: 'short'}),
+      count: 0,
+      isToday: index === 6,
+    };
+  });
+  const byDay = new Map(days.map(day => [day.key, day]));
+
+  for (const txn of txns) {
+    const created = new Date(txn.createdAt);
+    if (Number.isNaN(created.getTime())) continue;
+    const day = byDay.get(localDateKey(created));
+    if (day) day.count += 1;
+  }
+
+  return days.map(({label, count, isToday}) => ({label, count, isToday}));
 }
 
 export default function DashboardScreen({navigation}: any) {
@@ -37,6 +68,7 @@ export default function DashboardScreen({navigation}: any) {
   const [trustDetail, setTrustDetail] = useState<TrustScoreSelfViewResponse | null>(null);
   const [analytics, setAnalytics] = useState<any>(null);
   const [analyticsPrev, setAnalyticsPrev] = useState<any>(null);
+  const [weeklyActivity, setWeeklyActivity] = useState<WeeklyActivityDay[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [showTrustModal, setShowTrustModal] = useState(false);
@@ -71,13 +103,12 @@ export default function DashboardScreen({navigation}: any) {
         paymentLinkApi.getAnalytics().catch(() => null),
       ]);
       if (mountedRef.current) {
+        const sortedTxns = (Array.isArray(txns) ? txns : [])
+          .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         setAnalyticsPrev(analytics);
         setAnalytics(analyticsData);
-        setRecentTxns(
-          (Array.isArray(txns) ? txns : [])
-            .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-            .slice(0, 5),
-        );
+        setWeeklyActivity(buildWeeklyActivity(sortedTxns));
+        setRecentTxns(sortedTxns.slice(0, 5));
       }
     } catch {}
   }, []);
@@ -496,28 +527,9 @@ export default function DashboardScreen({navigation}: any) {
         </>
       )}
 
-      {/* Active Transactions — the user's entire active transaction list */}
-      {/* Time Series */}
-      {analytics && (
-        <View style={styles.timeSeriesContainer}>
-          <View style={styles.timeSeriesTitle}>Transaction Trends</View>
-          <View style={styles.timeSeriesWrapper}>
-            <View style={styles.timeSeriesItem}>
-              <Text style={styles.timeSeriesLabel}>Links</Text>
-              <View style={styles.timeSeriesPathTotal} />
-              <View style={styles.timeSeriesPathConversion} />
-              <View style={styles.timeSeriesPathVolume} />
-            </View>
-            <View style={styles.timeSeriesItem}>
-              <Text style={styles.timeSeriesLabel}>Conversion</Text>
-              <Text style={styles.timeSeriesValue}>{analytics.conversionRate != null ? analytics.conversionRate.toFixed(1) + '%' : '-'}</Text>
-            </View>
-            <View style={styles.timeSeriesItem}>
-              <Text style={styles.timeSeriesLabel}>Volume</Text>
-              <Text style={styles.timeSeriesValue}>{formatMoney(analytics.totalVolume || 0)}</Text>
-            </View>
-          </View>
-        </View>
+      {/* 7-day activity from the full transaction list */}
+      {weeklyActivity.length > 0 && (recentTxns?.length ?? 0) > 0 && (
+        <WeeklyActivityChart data={weeklyActivity} />
       )}
 
       {activeTxns.length > 0 && (
@@ -1062,14 +1074,6 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
     backgroundColor: 'rgba(156, 163, 175, 0.15)',
     color: colors.textMuted,
   },
-  // Bar chart
-  barsChart: {flexDirection: "row", justifyContent: "space-between", marginBottom: Spacing.xl, paddingBottom: Spacing.md, borderBottomWidth: 1, borderBottomColor: "rgba(212,175,55,0.2)"},
-  barLabel: {fontSize: FontSize.xs2, color: colors.textMuted, textTransform: "uppercase", width: "30%"},
-  barTotal: {flexDirection: "row", alignItems: "center", width: "35%"},
-  barValue: {fontSize: FontSize.xs, color: colors.text, fontWeight: "600", marginRight: 2},
-  barFillTotal: {width: "70%", height: 8, backgroundColor: "rgba(212,175,55,0.8)", borderRadius: 4},
-  barFillConversion: {width: "80%", height: 8, backgroundColor: "rgba(34,197,94,0.8)", borderRadius: 4},
-  barFillVolume: {width: "65%", height: 8, backgroundColor: "rgba(124,58,237,0.8)", borderRadius: 4},
   analyticsSub: {fontSize: FontSize.xs2, color: Colors.success, fontWeight: '600'},
   releaseErrorBox: {backgroundColor: Colors.dangerLight, borderRadius: Radius.md, padding: Spacing.md, marginBottom: Spacing.sm},
   releaseErrorText: {color: Colors.danger, fontSize: FontSize.sm},
@@ -1188,16 +1192,4 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   mapParty: {fontSize: FontSize.xs, color: colors.textMuted},
   mapProgress: {width: '40%', height: 4, backgroundColor: 'rgba(212,175,55,0.3)', borderRadius: 2, marginHorizontal: Spacing.sm},
   mapStatus: {fontSize: FontSize.xs, color: colors.textMuted},
-
-  // Time series styles
-  timeSeriesContainer: {padding: Spacing.xl, backgroundColor: Colors.primary},
-  timeSeriesTitle: {fontSize: FontSize.md, fontWeight: '600', color: colors.text, marginBottom: Spacing.md},
-  timeSeriesWrapper: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Spacing.md},
-  timeSeriesItem: {flexDirection: 'column', alignItems: 'center', textAlign: 'center', minWidth: '30%'},
-  timeSeriesLabel: {fontSize: FontSize.xs2, color: colors.textMuted, marginBottom: Spacing.xs, textTransform: 'uppercase'},
-
-  timeSeriesValue: {fontSize: FontSize.xs, color: colors.text, fontWeight: '600'},
-  timeSeriesPathTotal: {height: 30, width: 2, backgroundColor: 'rgba(212,175,55,0.8)', marginTop: 4},
-  timeSeriesPathConversion: {height: 30, width: 2, backgroundColor: 'rgba(34,197,94,0.8)', marginTop: 4, transform: 'rotate(-90deg)'},
-  timeSeriesPathVolume: {height: 30, width: 2, backgroundColor: 'rgba(124,58,237,0.8)', marginTop: 4, transform: 'rotate(-90deg)'},
 });

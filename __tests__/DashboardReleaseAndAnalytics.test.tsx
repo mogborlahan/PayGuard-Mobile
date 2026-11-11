@@ -209,6 +209,41 @@ describe('DashboardScreen analytics + release batch', () => {
     expect(texts.some(t => t === 'Active')).toBe(false);
   });
 
+  it('7-day activity counts the full transaction list, not just the recent five', async () => {
+    (globalThis as any).__pg_activeRole = 'Seller';
+    const at = (daysAgo: number) => {
+      const date = new Date();
+      date.setHours(12, 0, 0, 0);
+      date.setDate(date.getDate() - daysAgo);
+      return date.toISOString();
+    };
+    const done = (id: string, daysAgo: number) => ({
+      ...sellerTxn,
+      id,
+      status: 'Released',
+      displayStatus: 'Released',
+      isTerminal: true,
+      createdAt: at(daysAgo),
+    });
+    (globalThis as any).__pg_txns = [
+      done('today-1', 0), done('today-2', 0), done('today-3', 0),
+      done('yesterday-1', 1), done('yesterday-2', 1),
+      done('six-days-ago', 6),
+    ];
+
+    await renderDashboard();
+
+    const chart = tree.root.findAll(
+      (n: any) => String(n.props?.accessibilityLabel ?? '').startsWith('Seven-day escrow activity'),
+    )[0];
+    expect(chart).toBeTruthy();
+    expect(chart.props.accessibilityLabel).toContain('today: 3');
+    expect(chart.props.accessibilityLabel).toContain(': 2');
+    expect(chart.props.accessibilityLabel).toContain(': 1');
+    expect(allTexts()).toContain('7-day activity');
+    expect(allTexts()).not.toContain('Transaction Trends');
+  });
+
   it('tapping "Release Payment" on a Delivered row opens the in-place release modal (no navigation to detail)', async () => {
     (globalThis as any).__pg_activeRole = 'Seller';
     (globalThis as any).__pg_txns = [sellerTxn];

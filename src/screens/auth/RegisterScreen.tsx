@@ -60,6 +60,8 @@ export default function RegisterScreen({navigation, route}: any) {
   const passwordPassed = password !== '' && passwordIsValid;
   const passwordTouched = password !== '';
   const confirmMatches = password !== '' && confirmPassword !== '' && confirmPassword === password;
+  const emailOtpReady = otp.length === 6;
+  const phoneOtpReady = phoneOtp.length === 6;
 
   // Stored across steps
   const [registrationToken, setRegistrationToken] = useState('');
@@ -171,10 +173,8 @@ export default function RegisterScreen({navigation, route}: any) {
   };
 
   const handleVerifyEmail = async () => {
-    if (!otp.trim()) {
-      setError(
-        "What happened: Verification code missing\nWhy it happened: The email verification code was not provided\nAction: Enter the code from your email and try again"
-      );
+    if (!emailOtpReady) {
+      setError('Enter the 6-digit code.');
       return;
     }
     setLoading(true);
@@ -207,8 +207,8 @@ export default function RegisterScreen({navigation, route}: any) {
   };
 
   const handleVerifyPhone = async () => {
-    if (!phoneOtp.trim()) {
-      setError('OTP is required');
+    if (!phoneOtpReady) {
+      setError('Enter the 6-digit code.');
       return;
     }
     setLoading(true);
@@ -363,17 +363,19 @@ export default function RegisterScreen({navigation, route}: any) {
       case 'otp':
         return (
           <>
-            <Text style={styles.title}>Step 3 of 6</Text>
-            <Text style={styles.subtitle}>Enter the verification code sent to your email</Text>
-            <View>
-              <Text style={styles.label}>Verification Code</Text>
-              <OtpInput value={otp} onChangeText={setOtp}
-                testID="register-email-otp" accessibilityLabel="Email verification code" />
-            </View>
-            <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]}
-              onPress={handleVerifyEmail} disabled={loading} activeOpacity={0.8}>
+            <Text style={styles.title}>Verify email</Text>
+            <Text style={styles.subtitle}>6-digit code sent to your email</Text>
+            <OtpInput value={otp}
+              onChangeText={next => {setOtp(next); if (error) setError(null);}}
+              status={error ? 'error' : 'idle'} autoFocus
+              testID="register-email-otp" accessibilityLabel="Email verification code" />
+            <TouchableOpacity
+              style={[styles.button, (loading || !emailOtpReady) && styles.buttonDisabled]}
+              onPress={handleVerifyEmail} disabled={loading || !emailOtpReady}
+              accessibilityRole="button" accessibilityState={{disabled: loading || !emailOtpReady}}
+              testID="register-email-verify" activeOpacity={0.8}>
               {loading ? <ActivityIndicator color={colors.onAccent} size="small" /> :
-                <Text style={styles.buttonText}>Verify Email</Text>}
+                <Text style={styles.buttonText}>Verify</Text>}
             </TouchableOpacity>
             <TouchableOpacity onPress={() => {setOtp(''); setError(null); setStep('email');}} activeOpacity={0.7}>
               <Text style={styles.link}>← Change email</Text>
@@ -410,20 +412,22 @@ export default function RegisterScreen({navigation, route}: any) {
       case 'phoneOtp':
         return (
           <>
-            <Text style={styles.title}>Step 5 of 6</Text>
-            <Text style={styles.subtitle}>Enter the voice OTP sent to your phone</Text>
-            <View>
-              <Text style={styles.label}>Verification Code</Text>
-              <OtpInput value={phoneOtp} onChangeText={setPhoneOtp}
-                testID="register-phone-otp" accessibilityLabel="Phone verification code" />
-            </View>
-            <TouchableOpacity style={[styles.button, loading && styles.buttonDisabled]}
-              onPress={handleVerifyPhone} disabled={loading} activeOpacity={0.8}>
+            <Text style={styles.title}>Verify phone</Text>
+            <Text style={styles.subtitle}>6-digit voice code sent to your phone</Text>
+            <OtpInput value={phoneOtp}
+              onChangeText={next => {setPhoneOtp(next); if (error) setError(null);}}
+              status={error ? 'error' : 'idle'} autoFocus
+              testID="register-phone-otp" accessibilityLabel="Phone verification code" />
+            <TouchableOpacity
+              style={[styles.button, (loading || !phoneOtpReady) && styles.buttonDisabled]}
+              onPress={handleVerifyPhone} disabled={loading || !phoneOtpReady}
+              accessibilityRole="button" accessibilityState={{disabled: loading || !phoneOtpReady}}
+              testID="register-phone-verify" activeOpacity={0.8}>
               {loading ? <ActivityIndicator color={colors.onAccent} size="small" /> :
-                <Text style={styles.buttonText}>Verify Phone</Text>}
+                <Text style={styles.buttonText}>Verify</Text>}
             </TouchableOpacity>
             <TouchableOpacity onPress={() => {setPhoneOtp(''); setError(null); setStep('phone');}} activeOpacity={0.7}>
-              <Text style={styles.link}>← Change phone number</Text>
+              <Text style={styles.link}>← Change number</Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={startOver} activeOpacity={0.7}>
               <Text style={[styles.link, styles.linkMuted]}>Start over</Text>
