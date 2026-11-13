@@ -33,6 +33,7 @@ export default function RegisterScreen({navigation, route}: any) {
 
   // Form fields
   const [nin, setNin] = useState('');
+  const [ninLast4, setNinLast4] = useState('');
   const [consent, setConsent] = useState(false);
   const ninIsValid = /^\d{11}$/.test(nin.trim());
   const [ninIdentity, setNinIdentity] = useState<{firstName?: string; lastName?: string; photoUrl?: string} | null>(null);
@@ -83,7 +84,7 @@ export default function RegisterScreen({navigation, route}: any) {
           if (saved?.registrationToken) {
             setRegistrationToken(saved.registrationToken);
             if (saved.step) setStep(saved.step as Step);
-            if (saved.nin) setNin(saved.nin);
+            if (saved.ninLast4) setNinLast4(saved.ninLast4);
             if (saved.email) setEmailField(saved.email);
             if (saved.phone) setPhoneField(saved.phone);
             if (saved.ninIdentity) setNinIdentity(saved.ninIdentity);
@@ -97,16 +98,18 @@ export default function RegisterScreen({navigation, route}: any) {
   useEffect(() => {
     if (!hydrated) return;
     AsyncStorage.setItem(REG_STORAGE_KEY, JSON.stringify({
-      registrationToken, step, nin, email, phone, ninIdentity,
+      registrationToken, step, email, phone, ninIdentity, ninLast4,
     })).catch(() => {});
-  }, [hydrated, registrationToken, step, nin, email, phone, ninIdentity]);
+  }, [hydrated, registrationToken, step, email, phone, ninIdentity, ninLast4]);
 
   const clearProgress = () => AsyncStorage.removeItem(REG_STORAGE_KEY).catch(() => {});
 
   const startOver = () => {
     clearProgress();
     setRegistrationToken('');
+    setNin('');
     setNinIdentity(null);
+    setNinLast4('');
     setEmailField('');
     setOtp('');
     setPhoneField('');
@@ -140,6 +143,7 @@ export default function RegisterScreen({navigation, route}: any) {
       setError(result);
     } else {
       setRegistrationToken(result.registrationToken);
+      setNinLast4(nin.trim().slice(-4));
       if (result.firstName || result.lastName || result.photoUrl) {
         // Show masked identity confirmation before proceeding
         setNinIdentity({
@@ -322,12 +326,12 @@ export default function RegisterScreen({navigation, route}: any) {
                 <Text style={styles.confirmName}>
                   {maskName(ninIdentity?.firstName)} {maskName(ninIdentity?.lastName)}
                 </Text>
-                <Text style={styles.confirmSub}>NIN ending {nin.slice(-4) || '••••'}</Text>
+                <Text style={styles.confirmSub}>NIN ending {ninLast4 || nin.slice(-4) || '••••'}</Text>
               </View>
             </View>
             <View style={styles.confirmActions}>
               <TouchableOpacity style={[styles.button, styles.buttonSecondary, styles.confirmBtn]}
-                onPress={() => {setStep('nin'); setNinIdentity(null);}} activeOpacity={0.8}>
+                onPress={() => {setStep('nin'); setNin(''); setNinLast4(''); setNinIdentity(null);}} activeOpacity={0.8}>
                 <Text style={styles.buttonSecondaryText}>Not Me</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.button, styles.confirmBtn]}
