@@ -15,7 +15,7 @@ import {
   DisputeStackParamList,
   MoreStackParamList,
 } from '../types';
-import {Colors, FontSize, Radius, Shadow, type ThemeTokens} from '../theme';
+import {Colors, FontSize, Radius, type ThemeTokens} from '../theme';
 import {useThemedStyles} from '../theme/useThemedStyles';
 
 import {Icons} from '../icons';
@@ -247,7 +247,7 @@ function FloatingTabBar({state, navigation}: any) {
   const fabScale = progress.interpolate({inputRange: [0, 1], outputRange: [1, 1.08]});
   const itemOpacity = progress.interpolate({inputRange: [0, 1], outputRange: [0, 1]});
   const itemTranslate = progress.interpolate({inputRange: [0, 1], outputRange: [24, 0]});
-  const backdropOpacity = progress.interpolate({inputRange: [0, 1], outputRange: [0, 0.55]});
+  const backdropOpacity = progress.interpolate({inputRange: [0, 1], outputRange: [0, 0.72]});
 
   return (
     <View style={fabStyles.wrap} pointerEvents="box-none">
@@ -388,7 +388,6 @@ const fabStyles = StyleSheet.create({
     borderColor: Colors.dark.border,
     justifyContent: 'center',
     alignItems: 'center',
-    ...Shadow.sm,
   },
   itemCircleActive: {
     backgroundColor: Colors.accent,

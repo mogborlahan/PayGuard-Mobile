@@ -82,7 +82,7 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
     fontFamily: FontFamily.regular, marginBottom: 6},
   version: {fontSize: FontSize.sm, color: colors.textMuted, fontFamily: FontFamily.regular},
   card: {backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
-    borderRadius: Radius.xl, overflow: 'hidden', marginBottom: Spacing.lg, ...Shadow.sm},
+    borderRadius: Radius.xl, overflow: 'hidden', marginBottom: Spacing.lg},
   sectionTitle: {fontSize: FontSize.lg, fontWeight: '600', color: colors.text,
     padding: Spacing.lg, borderBottomWidth: 1, borderBottomColor: colors.border,
     fontFamily: FontFamily.bold},

@@ -375,7 +375,7 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   emptyMsgs: {color: colors.textMuted, fontStyle: 'italic', fontSize: FontSize.sm},
   msgBubble: {backgroundColor: colors.bgSecondary, borderWidth: 1, borderColor: colors.border,
     borderRadius: Radius.md, padding: Spacing.md, marginBottom: Spacing.sm},
-  msgBubbleMine: {backgroundColor: Colors.accentLight, borderColor: 'rgba(212,175,55,0.2)'},
+  msgBubbleMine: {backgroundColor: Colors.accentLight, borderColor: 'rgba(245,166,35,0.2)'},
   // Admin conversations are gold-on-black so they stand out from buyer/seller messages.
   msgBubbleAdmin: {backgroundColor: colors.bg, borderColor: Colors.accent, borderWidth: 1.5},
   msgAdminText: {color: Colors.accent, fontWeight: '600'},

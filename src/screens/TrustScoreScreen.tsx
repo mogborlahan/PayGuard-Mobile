@@ -31,7 +31,7 @@ const STANDING_COLORS: Record<string, {bg: string; text: string; bar: string}> =
   Fair: {bg: 'rgba(251,191,36,0.12)', text: '#fbbf24', bar: '#fbbf24'},
   Good: {bg: 'rgba(52,211,153,0.12)', text: '#34d399', bar: '#34d399'},
   Strong: {bg: 'rgba(34,197,94,0.12)', text: '#22c55e', bar: '#22c55e'},
-  Excellent: {bg: 'rgba(212,175,55,0.15)', text: '#d4af37', bar: '#d4af37'},
+  Excellent: {bg: 'rgba(245,166,35,0.15)', text: '#F5A623', bar: '#F5A623'},
 };
 
 const TREND_ICONS: Record<string, string> = {

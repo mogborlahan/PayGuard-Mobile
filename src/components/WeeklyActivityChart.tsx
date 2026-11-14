@@ -69,8 +69,7 @@ export default function WeeklyActivityChart({data}: {data: WeeklyActivityDay[]})
 
 const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   card: {
-    backgroundColor: 'rgba(212, 175, 55, 0.15)',
-    boxShadow: `inset 0 1px 0 ${Colors.accent}, inset 0 -2px 0 rgba(0,0,0,0.03), 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px -6px ${Colors.accent}`,
+    backgroundColor: 'rgba(245, 166, 35, 0.15)',
     borderRadius: Radius.xl,
     padding: Spacing.lg,
     marginBottom: Spacing.xl,

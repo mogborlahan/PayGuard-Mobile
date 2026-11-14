@@ -5,10 +5,10 @@
 export const Colors = {
   // Brand
   primary: '#080c18',
-  accent: '#d4af37',
-  accentHover: '#e6c84a',
-  accentLight: 'rgba(212, 175, 55, 0.10)',
-  accentTrack: 'rgba(212, 175, 55, 0.30)',
+  accent: '#F5A623',
+  accentHover: '#d4941f',
+  accentLight: 'rgba(245, 166, 35, 0.10)',
+  accentTrack: 'rgba(245, 166, 35, 0.32)',
 
   // Status (aligned with web app semantic colors)
   success: '#22c55e',

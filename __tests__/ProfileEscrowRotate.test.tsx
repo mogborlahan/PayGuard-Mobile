@@ -12,7 +12,7 @@
  * 3. The card shows "Tap to copy" on the ID's own line and no longer carries the buyer/seller
  *    caption.
  * 4. The Security-actions "Step-Up Authentication" link opens the same code-entry UI, and
- *    verifying through it only proves identity — it must never rotate the Escrow ID.
+ *    verifying through it only proves identity — it must never rotate credentials.
  *
  * Every tree is unmounted: the card's outline light is an infinite Animated.loop, and a live loop
  * keeps requestAnimationFrame scheduling after the test ends (jest then reports "environment torn
@@ -169,13 +169,14 @@ describe('Escrow ID rotation', () => {
     const tree = await renderProfile();
 
     press(tree, 'escrow-rotate');
+    expect(shownText(tree)).toContain('Rotate Credentials');
     expect(shownText(tree)).toMatch(
-      /Rotating the escrow credentials revokes outstanding \(not-yet-redeemed\) escrow links you created\. Historical transactions are unaffected\./,
+      /Rotating the escrow credentials revokes outstanding \(not-yet-redeemed\) escrow links you created\. Historical transactions are unaffected\. Your Escrow ID stays the same\./,
     );
 
     press(tree, 'rotate-warning-proceed');
     expect(shownText(tree)).toMatch(
-      /step-up auth to verify your identity before rotating Escrow ID\. An OTP will be sent to your email and phone\./,
+      /To rotate your escrow credentials, we need to verify your identity with a step-up auth\. Your Escrow ID will not change\. An OTP will be sent to your email and phone\./,
     );
 
     mockStepUpInitiate.mockResolvedValue({stepUpToken: 'token', sentTo: '', channel: 'email, sms'});
@@ -220,7 +221,7 @@ describe('Escrow ID rotation', () => {
 });
 
 describe('Standalone step-up', () => {
-  it('opens the code entry without the rotation warning and does not rotate the Escrow ID', async () => {
+  it('opens the code entry without the rotation warning and does not rotate credentials', async () => {
     const tree = await renderProfile();
 
     press(tree, 'step-up-authentication');

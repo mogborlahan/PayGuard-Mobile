@@ -15,7 +15,7 @@ import Svg, {Rect} from 'react-native-svg';
 
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
 
-/** What the step-up is for: rotating the Escrow ID, or a plain identity check. */
+/** What the step-up is for: rotating credentials, or a plain identity check. */
 type StepUpPurpose = 'rotate' | 'verify';
 
 /** The beats of the flow — warn (rotation only), explain step-up, collect the code. */
@@ -150,14 +150,14 @@ function EscrowRollingFrame({children, style}: {children: React.ReactNode; style
           <Rect
             x={inset} y={inset} width={w} height={h} rx={radius} ry={radius}
             fill="none"
-            stroke={reduceMotion ? Colors.accent : 'rgba(212,175,55,0.35)'}
+            stroke={reduceMotion ? Colors.accent : 'rgba(245,166,35,0.35)'}
             strokeWidth={stroke}
           />
           {!reduceMotion && (
             <>
               <AnimatedRect
                 x={inset} y={inset} width={w} height={h} rx={radius} ry={radius}
-                fill="none" stroke="rgba(212,175,55,0.4)" strokeWidth={stroke}
+                fill="none" stroke="rgba(245,166,35,0.4)" strokeWidth={stroke}
                 strokeLinecap="round" strokeDasharray={dash(tailLen)} strokeDashoffset={dashOffset}
               />
               <AnimatedRect
@@ -192,7 +192,7 @@ export default function ProfileScreen({navigation}: any) {
   const [pwdLoading, setPwdLoading] = useState(false);
 
   // Step-up — the explainer then OTP entry, with the revocation warning prepended when
-  // the purpose is rotating the Escrow ID rather than a plain identity check.
+  // the purpose is rotating credentials rather than a plain identity check.
   const [showStepUpModal, setShowStepUpModal] = useState(false);
   const [stepUpPurpose, setStepUpPurpose] = useState<StepUpPurpose>('rotate');
   const [stepUpStep, setStepUpStep] = useState<StepUpStep>('warning');
@@ -343,7 +343,7 @@ export default function ProfileScreen({navigation}: any) {
     closeStepUp();
 
     if (purpose === 'verify') {
-      // A plain step-up proves identity — it must never touch the Escrow ID.
+      // A plain step-up proves identity — it must never rotate credentials.
       toast.success('Identity verified');
       return;
     }
@@ -351,7 +351,7 @@ export default function ProfileScreen({navigation}: any) {
     toast.success('Verified successfully');
     try {
       await kycApi.rotateCredentials();
-      toast.success('Credentials rotated');
+      toast.success('Credentials rotated. Your Escrow ID is unchanged.');
       await refreshProfile();
     } catch { toast.error('Failed to rotate credentials'); }
   };
@@ -369,7 +369,7 @@ export default function ProfileScreen({navigation}: any) {
   };
 
   const handleRotateCredentials = () => {
-    if (!hasDisplayEscrow) { toast.warning('No Escrow ID to rotate'); return; }
+    if (!hasDisplayEscrow) { toast.warning('Complete KYC before rotating credentials'); return; }
     openStepUp('rotate');
   };
 
@@ -470,8 +470,9 @@ export default function ProfileScreen({navigation}: any) {
                     <Text style={styles.escrowLabel}>{slide.label}</Text>
                     {slide.canRotate && (
                       <TouchableOpacity style={styles.rotateBtn} onPress={handleRotateCredentials}
-                        hitSlop={TouchSlop.compact} testID="escrow-rotate" accessibilityRole="button">
-                        <Text style={styles.rotateText}>Rotate</Text>
+                        hitSlop={TouchSlop.compact} testID="escrow-rotate" accessibilityRole="button"
+                        accessibilityLabel="Rotate escrow credentials">
+                        <Text style={styles.rotateText}>Rotate credentials</Text>
                       </TouchableOpacity>
                     )}
                   </View>
@@ -638,7 +639,7 @@ export default function ProfileScreen({navigation}: any) {
         </TouchableOpacity>
 
         {/* Same modal as the rotation flow, minus the revocation warning — this link only
-            proves identity, and never rotates the Escrow ID. It used to send an OTP and show
+            proves identity and never rotates credentials. It used to send an OTP and show
             nothing to enter it in. */}
         <TouchableOpacity style={styles.stepUpLink} onPress={() => openStepUp('verify')}
           hitSlop={TouchSlop.compact} testID="step-up-authentication">
@@ -691,7 +692,7 @@ export default function ProfileScreen({navigation}: any) {
             <View style={styles.modalHeader}>
               <Icons.Shield size={20} color={Colors.accent} />
               <Text style={styles.modalTitle}>
-                {stepUpPurpose === 'rotate' ? 'Rotate Escrow ID' : 'Step-Up Authentication'}
+                {stepUpPurpose === 'rotate' ? 'Rotate Credentials' : 'Step-Up Authentication'}
               </Text>
             </View>
             <Text style={styles.rotateStepHint}>Step {stepUpStepNumber} of {stepUpStepCount}</Text>
@@ -699,7 +700,7 @@ export default function ProfileScreen({navigation}: any) {
             {stepUpStep === 'warning' && (
               <>
                 <Text style={styles.modalDesc}>
-                  Rotating the escrow credentials revokes outstanding (not-yet-redeemed) escrow links you created. Historical transactions are unaffected.
+                  Rotating the escrow credentials revokes outstanding (not-yet-redeemed) escrow links you created. Historical transactions are unaffected. Your Escrow ID stays the same.
                 </Text>
                 <View style={styles.modalActions}>
                   <TouchableOpacity style={styles.modalCancelBtn} onPress={closeStepUp}
@@ -718,7 +719,7 @@ export default function ProfileScreen({navigation}: any) {
               <>
                 <Text style={styles.modalDesc}>
                   {stepUpPurpose === 'rotate'
-                    ? 'To perform a rotation, we need to initiate a step-up auth to verify your identity before rotating Escrow ID. An OTP will be sent to your email and phone.'
+                    ? 'To rotate your escrow credentials, we need to verify your identity with a step-up auth. Your Escrow ID will not change. An OTP will be sent to your email and phone.'
                     : 'To continue, we need to initiate a step-up auth to verify your identity. An OTP will be sent to your email and phone.'}
                 </Text>
                 <View style={styles.modalActions}>
@@ -904,7 +905,7 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   // Escrow — the card itself is the surface; the rolling-light outline is drawn on top of it.
   escrowSlide: {borderRadius: Radius.lg, backgroundColor: colors.surface,
     padding: Spacing.lg, gap: Spacing.md},
-  escrowEmptyCard: {borderWidth: 1.5, borderColor: 'rgba(212,175,55,0.35)',
+  escrowEmptyCard: {borderWidth: 1.5, borderColor: 'rgba(245,166,35,0.35)',
     borderRadius: Radius.lg, backgroundColor: colors.surface,
     padding: Spacing.lg, marginBottom: Spacing.lg},
   escrowSlideHeader: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},

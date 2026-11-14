@@ -174,9 +174,24 @@ export const escrowApi = {
    * completing the delivery. On success the delivery moves to DeliveryConfirmed and the
    * buyer is shown the "Package Received" button (confirmDeliveryByPin completes it).
    */
+  async verifyDispatchCode(id: string, code: string): Promise<any> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/v1/delivery/${id}/verify-dispatch-code`, { code });
+    return data;
+  },
+
   async verifyDeliveryCode(id: string, code: string): Promise<any> {
     const client = await getApiClient();
     const {data} = await client.post(`/api/v1/delivery/${id}/verify-delivery-code`, { code });
+    return data;
+  },
+
+  async submitInspectionPhotos(
+    id: string,
+    payload: { beforeOpeningPhotoUrl?: string; afterOpeningPhotoUrl?: string; agreed?: boolean },
+  ): Promise<DeliveryRecordDetailResult> {
+    const client = await getApiClient();
+    const {data} = await client.post(`/api/v1/delivery/${id}/inspection-photos`, payload);
     return data;
   },
 

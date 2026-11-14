@@ -630,7 +630,7 @@ export default function DashboardScreen({navigation}: any) {
             const partyName = otherParty || shortId(isBuyerOfTxn ? (t as any).sellerId : (t as any).buyerId);
             const action = nextActionFor(t, isBuyerOfTxn);
             return (
-              <View style={{padding: Spacing.md, borderBottomWidth: 1, borderBottomColor: 'rgba(212,175,55,0.2)'}}>
+              <View style={{padding: Spacing.md, borderBottomWidth: 1, borderBottomColor: 'rgba(245,166,35,0.2)'}}>
                 <Text style={{fontSize: FontSize.xs2, color: colors.textMuted, textTransform: 'uppercase'}}>{itemNameOf(t)}</Text>
                 <Text style={{fontSize: FontSize.xs, color: colors.text}}>{partyName}</Text>
                 <Text style={{fontSize: FontSize.xs, color: colors.text}}>{formatDate(t.createdAt)}</Text>
@@ -999,24 +999,22 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
 
   // Hero escrow card - iridescent accent per design system
   heroCard: {
-    backgroundColor: 'rgba(212, 175, 55, 0.15)',
-    // Iridescent tint using app accent #d4af37
+    backgroundColor: 'rgba(245, 166, 35, 0.15)',
+    // Iridescent tint using app accent #F5A623
     // No borders - clean minimal look per requirements
-    // Box-shadow from design system
-    boxShadow: `inset 0 1px 0 ${Colors.accent}, inset 0 -2px 0 rgba(0,0,0,0.03), 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px -6px ${Colors.accent}`,
     borderRadius: Radius.xl,
     padding: Spacing.xl,
     marginBottom: Spacing.xl,
     overflow: 'hidden',
   },
-  heroGlow: {position: 'absolute', top: -60, right: -60, width: 180, height: 180, borderRadius: 90, backgroundColor: 'rgba(212,175,55,0.08)'},
+  heroGlow: {position: 'absolute', top: -60, right: -60, width: 180, height: 180, borderRadius: 90, backgroundColor: 'rgba(245,166,35,0.08)'},
   heroTop: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.sm},
   heroTopRight: {flexDirection: 'row', alignItems: 'center', gap: 8},
   heroLabel: {fontSize: FontSize.xs, color: colors.textMuted, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5},
   heroBadge: {flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: Colors.accentLight, borderRadius: Radius.pill, paddingHorizontal: 10, paddingVertical: 4},
   heroBadgeText: {fontSize: FontSize.xs, color: Colors.accent, fontWeight: '700'},
   heroHideBtn: {width: 30, height: 30, borderRadius: 15, backgroundColor: colors.bgSecondary, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: colors.border},
-  pendingEscrowStrip: {flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(212,175,55,0.08)', borderRadius: Radius.md, paddingHorizontal: 12, paddingVertical: 8, marginBottom: Spacing.lg},
+  pendingEscrowStrip: {flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(245,166,35,0.08)', borderRadius: Radius.md, paddingHorizontal: 12, paddingVertical: 8, marginBottom: Spacing.lg},
   pendingEscrowText: {flex: 1, fontSize: FontSize.xs, color: colors.textSecondary, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5},
   pendingEscrowValue: {fontSize: FontSize.md, fontWeight: '700', color: Colors.warning},
   heroAmount: {fontSize: FontSize['6xl'], fontWeight: '800', color: colors.text, letterSpacing: -0.5, marginBottom: 2},
@@ -1033,10 +1031,9 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   analyticsRow: {gap: Spacing.sm, paddingRight: Spacing.sm},
   analyticsCard: {
     width: 200,
-    backgroundColor: 'rgba(212, 175, 55, 0.15)',
-    // Iridescent tint using accent #d4af37
+    backgroundColor: 'rgba(245, 166, 35, 0.15)',
+    // Iridescent tint using accent #F5A623
     // No borders - clean minimal look per requirements
-    boxShadow: `inset 0 1px 0 ${Colors.accent}, inset 0 -2px 0 rgba(0,0,0,0.03), 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px -6px ${Colors.accent}`,
     borderRadius: Radius.xl,
     padding: Spacing.md,
     alignItems: 'center',
@@ -1083,8 +1080,8 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   quickGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.xl},
   quickTile: {
     width: '47%',
-    backgroundColor: 'rgba(212, 175, 55, 0.15)',
-    // Iridescent tint using accent #d4af37
+    backgroundColor: 'rgba(245, 166, 35, 0.15)',
+    // Iridescent tint using accent #F5A623
     // No borders - clean minimal look per requirements
     borderRadius: Radius.xl,
     padding: Spacing.md,
@@ -1099,10 +1096,9 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
 
   // Recent transactions
   card: {
-    backgroundColor: 'rgba(212, 175, 55, 0.15)',
-    // Iridescent tint using accent #d4af37
+    backgroundColor: 'rgba(245, 166, 35, 0.15)',
+    // Iridescent tint using accent #F5A623
     // No borders - clean minimal look per requirements
-    boxShadow: `inset 0 1px 0 ${Colors.accent}, inset 0 -2px 0 rgba(0,0,0,0.03), 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px -6px ${Colors.accent}`,
     borderRadius: Radius.xl,
     overflow: 'hidden',
     marginBottom: Spacing.xl,
@@ -1186,10 +1182,10 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   mapContainer: {padding: Spacing.xl, backgroundColor: Colors.primary},
   mapHeader: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.md},
   mapStrip: {flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md},
-  mapItem: {flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(212,175,55,0.08)', borderRadius: Radius.sm, padding: Spacing.sm, minWidth: '45%'},  
+  mapItem: {flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(245,166,35,0.08)', borderRadius: Radius.sm, padding: Spacing.sm, minWidth: '45%'},
   mapDot: {width: 8, height: 8, backgroundColor: Colors.accent, borderRadius: 4, marginRight: Spacing.sm, flexShrink: 0},
   mapLabel: {fontSize: FontSize.xs2, color: colors.text, fontWeight: '600', marginRight: Spacing.sm, flex: 1},
   mapParty: {fontSize: FontSize.xs, color: colors.textMuted},
-  mapProgress: {width: '40%', height: 4, backgroundColor: 'rgba(212,175,55,0.3)', borderRadius: 2, marginHorizontal: Spacing.sm},
+  mapProgress: {width: '40%', height: 4, backgroundColor: 'rgba(245,166,35,0.3)', borderRadius: 2, marginHorizontal: Spacing.sm},
   mapStatus: {fontSize: FontSize.xs, color: colors.textMuted},
 });

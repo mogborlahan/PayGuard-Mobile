@@ -2,6 +2,31 @@
 
 All notable changes to the PayGuard mobile app are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Grouped dispatch methods & high-value advisory:** grouped dispatch selection into Informal Courier (Dispatch Rider / Bus Park, preserving `"Pickup Station or Park *"`) and Formal Courier (adding `Pickup` / `DoorDelivery` delivery type), with an interactive Continue / Switch advisory for transactions over ₦500,000.
+- **Buyer inspection notice & grace-period photo uploads:** added a non-dismissible inspection notice modal on `Delivered` transactions with **Upload Before Photos** and **Agree** actions, before/after opening photo submission within the `Math.Max(1, timelineDays)` day countdown, and buyer **Release Funds** support while `Delivered`.
+
+### Changed
+- **Informal vs. Formal delivery verification:** removed pre-mint split PIN display; informal dispatches verify via seller Dispatch Code and buyer **Rider Arrived** confirmation modal + Delivery Code, while Formal Courier dispatches transition directly to Dispatched and confirm via **Package Received**.
+- **7-day activity chart:** the dashboard now shows escrows created per day for the last seven days, built from the full transaction list rather than only the five recent rows. The chart highlights today, includes a total count, exposes an accessibility summary, and replaces the static Transaction Trends placeholder.
+- **Animated OTP entry:** registration verification now uses hairline-outlined digit tiles with Reanimated transitions, an error shake, completion/success states, platform-specific one-time-code autofill hints, and a hidden input that preserves OS SMS/email autofill.
+- **OTP status states:** `OtpInput` accepts `idle`, `error`, and `success` statuses so verification failures are visible on the code tiles.
+
+### Changed
+- **Register verification flow:** the email and phone OTP steps now require exactly six digits, auto-focus the code input, disable Verify until the code is complete, clear stale errors while editing, and use shorter titles/copy ("Verify email", "6-digit code sent to your email").
+- **Dashboard trends:** the placeholder Transaction Trends block was removed in favour of the new `WeeklyActivityChart`.
+- **Button and card styling:** removed shadows from mobile button and card styles for a flatter look.
+- **Gold accent:** aligned the mobile gold with the admin portal's `#F5A623` across the theme and gold tints.
+- **OTP entry:** removed the iridescent gradient wash and tile shadows, adding a hairline outline instead.
+- **FAB menu:** removed per-item elevation shadows that flashed after closing and darkened the dismiss backdrop.
+- **Escrow rotation copy:** relabeled "Rotate Escrow ID" to "Rotate Credentials" and clarified that the Escrow ID stays the same; rotation bumps the authorization version and revokes outstanding links.
+
+### Test and build tooling
+- Added `react-native-reanimated` and `react-native-worklets`, the matching Babel plugin, and Jest mocks for both.
+- Added a dashboard regression test proving the 7-day chart counts the full transaction list, not just the recent five.
+
 ## [0.0.5] - 2026-09-02
 
 ### Added

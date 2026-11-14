@@ -322,12 +322,14 @@ export interface SubmitReturnDispatchRequest {
 
 export interface SubmitDispatchRequest {
   dispatchType: string;        // "InformalRider" | "FormalCourier" | "BusPark"
-  riderOrBusName: string;
-  riderOrBusPhone: string;
+  riderOrBusName?: string;
+  riderOrBusPhone?: string;
   pickupStationName?: string;
   pickupStationAddress?: string;
   formalCourierName?: string;
   formalCourierTrackingCode?: string;
+  formalCourierDeliveryType?: string;
+  formalCourierDropOffLocation?: string;
   handoffPhotoUrl?: string;
   handoffPhotoTakenAt?: string;
   informalAcknowledged?: boolean;
@@ -358,6 +360,7 @@ export interface DeliveryRecordDetailResult {
   pickupStationAddress?: string;
   formalCourierName?: string;
   formalCourierTrackingCode?: string;
+  formalCourierDeliveryType?: string;
   handoffPhotoUrl?: string;
   handoffPhotoTakenAt?: string;
   dispatchedAt: string;
@@ -383,6 +386,12 @@ export interface DeliveryRecordDetailResult {
   informalAcknowledgedAt?: string;
   latestDispatchCallOutcome?: string;
   latestDispatchCallAt?: string;
+  beforeOpeningPhotoUrl?: string;
+  beforeOpeningPhotoUploadedAt?: string;
+  afterOpeningPhotoUrl?: string;
+  afterOpeningPhotoUploadedAt?: string;
+  inspectionNoticeAgreed: boolean;
+  inspectionNoticeAgreedAt?: string;
 }
 
 // ── Payment Receipt ──────────────────────────────────────────────────

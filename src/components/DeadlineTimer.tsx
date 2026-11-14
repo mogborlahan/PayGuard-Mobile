@@ -18,7 +18,7 @@ interface TimeRemaining {
   seconds: number;
 }
 
-const AUTO_RELEASE_DAYS = 14; // matches backend TransactionAutoReleaseService
+const MIN_INSPECTION_DAYS = 1; // 24-hour minimum matches backend TransactionAutoReleaseService
 
 function computeRemaining(deadlineMs: number): TimeRemaining {
   const diff = Math.max(0, deadlineMs - Date.now());
@@ -51,9 +51,9 @@ export default function DeadlineTimer({
     let timerLabel = '';
 
     if (status === 'Delivered' && deliveredAt) {
-      // Auto-release: 14 days after delivery
-      deadlineMs = new Date(deliveredAt).getTime() + AUTO_RELEASE_DAYS * 86400 * 1000;
-      timerLabel = 'Auto-release';
+      const inspectionDays = Math.max(1, timelineDays || 1);
+      deadlineMs = new Date(deliveredAt).getTime() + inspectionDays * 86400 * 1000;
+      timerLabel = 'Inspection countdown';
     } else if (timelineDays && createdAt) {
       // Overall escrow timeline from creation
       deadlineMs = new Date(createdAt).getTime() + timelineDays * 86400 * 1000;
@@ -142,7 +142,7 @@ export default function DeadlineTimer({
 
       {isExpired ? (
         <Text style={styles.expiredMessage}>
-          Auto-release is pending. Contact support if this continues.
+          Inspection countdown elapsed. Funds are eligible for auto-release.
         </Text>
       ) : (
         <View style={styles.timerRow}>

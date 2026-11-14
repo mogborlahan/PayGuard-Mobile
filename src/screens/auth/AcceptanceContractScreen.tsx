@@ -275,7 +275,7 @@ const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   notice: {
     backgroundColor: Colors.accentLight,
     borderWidth: 1,
-    borderColor: 'rgba(212,175,55,0.35)',
+    borderColor: 'rgba(245,166,35,0.35)',
     borderRadius: Radius.lg,
     padding: Spacing.lg,
     marginTop: Spacing.xl,

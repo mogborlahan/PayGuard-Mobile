@@ -1,5 +1,5 @@
 import React, {useState, useEffect, useRef} from 'react';
-import {View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Animated, AccessibilityInfo} from 'react-native';
+import {View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Animated, AccessibilityInfo, Modal} from 'react-native';
 import {escrowApi} from '../../api/escrow';
 import {
   TransactionDetail, TransactionEvent, PaymentReceiptResult, SubmitDispatchRequest,
@@ -35,7 +35,7 @@ function getStageDesc(key: string, isCompleted: boolean, isActive: boolean) {
       'AwaitingFunding': 'Buyer needs to deposit funds into escrow',
       'Funded': 'Funds secured! Seller should dispatch the item',
       'InProgress': 'Item dispatched. Buyer should confirm delivery',
-      'Delivered': 'Delivery confirmed! Seller can release funds',
+      'Delivered': 'Delivery confirmed! Inspection countdown started — buyer or seller can release funds',
       'Released': 'Transaction complete',
     };
     return activeTexts[key] || '';
@@ -79,29 +79,31 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   const {colors} = useTheme();
   const styles = useThemedStyles(makeStyles);
 
+  const scrollViewRef = useRef<ScrollView>(null);
+  const [inspectionSectionY, setInspectionSectionY] = useState(0);
+
   // ── Dispatch form state ────────────────────────────────────────────
   const [showDispatchForm, setShowDispatchForm] = useState(false);
-  // The seller's own half of the 12-digit split, fetched when the form opens (DEC-5) so the
-  // 6 digits can go on a slip and into the handoff photo. Null until that call succeeds.
-  const [dispatchCode, setDispatchCode] = useState<{sellerPin: string; reissued: boolean; message: string} | null>(null);
   const [dispatchType, setDispatchType] = useState('InformalRider');
   const [riderName, setRiderName] = useState('');
   const [riderPhone, setRiderPhone] = useState('');
   const [pickupStation, setPickupStation] = useState('');
   const [pickupStationAddress, setPickupStationAddress] = useState('');
   const [courierName, setCourierName] = useState('');
+  const [courierDropOff, setCourierDropOff] = useState('');
   const [courierTrackingCode, setCourierTrackingCode] = useState('');
+  const [courierDeliveryType, setCourierDeliveryType] = useState<'Pickup' | 'DoorDelivery'>('Pickup');
   const [handoffPhotoUrl, setHandoffPhotoUrl] = useState('');
   const [informalAck, setInformalAck] = useState(false);
-  const dispatchTypes = ['InformalRider', 'FormalCourier', 'BusPark'];
-  // High-value threshold (matches DeliveryService.HighValueThreshold = ₦500k):
-  // amounts at or above it REQUIRE a formal courier with tracking.
-  const isHighValue = (detail?.amount || 0) >= 500000;
-  // A handoff photo is required for every dispatch type, including formal courier: a courier
-  // tracking number proves a parcel moved between hubs, not that this buyer got this item.
-  // Informal riders and bus-park drop-offs have no tracking — the seller must see a
-  // warning and consent before the Submit Dispatch button becomes active.
+  const [highValueInformalConfirmed, setHighValueInformalConfirmed] = useState(false);
+  const isHighValue = (detail?.amount || 0) > 500000;
   const isInformalOrBus = dispatchType === 'InformalRider' || dispatchType === 'BusPark';
+  const isFormalDispatchSelected = dispatchType === 'FormalCourier';
+
+  // ── Post-delivery inspection photo state ──────────────────────────
+  const [beforeOpeningPhotoUrl, setBeforeOpeningPhotoUrl] = useState('');
+  const [afterOpeningPhotoUrl, setAfterOpeningPhotoUrl] = useState('');
+  const [inspectionNoticeDismissed, setInspectionNoticeDismissed] = useState(false);
 
   // ── Delivery & Return records ──────────────────────────────────────
   const [deliveryRecord, setDeliveryRecord] = useState<DeliveryRecordDetailResult | null>(null);
@@ -172,6 +174,8 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         if (mountedRef.current) {
           setDeliveryRecord(del ?? null);
           setReturnRecord(ret ?? null);
+          if (del?.beforeOpeningPhotoUrl) setBeforeOpeningPhotoUrl(del.beforeOpeningPhotoUrl);
+          if (del?.afterOpeningPhotoUrl) setAfterOpeningPhotoUrl(del.afterOpeningPhotoUrl);
         }
 
         // Auto-fetch receipt if the transaction is released/completed
@@ -254,30 +258,22 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   // already render their buttons inline — no auto-trigger needed.
   const focusAppliedRef = useRef<string | null>(null);
 
-  /**
-   * Opens the seller's dispatch form and fetches the pre-generated 6+6 split code.
-   *
-   * The code has to exist before the photo is taken, otherwise it cannot be written on the slip
-   * the photo is required to show. Reopening within the TTL returns the same code, so a photo
-   * already taken stays valid; past the TTL the seller is told their code changed rather than
-   * being handed new digits with no explanation.
-   */
-  const handleOpenDispatchForm = React.useCallback(async () => {
+  const handleOpenDispatchForm = React.useCallback(() => {
     setError('');
-    setBusy(true);
-    try {
-      const opened = await escrowApi.openDispatchForm(id);
-      if (mountedRef.current) setDispatchCode(opened);
-      if (mountedRef.current) setShowDispatchForm(true);
-    } catch (e: any) {
-      if (mountedRef.current) {
-        setDispatchCode(null);
-        setError(e?.response?.data?.error || e?.message || 'Could not open the dispatch form');
-      }
-    } finally {
-      if (mountedRef.current) setBusy(false);
-    }
-  }, [id]);
+    setDispatchType('InformalRider');
+    setRiderName('');
+    setRiderPhone('');
+    setPickupStation('');
+    setPickupStationAddress('');
+    setCourierName('');
+    setCourierDropOff('');
+    setCourierTrackingCode('');
+    setCourierDeliveryType('Pickup');
+    setHandoffPhotoUrl('');
+    setInformalAck(false);
+    setHighValueInformalConfirmed(false);
+    setShowDispatchForm(true);
+  }, []);
 
   useEffect(() => {
     if (!detail || !focusAction) return;
@@ -331,25 +327,57 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   };
 
   const handleSubmitDispatch = async () => {
-    if (!riderName.trim() || !riderPhone.trim()) {
-      setError('Rider name and phone are required');
-      return;
-    }
-    // Backend enforces these — fail fast client-side so the user sees WHY (400s
-    // otherwise surface as a bare 'request failed with status code 400').
-    if (isHighValue && dispatchType !== 'FormalCourier') {
-      setError('High-value transactions (₦500,000+) require a formal courier with a tracking code');
-      return;
-    }
-    if (dispatchType === 'FormalCourier' && !courierTrackingCode.trim()) {
-      setError('Tracking code is required for formal courier dispatch');
-      return;
-    }
     if (!handoffPhotoUrl.trim()) {
-      setError('Handoff photo is required for every dispatch type');
+      setError('Handover photo is required for every dispatch type');
       return;
     }
-    if (isInformalOrBus && !informalAck) {
+
+    if (isFormalDispatchSelected) {
+      if (!courierName.trim() || !courierDropOff.trim() || !courierTrackingCode.trim()) {
+        setError('Courier service name, drop-off location, and tracking number are required');
+        return;
+      }
+      setBusy(true); setError(''); setSuccess('');
+      try {
+        const req: SubmitDispatchRequest = {
+          dispatchType,
+          pickupStationName: courierDropOff.trim(),
+          formalCourierName: courierName.trim(),
+          formalCourierTrackingCode: courierTrackingCode.trim(),
+          formalCourierDeliveryType: courierDeliveryType,
+          formalCourierDropOffLocation: courierDropOff.trim(),
+          handoffPhotoUrl: handoffPhotoUrl.trim(),
+          informalAcknowledged: true,
+        };
+        await escrowApi.submitDispatch(id, req);
+        setSuccess('Item marked as Dispatched via formal courier!');
+        setShowDispatchForm(false);
+        setCourierName(''); setCourierDropOff(''); setCourierTrackingCode(''); setHandoffPhotoUrl('');
+        const [d, del] = await Promise.all([escrowApi.getDetail(id), escrowApi.getDeliveryRecord(id)]);
+        if (mountedRef.current) {
+          setDetail(d);
+          setDeliveryRecord(del ?? null);
+        }
+      } catch (e: any) {
+        setError(e?.response?.data?.error || e?.message || 'Dispatch failed');
+      }
+      setBusy(false);
+      return;
+    }
+
+    if (isHighValue && !highValueInformalConfirmed) {
+      setError('Please choose Continue or Switch on the high-value courier advisory first.');
+      return;
+    }
+    if (!riderName.trim() || !riderPhone.trim()) {
+      setError('Rider / driver name and phone number are required');
+      return;
+    }
+    if (!pickupStation.trim()) {
+      setError('Pickup Station or Park is required');
+      return;
+    }
+    if (!informalAck) {
       setError('Please read and confirm the informal dispatch warning before submitting.');
       return;
     }
@@ -360,27 +388,21 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         dispatchType,
         riderOrBusName: riderName.trim(),
         riderOrBusPhone: riderPhone.trim(),
-        pickupStationName: pickupStation.trim() || undefined,
+        pickupStationName: pickupStation.trim(),
         pickupStationAddress: pickupStationAddress.trim() || undefined,
-        formalCourierName: courierName.trim() || undefined,
-        formalCourierTrackingCode: courierTrackingCode.trim() || undefined,
-        handoffPhotoUrl: handoffPhotoUrl.trim() || undefined,
-        informalAcknowledged: informalAck || !isInformalOrBus,
+        handoffPhotoUrl: handoffPhotoUrl.trim(),
+        informalAcknowledged: informalAck,
       };
 
       await escrowApi.submitDispatch(id, req);
-      setSuccess('Rider details saved. Placing handoff call...');
+      setSuccess('Dispatch details saved. Calling rider/driver with your 6-digit dispatch code...');
       setShowDispatchForm(false);
       setRiderName(''); setRiderPhone(''); setPickupStation(''); setPickupStationAddress('');
-      setCourierName(''); setCourierTrackingCode(''); setHandoffPhotoUrl(''); setInformalAck(false);
+      setHandoffPhotoUrl(''); setInformalAck(false); setHighValueInformalConfirmed(false);
 
-      // Refresh the detail view
       const d = await escrowApi.getDetail(id);
       if (mountedRef.current) setDetail(d);
 
-      // Handoff call must be completed before dispatch can be confirmed.
-      // Place the call to the rider with the dispatch code; the seller enters
-      // the code after the rider calls back.
       setCallPlacing(true);
       setShowDispatchCodeForm(true);
       try {
@@ -388,8 +410,10 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         if (callRes?.callSid && mountedRef.current) setDispatchCallSid(callRes.callSid);
         const del = await escrowApi.getDeliveryRecord(id);
         if (mountedRef.current) setDeliveryRecord(del);
-        setSuccess('Handoff call placed! The rider will call you back with the dispatch code.');
-      } catch { setSuccess('Rider details saved. Tap "Re-send dispatch call" to place the call.'); }
+        setSuccess('Outbound call placed! Ask the rider/driver to read out the 6-digit dispatch code.');
+      } catch {
+        setSuccess('Dispatch saved. Tap "Re-send dispatch call" to call the rider.');
+      }
       setCallPlacing(false);
     }
     catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Dispatch failed'); }
@@ -438,19 +462,48 @@ export default function TransactionDetailScreen({route, navigation}: any) {
     setBusy(false);
   };
 
-  // ── Rider Arrived (buyer acknowledges rider arrival) ─────────────
-  // The rider calls the buyer for pickup; the buyer taps this to acknowledge
-  // arrival, which places an outbound call to the RIDER announcing the buyer's
-  // 6-digit delivery code. The rider reads that code to the buyer in person, and
-  // the buyer enters it in the app (confirm-delivery) to finalize the handoff.
+  // ── Rider Arrived (buyer confirms proximity warning before outbound call) ──
   const handleRiderIsHere = async () => {
     setBusy(true); setError(''); setSuccess('');
     try {
       await escrowApi.riderIsHere(id);
-      setSuccess('Rider arrival confirmed! We are calling the rider with your 6-digit delivery code — enter it once the rider reads it to you.');
+      setSuccess('Outbound call placed to the rider with your 6-digit delivery code. Enter it once the package is in hand.');
       const d = await escrowApi.getDeliveryRecord(id);
       if (mountedRef.current) setDeliveryRecord(d);
     } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Acknowledge failed'); }
+    setBusy(false);
+  };
+
+  const confirmRiderArrived = () => {
+    notice.confirm({
+      title: 'Confirm Rider Arrival',
+      message: 'Do not proceed if you are not standing next to the rider and NEVER enter the delivery code without package in hand',
+      cancelLabel: 'Cancel',
+      confirmLabel: 'Proceed',
+      onConfirm: handleRiderIsHere,
+    });
+  };
+
+  const handleSaveInspectionPhotos = async (agreedOnly = false) => {
+    if (!agreedOnly && !beforeOpeningPhotoUrl.trim() && !afterOpeningPhotoUrl.trim()) {
+      setError('Please capture or provide at least one inspection photo');
+      return;
+    }
+    setBusy(true); setError(''); setSuccess('');
+    try {
+      const updated = await escrowApi.submitInspectionPhotos(id, agreedOnly ? {agreed: true} : {
+        beforeOpeningPhotoUrl: beforeOpeningPhotoUrl.trim() || undefined,
+        afterOpeningPhotoUrl: afterOpeningPhotoUrl.trim() || undefined,
+        agreed: true,
+      });
+      if (mountedRef.current) {
+        setDeliveryRecord(updated);
+        if (agreedOnly) setInspectionNoticeDismissed(true);
+        setSuccess(agreedOnly ? 'Inspection notice acknowledged.' : 'Inspection photos saved!');
+      }
+    } catch (e: any) {
+      setError(e?.response?.data?.error || e?.message || 'Could not save inspection photos');
+    }
     setBusy(false);
   };
 
@@ -492,16 +545,17 @@ export default function TransactionDetailScreen({route, navigation}: any) {
     const now = Date.now();
     if (now < resendCooldownUntil) {
       const remaining = Math.ceil((resendCooldownUntil - now) / 1000);
-      setError(`Please wait ${remaining}s before re-announcing.`);
+      setError(`Please wait ${remaining}s before re-sending the call.`);
       return;
     }
     setBusy(true); setError(''); setSuccess('');
     setResendCooldownUntil(now + RESEND_COOLDOWN_MS);
     try {
+      await escrowApi.riderIsHere(id);
       const d = await escrowApi.getDeliveryRecord(id);
       if (mountedRef.current) setDeliveryRecord(d);
-      setSuccess('Your delivery code is shown above. If the rider has not called the handoff number yet, ask them to dial it.');
-    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Could not refresh the delivery record'); }
+      setSuccess('Rider called again with your 6-digit delivery code.');
+    } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Could not trigger call'); }
     setBusy(false);
   };
 
@@ -543,16 +597,18 @@ export default function TransactionDetailScreen({route, navigation}: any) {
     try {
       const res = await escrowApi.verifyDeliveryCode(id, deliveryPin);
       if (res?.isMatch) {
-        // Code verified — buyer must now explicitly tap "Package Received" to complete delivery.
-        // The auto-confirm was removed (DD-T10): verification and completion are separate steps.
-        setSuccess('Code verified! Tap "Package Received" to confirm receipt and release funds.');
-        const d = await escrowApi.getDeliveryRecord(id);
-        if (mountedRef.current) setDeliveryRecord(d);
+        setSuccess('Delivery confirmed! Inspection countdown has started.');
+        setDeliveryPin('');
+        const [t, d] = await Promise.all([escrowApi.getDetail(id), escrowApi.getDeliveryRecord(id)]);
+        if (mountedRef.current) {
+          setDetail(t);
+          setDeliveryRecord(d ?? null);
+        }
       } else {
         setError(res?.message || 'Invalid code.');
+        const d = await escrowApi.getDeliveryRecord(id);
+        if (mountedRef.current) setDeliveryRecord(d);
       }
-      const d = await escrowApi.getDeliveryRecord(id);
-      if (mountedRef.current) setDeliveryRecord(d);
     } catch (e: any) { setError(e?.response?.data?.error || e?.message || 'Verification failed'); }
     setBusy(false);
   };
@@ -596,19 +652,17 @@ export default function TransactionDetailScreen({route, navigation}: any) {
     }
     setBusy(true); setError(''); setSuccess('');
     try {
-      const sid = dispatchCallSid || '';
-      const res = await escrowApi.mockEnterDtmf(sid, dispatchCodeDigits, true);
+      const res = await escrowApi.verifyDispatchCode(id, dispatchCodeDigits);
       if (res?.isMatch) {
-        // Code verified — seller must now explicitly tap "Dispatch" to complete the handoff.
-        // The auto-confirm was removed (DD-T10): verification and completion are separate steps.
-        setSuccess('Dispatch code verified! Tap "Dispatch" to confirm and move the item to InTransit.');
+        setSuccess('Dispatch verified! Item status updated to Dispatched.');
         setShowDispatchCodeForm(false);
         setDispatchCodeDigits('');
         setDispatchCallSid('');
-        const t = await escrowApi.getDetail(id);
-        if (mountedRef.current) setDetail(t);
-        const del = await escrowApi.getDeliveryRecord(id);
-        if (mountedRef.current) setDeliveryRecord(del);
+        const [t, del] = await Promise.all([escrowApi.getDetail(id), escrowApi.getDeliveryRecord(id)]);
+        if (mountedRef.current) {
+          setDetail(t);
+          setDeliveryRecord(del ?? null);
+        }
       } else {
         setError(res?.message || 'Invalid dispatch code.');
       }
@@ -813,8 +867,16 @@ export default function TransactionDetailScreen({route, navigation}: any) {
     );
   }
 
+  const inspectionDays = Math.max(1, detail?.timelineDays || 1);
+  const deliveredMs = detail?.deliveredAt ? new Date(detail.deliveredAt).getTime() : 0;
+  const inspectionDeadlineMs = deliveredMs ? deliveredMs + inspectionDays * 86400 * 1000 : 0;
+  const withinInspectionGrace = detail?.status === 'Disputed' || (detail?.status === 'Delivered' && (!inspectionDeadlineMs || Date.now() <= inspectionDeadlineMs));
+  const showInspectionNotice = detail?.status === 'Delivered' && isBuyerView && !!deliveryRecord && !deliveryRecord.inspectionNoticeAgreed && !inspectionNoticeDismissed && !isRefunded;
+  const canReleaseFunds = !isRefunded && (detail.canRelease || (detail.status === 'Delivered' && (isSeller || isBuyerView)));
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <>
+    <ScrollView ref={scrollViewRef} style={styles.container} contentContainerStyle={styles.content}>
       <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
         <Icons.ArrowLeft size={20} color={Colors.accent} />
       </TouchableOpacity>
@@ -904,30 +966,35 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             <View style={styles.detailDivider} />
             <Text style={styles.subsectionTitle}>Delivery</Text>
             <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Dispatch Type</Text>
-              <Text style={styles.detailValue}>{deliveryRecord!.dispatchType}</Text>
+              <Text style={styles.detailLabel}>Dispatch Method</Text>
+              <Text style={styles.detailValue}>
+                {deliveryRecord!.dispatchType === 'InformalRider' ? 'Informal Courier — Dispatch Rider'
+                  : deliveryRecord!.dispatchType === 'BusPark' ? 'Informal Courier — Bus Park'
+                  : 'Formal Courier'}
+              </Text>
             </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Rider / Bus</Text>
-              <Text style={styles.detailValue}>{deliveryRecord!.riderOrBusName} ({deliveryRecord!.riderOrBusPhone})</Text>
-            </View>
+            {deliveryRecord!.riderOrBusName ? <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Rider / Driver</Text>
+              <Text style={styles.detailValue}>{deliveryRecord!.riderOrBusName}{deliveryRecord!.riderOrBusPhone ? ` (${deliveryRecord!.riderOrBusPhone})` : ''}</Text>
+            </View> : null}
             {deliveryRecord!.pickupStationName ? <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Pickup Station</Text><Text style={styles.detailValue}>{deliveryRecord!.pickupStationName}</Text>
+              <Text style={styles.detailLabel}>{deliveryRecord!.dispatchType === 'FormalCourier' ? 'Drop-off Location' : 'Pickup Station or Park'}</Text>
+              <Text style={styles.detailValue}>{deliveryRecord!.pickupStationName}</Text>
             </View> : null}
             {deliveryRecord!.formalCourierName ? <View style={styles.detailRow}>
               <Text style={styles.detailLabel}>Courier</Text><Text style={styles.detailValue}>{deliveryRecord!.formalCourierName} {deliveryRecord!.formalCourierTrackingCode ? `(${deliveryRecord!.formalCourierTrackingCode})` : ''}</Text>
             </View> : null}
-            {isSeller && deliveryRecord!.status === 'DispatchPinIssued' && deliveryRecord!.sellerPin ? <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Dispatch Code</Text><Text style={[styles.detailValue, styles.codeValue]}>{deliveryRecord!.sellerPin}</Text>
-            </View> : null}
-            {isBuyerView && deliveryRecord!.status === 'RiderArrived' && deliveryRecord!.buyerPin ? <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Delivery Code</Text><Text style={[styles.detailValue, styles.codeValue]}>{deliveryRecord!.buyerPin}</Text>
+            {deliveryRecord!.formalCourierDeliveryType ? <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Delivery Type</Text>
+              <Text style={styles.detailValue}>{deliveryRecord!.formalCourierDeliveryType === 'DoorDelivery' ? 'Door Delivery' : deliveryRecord!.formalCourierDeliveryType}</Text>
             </View> : null}
             <View style={styles.detailRow}><Text style={styles.detailLabel}>Status</Text><StatusBadge status={deliveryRecord!.status} size="sm" /></View>
             <View style={styles.detailRow}><Text style={styles.detailLabel}>Dispatched</Text><Text style={styles.detailValue}>{new Date(deliveryRecord!.dispatchedAt!).toLocaleString()}</Text></View>
             {deliveryRecord!.confirmedAt ? <View style={styles.detailRow}><Text style={styles.detailLabel}>Confirmed</Text><Text style={styles.detailValue}>{new Date(deliveryRecord!.confirmedAt!).toLocaleString()}</Text></View> : null}
             <View style={styles.detailRow}><Text style={styles.detailLabel}>Waiting Pings</Text><Text style={styles.detailValue}>{deliveryRecord!.stillWaitingPingCount}</Text></View>
-            {deliveryRecord!.handoffPhotoUrl ? <View style={styles.detailRow}><Text style={styles.detailLabel}>Handoff Photo</Text><Text style={[styles.detailValue, {color: Colors.accent}]}>{deliveryRecord!.handoffPhotoUrl}</Text></View> : null}
+            {deliveryRecord!.handoffPhotoUrl ? <View style={styles.detailRow}><Text style={styles.detailLabel}>Handover Photo</Text><Text style={[styles.detailValue, {color: Colors.accent}]}>{deliveryRecord!.handoffPhotoUrl}</Text></View> : null}
+            {deliveryRecord!.beforeOpeningPhotoUrl ? <View style={styles.detailRow}><Text style={styles.detailLabel}>Before Photo</Text><Text style={[styles.detailValue, {color: Colors.accent}]}>{deliveryRecord!.beforeOpeningPhotoUrl}</Text></View> : null}
+            {deliveryRecord!.afterOpeningPhotoUrl ? <View style={styles.detailRow}><Text style={styles.detailLabel}>After Photo</Text><Text style={[styles.detailValue, {color: Colors.accent}]}>{deliveryRecord!.afterOpeningPhotoUrl}</Text></View> : null}
             {deliveryRecord!.status === 'DispatchLocked' && (
               <View style={styles.lockoutMessage}>
                 <Text style={styles.lockoutTitle}>Dispatch Locked</Text>
@@ -962,13 +1029,10 @@ export default function TransactionDetailScreen({route, navigation}: any) {
             ) : (
               <>
                 <Text style={styles.dispatchCodeHint}>
-                  Enter the 6-digit code the rider read to you from the dispatch call.
+                  PayGuard has called the rider/driver with the first 6 digits of the split code. Ask them to read it to you and enter it below to mark this item as Dispatched.
                 </Text>
                 <Text style={styles.dispatchCodeAssurance}>
-                  PayGuard never shows the code here. Enter only the digits the rider read aloud on the call.
-                </Text>
-                <Text style={styles.antiPhishingWarning}>
-                  Give this 6-digit code to your rider only when you hand them the package in person. Never read it out over a phone call beforehand.
+                  PayGuard never displays the code on screen. Once verified, both seller and buyer profiles update to Dispatched.
                 </Text>
                 {getIvrOutcomeMessage(deliveryRecord!.latestDispatchCallOutcome) && (
                   <Text style={styles.ivrOutcomeMessage}>
@@ -1020,16 +1084,11 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           <Animated.View style={[styles.dispatchCodeCard, {borderColor: pulseAnim.interpolate({inputRange: [0.3, 1], outputRange: [Colors.accent + '44', Colors.accent]})}]}>
             <Text style={[styles.dispatchCodeTitle, {color: Colors.success}]}>Delivery Code</Text>
             <Text style={styles.dispatchCodeHint}>
-              Enter the 6-digit code the rider read out to you in person.
-            </Text>
-            <Text style={styles.dispatchCodeAssurance}>
-              PayGuard never shows the code here. Give the rider these digits in person, then enter what they read back.
+              PayGuard has called the rider/driver with the 2nd half (6 digits) of the split verification code.
+              Ask them to read it out to you once the package is in your hand.
             </Text>
             <Text style={styles.antiPhishingWarning}>
-              Give this 6-digit code to your rider only when you hand them the package in person. Never read it out over a phone call beforehand.
-            </Text>
-            <Text style={styles.buyerInstruction}>
-              Do not let the rider leave until you've given them this code.
+              NEVER enter the delivery code without package in hand.{'\n'}Do not let the rider leave until you've given them this code.
             </Text>
             {getIvrOutcomeMessage(deliveryRecord!.latestDispatchCallOutcome) && (
               <Text style={styles.ivrOutcomeMessage}>
@@ -1067,18 +1126,23 @@ export default function TransactionDetailScreen({route, navigation}: any) {
               ) : getResendCooldownRemaining() > 0 ? (
                 <Text style={styles.resendCallBtnText}>Re-announce in {getResendCooldownRemaining()}s</Text>
               ) : (
-                <Text style={styles.resendCallBtnText}>Show handoff number</Text>
+                <Text style={styles.resendCallBtnText}>Re-send delivery code call to rider</Text>
               )}
             </TouchableOpacity>
           </Animated.View>
         )}
 
-        {/* ── Package Received (buyer, code verified — step 2) ────────── */}
-        {detail.status === 'InProgress' && isBuyerView && deliveryRecord && deliveryRecord!.status === 'DeliveryConfirmed' && (
+        {/* ── Package Received (buyer: FormalCourier in InTransit, or DeliveryConfirmed) ── */}
+        {detail.status === 'InProgress' && isBuyerView && deliveryRecord && (
+          (deliveryRecord!.dispatchType === 'FormalCourier' && deliveryRecord!.status === 'InTransit') ||
+          deliveryRecord!.status === 'DeliveryConfirmed'
+        ) && (
           <View style={styles.dispatchCodeCard}>
             <Text style={[styles.dispatchCodeTitle, {color: Colors.success}]}>Package Received</Text>
             <Text style={styles.dispatchCodeHint}>
-              Delivery code verified! Tap below to confirm receipt and release funds.
+              {deliveryRecord!.dispatchType === 'FormalCourier'
+                ? 'Confirm when your formal courier package arrives to start the inspection countdown and upload before/after opening photos.'
+                : 'Delivery code verified! Tap below to confirm receipt and start the inspection countdown.'}
             </Text>
             <TouchableOpacity style={styles.btnPrimary} onPress={handleConfirmDeliveryByPin} disabled={busy}>
               {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}>Package Received</Text>}
@@ -1086,27 +1150,66 @@ export default function TransactionDetailScreen({route, navigation}: any) {
           </View>
         )}
 
-        {/* ── Initiate Handoff Call (seller, above Timeline) ────────── */}
-        {detail.status === 'InProgress' && isSeller && deliveryRecord && deliveryRecord!.status === 'DispatchPinIssued' && (
+        {/* ── Re-trigger Dispatch Call (seller, funded & pin issued) ──── */}
+        {isSeller && deliveryRecord && deliveryRecord!.status === 'DispatchPinIssued' && (
           <>
             <View style={styles.detailDivider} />
             <TouchableOpacity style={styles.btnPrimary} onPress={handleTriggerDispatchCall} disabled={busy}>
-              {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}> Initiate Handoff Call</Text>}
+              {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}>Initiate Handoff Call</Text>}
             </TouchableOpacity>
           </>
         )}
 
-        {/* ── Rider Arrived (buyer, above Timeline) ──────────────── */}
-        {detail.status === 'InProgress' && isBuyerView && deliveryRecord && deliveryRecord!.status === 'InTransit' && (
+        {/* ── Rider Arrived (buyer, informal delivery in transit) ───── */}
+        {detail.status === 'InProgress' && isBuyerView && deliveryRecord && deliveryRecord!.status === 'InTransit' && deliveryRecord!.dispatchType !== 'FormalCourier' && (
           <>
             <View style={styles.detailDivider} />
-            <TouchableOpacity style={styles.btnPrimary} onPress={handleRiderIsHere} disabled={busy}>
-              {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}> Rider Arrived</Text>}
+            <TouchableOpacity style={styles.btnPrimary} onPress={confirmRiderArrived} disabled={busy}>
+              {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}>Rider Arrived</Text>}
             </TouchableOpacity>
             <TouchableOpacity style={styles.btnOutline} onPress={handleStillWaiting} disabled={busy}>
-              {busy ? <ActivityIndicator color={colors.textMuted} /> : <Text style={styles.btnOutlineText}> Still Waiting</Text>}
+              {busy ? <ActivityIndicator color={colors.textMuted} /> : <Text style={styles.btnOutlineText}>Still Waiting</Text>}
             </TouchableOpacity>
           </>
+        )}
+
+        {/* ── Inspection Photos Upload (buyer, during grace period) ─── */}
+        {(detail.status === 'Delivered' || detail.status === 'Disputed') && (
+          <View
+            style={styles.dispatchForm}
+            onLayout={e => setInspectionSectionY(e.nativeEvent.layout.y)}
+          >
+            <Text style={styles.dispatchTitle}>Inspection Photos ({inspectionDays * 24}h Window)</Text>
+            <Text style={styles.dispatchCodeHint}>
+              Capture photos of the package before opening and after opening to aid mediation if any dispute arises.
+            </Text>
+            {isBuyerView && withinInspectionGrace ? (
+              <>
+                <TouchableOpacity style={styles.cameraBtn} onPress={() => setBeforeOpeningPhotoUrl(`camera://before/${Date.now()}.jpg`)}>
+                  <Text style={styles.cameraBtnText}>
+                    {beforeOpeningPhotoUrl ? 'Retake Before-Opening Photo (Camera)' : 'Take Before-Opening Photo (Camera)'}
+                  </Text>
+                </TouchableOpacity>
+                <TextInput style={styles.input} value={beforeOpeningPhotoUrl} onChangeText={setBeforeOpeningPhotoUrl}
+                  placeholder="Before-opening photo URI or test URL" placeholderTextColor={colors.textMuted} />
+                <TouchableOpacity style={styles.cameraBtn} onPress={() => setAfterOpeningPhotoUrl(`camera://after/${Date.now()}.jpg`)}>
+                  <Text style={styles.cameraBtnText}>
+                    {afterOpeningPhotoUrl ? 'Retake After-Opening Photo (Camera)' : 'Take After-Opening Photo (Camera)'}
+                  </Text>
+                </TouchableOpacity>
+                <TextInput style={styles.input} value={afterOpeningPhotoUrl} onChangeText={setAfterOpeningPhotoUrl}
+                  placeholder="After-opening photo URI or test URL" placeholderTextColor={colors.textMuted} />
+                <TouchableOpacity style={styles.btnPrimary} onPress={() => handleSaveInspectionPhotos(false)} disabled={busy}>
+                  {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}>Save Inspection Photos</Text>}
+                </TouchableOpacity>
+              </>
+            ) : (
+              <Text style={styles.dispatchCodeHint}>
+                Before photo: {deliveryRecord?.beforeOpeningPhotoUrl || 'Not uploaded'}{'\n'}
+                After photo: {deliveryRecord?.afterOpeningPhotoUrl || 'Not uploaded'}
+              </Text>
+            )}
+          </View>
         )}
 
         <View style={styles.detailDivider} />
@@ -1130,73 +1233,101 @@ export default function TransactionDetailScreen({route, navigation}: any) {
 
         {detail.canDispatch && isSeller && showDispatchForm && (
           <View style={styles.dispatchForm}>
-            <Text style={styles.dispatchTitle}>Dispatch Details</Text>
+            <Text style={styles.dispatchTitle}>Initiate Dispatch</Text>
 
-            {/* The seller's own 6 digits, shown before the photo is taken so the slip can
-                carry them. Wording here is identical to the web copy on purpose. */}
-            {dispatchCode && (
-              <View style={styles.dispatchCodeBox}>
-                <Text style={styles.dispatchCodeLabel}>YOUR 6-DIGIT HANDOFF CODE</Text>
-                <Text style={styles.dispatchCodeValue}>{dispatchCode.sellerPin}</Text>
-                {dispatchCode.reissued && (
-                  <Text style={styles.dispatchCodeWarn}>{dispatchCode.message}</Text>
-                )}
-                <Text style={styles.dispatchCodeHelp}>
-                  Write the 6 digits shown above on a slip and include it in the photo. Give this
-                  6-digit code to your rider only when you hand them the package in person. Never
-                  read it out over a phone call beforehand.
-                </Text>
-              </View>
-            )}
-
+            <Text style={styles.dispatchCodeLabel}>Informal Courier</Text>
             <View style={styles.dispatchTypeRow}>
-              {dispatchTypes.map(dt => (
+              {(['InformalRider', 'BusPark'] as const).map(dt => (
                 <TouchableOpacity key={dt}
                   style={[styles.dispatchTypeBtn, dispatchType === dt && styles.dispatchTypeActive]}
-                  onPress={() => setDispatchType(dt)}>
+                  onPress={() => { setDispatchType(dt); setInformalAck(false); }}>
                   <Text style={[styles.dispatchTypeText, dispatchType === dt && styles.dispatchTypeTextActive]}>
-                    {dt === 'InformalRider' ? 'Rider' : dt === 'FormalCourier' ? 'Courier' : 'Bus Park'}
+                    {dt === 'InformalRider' ? 'Dispatch Rider' : 'Bus Park'}
                   </Text>
                 </TouchableOpacity>
               ))}
             </View>
 
-            <TextInput style={styles.input} value={riderName} onChangeText={setRiderName}
-              placeholder="Rider / Bus name *" placeholderTextColor={colors.textMuted} />
-            <TextInput style={styles.input} value={riderPhone} onChangeText={setRiderPhone}
-              placeholder="Rider phone *" keyboardType="phone-pad" placeholderTextColor={colors.textMuted} />
-            {dispatchType === 'BusPark' && (
-              <TextInput style={styles.input} value={pickupStation} onChangeText={setPickupStation}
-                placeholder="Pickup station name" placeholderTextColor={colors.textMuted} />
+            <Text style={styles.dispatchCodeLabel}>Formal Courier</Text>
+            <View style={styles.dispatchTypeRow}>
+              <TouchableOpacity
+                style={[styles.dispatchTypeBtn, isFormalDispatchSelected && styles.dispatchTypeActive]}
+                onPress={() => { setDispatchType('FormalCourier'); setHighValueInformalConfirmed(false); setInformalAck(false); }}>
+                <Text style={[styles.dispatchTypeText, isFormalDispatchSelected && styles.dispatchTypeTextActive]}>
+                  Formal Courier
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {isHighValue && isInformalOrBus && !highValueInformalConfirmed && (
+              <View style={styles.informalWarning}>
+                <Text style={styles.informalWarningTitle}>⚠ High-Value Dispatch Advisory</Text>
+                <Text style={styles.informalWarningText}>
+                  Goods worth over ₦500,000 are advised to be dispatched using Formal Couriers.
+                </Text>
+                <View style={styles.dispatchActions}>
+                  <TouchableOpacity style={styles.btnOutline} onPress={() => setHighValueInformalConfirmed(true)}>
+                    <Text style={styles.btnOutlineText}>Continue</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.btnPrimary} onPress={() => { setDispatchType('FormalCourier'); setHighValueInformalConfirmed(false); }}>
+                    <Text style={styles.btnPrimaryText}>Switch</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
             )}
-            {dispatchType === 'FormalCourier' && (
+
+            {isInformalOrBus ? (
+              <>
+                <TextInput style={styles.input} value={riderName} onChangeText={setRiderName}
+                  placeholder="Name (Dispatch Rider / Bus Driver) *" placeholderTextColor={colors.textMuted} />
+                <TextInput style={styles.input} value={riderPhone} onChangeText={setRiderPhone}
+                  placeholder="Phone number *" keyboardType="phone-pad" placeholderTextColor={colors.textMuted} />
+                <TextInput style={styles.input} value={pickupStation} onChangeText={setPickupStation}
+                  placeholder="Pickup Station or Park *" placeholderTextColor={colors.textMuted} />
+                <TextInput style={styles.input} value={pickupStationAddress} onChangeText={setPickupStationAddress}
+                  placeholder="Station / drop-off address (optional)" placeholderTextColor={colors.textMuted} />
+              </>
+            ) : (
               <>
                 <TextInput style={styles.input} value={courierName} onChangeText={setCourierName}
-                  placeholder="Courier name (e.g. GIG, DHL)" placeholderTextColor={colors.textMuted} />
+                  placeholder="Name of courier service (e.g. GIG, DHL) *" placeholderTextColor={colors.textMuted} />
+                <TextInput style={styles.input} value={courierDropOff} onChangeText={setCourierDropOff}
+                  placeholder="Drop-off location (courier office or branch) *" placeholderTextColor={colors.textMuted} />
                 <TextInput style={styles.input} value={courierTrackingCode} onChangeText={setCourierTrackingCode}
-                  placeholder="Tracking code *" placeholderTextColor={colors.textMuted} />
+                  placeholder="Tracking number *" placeholderTextColor={colors.textMuted} />
+                <Text style={styles.dispatchCodeLabel}>Delivery Type</Text>
+                <View style={styles.dispatchTypeRow}>
+                  {(['Pickup', 'DoorDelivery'] as const).map(delType => (
+                    <TouchableOpacity key={delType}
+                      style={[styles.dispatchTypeBtn, courierDeliveryType === delType && styles.dispatchTypeActive]}
+                      onPress={() => setCourierDeliveryType(delType)}>
+                      <Text style={[styles.dispatchTypeText, courierDeliveryType === delType && styles.dispatchTypeTextActive]}>
+                        {delType === 'Pickup' ? 'Pickup' : 'Door Delivery'}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
               </>
             )}
-            <TextInput style={styles.input} value={handoffPhotoUrl} onChangeText={setHandoffPhotoUrl}
-              placeholder="Handoff photo URL *"
-              placeholderTextColor={colors.textMuted} />
 
-            {isHighValue && dispatchType !== 'FormalCourier' && (
-              <Text style={styles.dispatchWarning}>
-                ₦500,000+ escrows must use a formal courier with a tracking code.
+            <TouchableOpacity style={styles.cameraBtn} onPress={() => setHandoffPhotoUrl(`camera://handoff/${Date.now()}.jpg`)}>
+              <Text style={styles.cameraBtnText}>
+                {handoffPhotoUrl ? 'Retake Handover Photo (Camera)' : 'Take Handover Photo (Camera *)'}
               </Text>
-            )}
+            </TouchableOpacity>
+            <TextInput style={styles.input} value={handoffPhotoUrl} onChangeText={setHandoffPhotoUrl}
+              placeholder="Camera photo URI or test https://... URL *"
+              placeholderTextColor={colors.textMuted} />
 
             {isInformalOrBus && (
               <>
                 <View style={styles.informalWarning}>
                   <Text style={styles.informalWarningTitle}>
-                    ⚠ {dispatchType === 'BusPark' ? 'Bus-park drop-off' : 'Informal rider'} — no formal tracking
+                    ⚠ {dispatchType === 'BusPark' ? 'Bus Park' : 'Dispatch Rider'} — split-code verification required
                   </Text>
                   <Text style={styles.informalWarningText}>
-                    There is no courier tracking for this dispatch method. You accept the risk that
-                    delivery status is only verifiable through the buyer's confirmation, and PayGuard
-                    may not be able to trace the item if it goes missing.
+                    There is no formal courier tracking. PayGuard will call your rider/driver with your
+                    6-digit Dispatch Code after you submit.
                   </Text>
                 </View>
                 <TouchableOpacity style={styles.ackRow} onPress={() => setInformalAck(!informalAck)}
@@ -1206,7 +1337,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
                     {informalAck ? <Text style={styles.ackCheckmark}>✓</Text> : null}
                   </View>
                   <Text style={styles.ackLabel}>
-                    I understand and accept the risk of dispatching without formal tracking
+                    I understand and accept the risk of dispatching via informal courier
                   </Text>
                 </TouchableOpacity>
               </>
@@ -1214,8 +1345,14 @@ export default function TransactionDetailScreen({route, navigation}: any) {
 
             <View style={styles.dispatchActions}>
               <TouchableOpacity style={styles.btnPrimary} onPress={handleSubmitDispatch}
-                disabled={busy || !riderName.trim() || !riderPhone.trim() || (isInformalOrBus && !informalAck)}>
-                {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}>Place Handoff Call</Text>}
+                disabled={
+                  busy ||
+                  !handoffPhotoUrl.trim() ||
+                  (isFormalDispatchSelected
+                    ? (!courierName.trim() || !courierDropOff.trim() || !courierTrackingCode.trim())
+                    : (!riderName.trim() || !riderPhone.trim() || !pickupStation.trim() || !informalAck || (isHighValue && !highValueInformalConfirmed)))
+                }>
+                {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}>Submit Dispatch</Text>}
               </TouchableOpacity>
               <TouchableOpacity style={styles.btnOutline} onPress={() => setShowDispatchForm(false)}>
                 <Text style={styles.btnOutlineText}>Cancel</Text>
@@ -1542,17 +1679,22 @@ export default function TransactionDetailScreen({route, navigation}: any) {
       )}
 
       {/* High-impact money actions stay last, after the transaction evidence. */}
-      {!isRefunded && (detail.canRelease || (detail.canDispute && !cancelRequested)) && (
+      {!isRefunded && (canReleaseFunds || (detail.canDispute && !cancelRequested)) && (
         <View style={styles.bottomActions} testID="transaction-bottom-actions">
-          {detail.canRelease && (
+          {canReleaseFunds && (
             <>
               <Text style={styles.actionSectionTitle}>Release funds</Text>
+              {isBuyerView && (
+                <Text style={styles.dispatchCodeHint}>
+                  Satisfied with the package? You can release funds early without waiting for the inspection countdown to finish.
+                </Text>
+              )}
               <TextInput style={styles.input} value={settlementRef} onChangeText={setSettlementRef}
-                placeholder="Settlement reference..." placeholderTextColor={colors.textMuted} />
+                placeholder="Settlement reference (optional)..." placeholderTextColor={colors.textMuted} />
               <PasswordInput style={styles.input} value={releasePassword} onChangeText={setReleasePassword}
                 placeholder="Account password (authorizes this release)" placeholderTextColor={colors.textMuted}
                 autoCapitalize="none" />
-              <TouchableOpacity style={styles.btnPrimary} onPress={() => handleAction(() => escrowApi.release(id, {settlementReference: settlementRef}, releasePassword), 'Funds released!', () => setReleasePassword(''))} disabled={busy || !settlementRef.trim() || !releasePassword.trim()}>
+              <TouchableOpacity style={styles.btnPrimary} onPress={() => handleAction(() => escrowApi.release(id, {settlementReference: settlementRef.trim() || `RLS-${Date.now()}`}, releasePassword), 'Funds released!', () => setReleasePassword(''))} disabled={busy || !releasePassword.trim()}>
                 {busy ? <ActivityIndicator color={colors.onAccent} /> : <Text style={styles.btnPrimaryText}>Release Funds</Text>}
               </TouchableOpacity>
             </>
@@ -1574,6 +1716,31 @@ export default function TransactionDetailScreen({route, navigation}: any) {
         </View>
       )}
     </ScrollView>
+
+    <Modal visible={showInspectionNotice} transparent animationType="fade" onRequestClose={() => {}}>
+      <View style={styles.noticeOverlay}>
+        <View style={styles.noticeCard}>
+          <Text style={styles.dispatchTitle}>Package Inspection Photos</Text>
+          <Text style={styles.dispatchCodeHint}>
+            Please upload camera photos of your package before opening and after opening. This helps
+            our team review and mediate fairly if a dispute arises. You can upload anytime during the
+            inspection countdown grace period.
+          </Text>
+          <View style={styles.dispatchActions}>
+            <TouchableOpacity style={styles.btnOutline} onPress={() => {
+              setInspectionNoticeDismissed(true);
+              scrollViewRef.current?.scrollTo({y: inspectionSectionY, animated: true});
+            }}>
+              <Text style={styles.btnOutlineText}>Upload Before Photos</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.btnPrimary} onPress={() => handleSaveInspectionPhotos(true)} disabled={busy}>
+              <Text style={styles.btnPrimaryText}>Agree</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+    </>
   );
 }
 
@@ -2087,6 +2254,36 @@ mockHint: {
     fontWeight: '700',
     color: Colors.danger,
     marginBottom: Spacing.xs,
+  },
+  cameraBtn: {
+    backgroundColor: Colors.accentLight,
+    borderWidth: 1,
+    borderColor: Colors.accent,
+    borderRadius: Radius.md,
+    padding: Spacing.md,
+    alignItems: 'center',
+  },
+  cameraBtnText: {
+    color: Colors.accent,
+    fontWeight: '700',
+    fontSize: FontSize.sm,
+  },
+  noticeOverlay: {
+    flex: 1,
+    backgroundColor: colors.scrim,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Spacing.xl,
+  },
+  noticeCard: {
+    backgroundColor: colors.surface,
+    borderRadius: Radius.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: Spacing.xl,
+    width: '100%',
+    maxWidth: 420,
+    gap: Spacing.md,
   },
 
 });

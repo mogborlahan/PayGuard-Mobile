@@ -1,4 +1,4 @@
-import React, {useEffect, useId, useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Platform, Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
 import Animated, {
   Easing,
@@ -8,7 +8,6 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, {Defs, LinearGradient, Rect, Stop} from 'react-native-svg';
 import {useTheme} from '../context/ThemeContext';
 import {Colors, FontSize, Radius, Spacing, type ThemeTokens} from '../theme';
 import {useThemedStyles} from '../theme/useThemedStyles';
@@ -32,8 +31,8 @@ const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const REDUCE_MOTION = ReduceMotion.System;
 
 /**
- * One-time-code entry as a row of borderless digit tiles over a soft iridescent
- * gold wash. One hidden TextInput keeps OS SMS/email autofill working.
+ * One-time-code entry as a row of flat digit tiles with a hairline outline. One
+ * hidden TextInput keeps OS SMS/email autofill working.
  */
 export default function OtpInput({
   value,
@@ -50,7 +49,6 @@ export default function OtpInput({
   const styles = useThemedStyles(makeStyles);
   const [focused, setFocused] = useState(false);
   const shake = useSharedValue(0);
-  const gradientId = `otp-gradient-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
   const digits = value.split('');
   // The box that will receive the next digit. Highlights wherever typing will land, not always the
@@ -87,24 +85,7 @@ export default function OtpInput({
         inputRef.current?.focus();
       }}
       accessibilityRole="none">
-      <Animated.View style={[styles.shell, shakeStyle]}>
-        <Svg
-          style={StyleSheet.absoluteFill}
-          width="100%"
-          height="100%"
-          pointerEvents="none">
-          <Defs>
-            <LinearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0" stopColor={Colors.accent} stopOpacity={0.3} />
-              <Stop offset="0.34" stopColor="#f7e7a1" stopOpacity={0.18} />
-              <Stop offset="0.62" stopColor={Colors.escrow} stopOpacity={0.16} />
-              <Stop offset="0.82" stopColor={Colors.info} stopOpacity={0.12} />
-              <Stop offset="1" stopColor={Colors.accent} stopOpacity={0.26} />
-            </LinearGradient>
-          </Defs>
-          <Rect x="0" y="0" width="100%" height="100%" rx={Radius.xl} fill={`url(#${gradientId})`} />
-        </Svg>
-
+      <Animated.View style={shakeStyle}>
         <View style={styles.boxes} pointerEvents="none" testID={testID ? `${testID}-boxes` : undefined}>
           {Array.from({length}).map((_, index) => {
             const char = digits[index] ?? '';
@@ -252,35 +233,32 @@ function OtpDigit({
 
 const makeStyles = (colors: ThemeTokens) => StyleSheet.create({
   wrap: {position: 'relative', paddingVertical: Spacing.xs},
-  shell: {
-    borderRadius: Radius.xl,
-    padding: Spacing.xs,
-  },
   boxes: {flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.sm},
   box: {
     flex: 1,
     height: 56,
     borderRadius: Radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: `0 2px 8px rgba(8, 12, 24, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.06)`,
   },
   boxFilled: {
+    borderColor: Colors.accent,
     backgroundColor: Colors.accentLight,
-    boxShadow: `0 6px 18px -10px ${Colors.accent}, inset 0 1px 0 rgba(255, 255, 255, 0.12)`,
   },
   boxActive: {
+    borderColor: Colors.accent,
     backgroundColor: Colors.accentTrack,
-    boxShadow: `0 8px 24px -10px ${Colors.accent}, inset 0 1px 0 rgba(255, 255, 255, 0.16)`,
   },
   boxComplete: {
+    borderColor: Colors.success,
     backgroundColor: Colors.successLight,
-    boxShadow: `0 6px 18px -10px ${Colors.success}, inset 0 1px 0 rgba(255, 255, 255, 0.12)`,
   },
   boxError: {
+    borderColor: Colors.danger,
     backgroundColor: Colors.dangerLight,
-    boxShadow: `0 6px 18px -10px ${Colors.danger}, inset 0 1px 0 rgba(255, 255, 255, 0.12)`,
   },
   digit: {
     fontSize: FontSize['3xl'],
