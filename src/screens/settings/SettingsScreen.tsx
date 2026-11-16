@@ -96,7 +96,7 @@ export default function SettingsScreen({navigation}: any) {
         </View>
       ))}
 
-      <TouchableOpacity style={styles.logoutBtn} onPress={() => navigation.navigate("Auth")} accessibilityRole="button" accessibilityLabel="Sign out">
+      <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} accessibilityRole="button" accessibilityLabel="Sign out">
         <Text style={styles.logoutText}>{loggingOut ? 'Logging out...' : 'Sign Out'}</Text>
       </TouchableOpacity>
 

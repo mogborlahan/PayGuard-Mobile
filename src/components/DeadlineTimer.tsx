@@ -18,8 +18,6 @@ interface TimeRemaining {
   seconds: number;
 }
 
-const MIN_INSPECTION_DAYS = 1; // 24-hour minimum matches backend TransactionAutoReleaseService
-
 function computeRemaining(deadlineMs: number): TimeRemaining {
   const diff = Math.max(0, deadlineMs - Date.now());
   const totalSeconds = Math.floor(diff / 1000);

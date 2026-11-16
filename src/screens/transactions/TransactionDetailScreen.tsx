@@ -116,7 +116,7 @@ export default function TransactionDetailScreen({route, navigation}: any) {
   // ── Dispatch Code entry state ──────────────────────────────────────
   const [showDispatchCodeForm, setShowDispatchCodeForm] = useState(false);
   const [dispatchCodeDigits, setDispatchCodeDigits] = useState('');
-  const [dispatchCallSid, setDispatchCallSid] = useState('');
+  const [, setDispatchCallSid] = useState('');
   const [callPlacing, setCallPlacing] = useState(false);
 
   // ── Resend cooldown state ──────────────────────────────────────────

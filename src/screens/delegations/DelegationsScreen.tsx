@@ -156,7 +156,7 @@ export default function DelegationsScreen({navigation}: any) {
       toast.success('Delegation issued');
       setShowCreate(false);
       await load();
-    } catch (e: any) {
+    } catch {
       toast.error(
         'The delegation could not be created due to a server or validation error. Check your inputs and try again, or contact support if the issue persists.'
       );
@@ -179,7 +179,7 @@ export default function DelegationsScreen({navigation}: any) {
               await delegationApi.revoke(d.id);
               toast.success('Delegation revoked');
               await load();
-            } catch (e: any) {
+            } catch {
               toast.error(
                 'The delegation could not be revoked, possibly because it is already inactive or an error occurred. Try again or contact support if the issue persists.'
               );

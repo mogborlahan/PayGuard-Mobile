@@ -92,6 +92,7 @@ export default function DashboardScreen({navigation}: any) {
   const [releasing, setReleasing] = useState(false);
   const [releaseError, setReleaseError] = useState('');
   const initialProfileRef = useRef(false);
+  const analyticsRef = useRef<any>(null);
 
   const isKycVerified = kycComplete(user);
 
@@ -105,7 +106,9 @@ export default function DashboardScreen({navigation}: any) {
       if (mountedRef.current) {
         const sortedTxns = (Array.isArray(txns) ? txns : [])
           .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-        setAnalyticsPrev(analytics);
+        if (trustFull) setTrustDetail(trustFull);
+        setAnalyticsPrev(analyticsRef.current);
+        analyticsRef.current = analyticsData;
         setAnalytics(analyticsData);
         setWeeklyActivity(buildWeeklyActivity(sortedTxns));
         setRecentTxns(sortedTxns.slice(0, 5));
@@ -628,7 +631,6 @@ export default function DashboardScreen({navigation}: any) {
             const isBuyerOfTxn = sameUser(t.buyerId, user?.userId);
             const otherParty = isBuyerOfTxn ? (t as any).sellerName : (t as any).buyerName;
             const partyName = otherParty || shortId(isBuyerOfTxn ? (t as any).sellerId : (t as any).buyerId);
-            const action = nextActionFor(t, isBuyerOfTxn);
             return (
               <View key={t.id} style={{padding: Spacing.md, borderBottomWidth: 1, borderBottomColor: 'rgba(245,166,35,0.2)'}}>
                 <Text style={{fontSize: FontSize.xs2, color: colors.textMuted, textTransform: 'uppercase'}}>{itemNameOf(t)}</Text>
@@ -720,8 +722,6 @@ export default function DashboardScreen({navigation}: any) {
               const isBuyerOfTxn = sameUser(t.buyerId, user?.userId);
               const otherParty = isBuyerOfTxn ? (t as any).sellerName : (t as any).buyerName;
               const partyName = otherParty || shortId(isBuyerOfTxn ? (t as any).sellerId : (t as any).buyerId);
-              const txnProgress = progressFor(t.status);
-              const isComplete = t.status === 'Delivered' || t.status === 'Released' || t.status === 'Completed';
               return (
                 <View key={t.id} style={styles.mapItem}>
                   <View style={styles.mapDot} />
