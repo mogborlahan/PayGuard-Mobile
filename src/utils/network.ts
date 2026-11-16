@@ -1,7 +1,8 @@
-import {SecureStorage} from './storage';
-import {NativeModules} from 'react-native';
+import { SecureStorage } from './storage';
+import { NativeModules } from 'react-native';
 
-/** * PayGuard API base URL. Expo inlines EXPO_PUBLIC_API_BASE_URL at build time. The default intentionally
+/**
+ * PayGuard API base URL. Expo inlines EXPO_PUBLIC_API_BASE_URL at build time. The default intentionally
  * uses the Android emulator host alias so local Android builds do not depend on a
  * machine-specific LAN address. Use an HTTPS tunnel or production URL for devices.
  */
@@ -59,7 +60,7 @@ async function probeUrl(url: string, timeoutMs = 2000): Promise<boolean> {
     const res = await fetch(getLivenessUrl(url), {
       method: 'GET',
       signal: controller.signal,
-      headers: {'Content-Type': 'application/json'},
+      headers: { 'Content-Type': 'application/json' },
     });
     clearTimeout(timer);
     return res.ok;
@@ -79,14 +80,14 @@ function detectDeviceIp(timeoutMs = 1500): Promise<string | null> {
     try {
       const PC = (global as any).RTCPeerConnection;
       if (!PC) { resolve(null); return; }
-      const pc = new PC({iceServers: []});
+      const pc = new PC({ iceServers: [] });
       let settled = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const finish = (ip: string | null) => {
         if (settled) return;
         settled = true;
         if (timer) clearTimeout(timer);
-        try { pc.close(); } catch {}
+        try { pc.close(); } catch { }
         resolve(ip);
       };
       timer = setTimeout(() => finish(null), timeoutMs);
@@ -101,7 +102,7 @@ function detectDeviceIp(timeoutMs = 1500): Promise<string | null> {
       pc.createDataChannel('probe');
       pc.createOffer()
         .then((offer: any) => pc.setLocalDescription(offer))
-        .catch(() => {});
+        .catch(() => { });
     } catch {
       resolve(null);
     }
@@ -329,31 +330,31 @@ export function resetResolvedUrl(): void {
  *  - reachable: false → network error, timeout, or non-2xx status
  *  - message: human-readable description of what happened
  */
-export async function checkApiReachability(timeoutMs = 5000): Promise<{reachable: boolean; message: string}> {
+export async function checkApiReachability(timeoutMs = 5000): Promise<{ reachable: boolean; message: string }> {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     const res = await fetch(getReadinessUrl(), {
       method: 'GET',
       signal: controller.signal,
-      headers: {'Content-Type': 'application/json'},
+      headers: { 'Content-Type': 'application/json' },
     });
     clearTimeout(timer);
 
     if (res.ok) {
-      return {reachable: true, message: 'Server is reachable.'};
+      return { reachable: true, message: 'Server is reachable.' };
     }
 
     // Server responded but with an error status
     if (res.status === 404) {
-      return {reachable: false, message: 'The server is running but the API endpoint was not found. The backend may need to be restarted or updated.'};
+      return { reachable: false, message: 'The server is running but the API endpoint was not found. The backend may need to be restarted or updated.' };
     }
-    return {reachable: false, message: `Server responded with status ${res.status}. Please try again later.`};
+    return { reachable: false, message: `Server responded with status ${res.status}. Please try again later.` };
   } catch (err: any) {
     if (err?.name === 'AbortError') {
-      return {reachable: false, message: 'Connection timed out. The server may be unreachable.'};
+      return { reachable: false, message: 'Connection timed out. The server may be unreachable.' };
     }
     // TypeError from fetch (network error, DNS failure, CORS, etc.)
-    return {reachable: false, message: 'Cannot reach the server. Please check your internet connection and that the API server is running.'};
+    return { reachable: false, message: 'Cannot reach the server. Please check your internet connection and that the API server is running.' };
   }
 }
