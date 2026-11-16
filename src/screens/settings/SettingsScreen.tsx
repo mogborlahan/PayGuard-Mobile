@@ -2,7 +2,6 @@ import React, {useState} from 'react';
 import {View, Text, StyleSheet, ScrollView, TouchableOpacity, Switch} from 'react-native';
 import {useAuth} from '../../context/AuthContext';
 import {useTheme} from '../../context/ThemeContext';
-import ServerAddressEditor from '../../components/ServerAddressEditor';
 import {Icons} from '../../icons';
 import {Colors, Spacing, FontSize, Radius, type ThemeTokens} from '../../theme';
 import {useThemedStyles} from '../../theme/useThemedStyles';

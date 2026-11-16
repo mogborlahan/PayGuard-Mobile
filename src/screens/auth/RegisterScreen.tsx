@@ -125,13 +125,13 @@ export default function RegisterScreen({navigation, route}: any) {
   const handleRegisterNin = async () => {
     if (!nin.trim() || nin.trim().length !== 11) {
       setError(
-        "What happened: NIN validation failed\nWhy it happened: The National Identification Number must be exactly 11 digits\nAction: Enter your valid 11-digit NIN and try again"
+        'The National Identification Number must be exactly 11 digits. Enter your valid 11-digit NIN and try again.'
       );
       return;
     }
     if (!consent) {
       setError(
-        "What happened: Consent required\nWhy it happened: You must authorize NIN verification to create an account\nAction: Tick the authorization box and continue"
+        'You must authorize NIN verification to create an account. Tick the authorization box and continue.'
       );
       return;
     }
@@ -161,7 +161,7 @@ export default function RegisterScreen({navigation, route}: any) {
   const handleSetEmail = async () => {
     if (!email.trim()) {
       setError(
-        "What happened: Email missing\nWhy it happened: An email address is required to send a verification code\nAction: Enter your email and try again"
+        'An email address is required to send a verification code. Enter your email and try again.'
       );
       return;
     }
@@ -195,7 +195,7 @@ export default function RegisterScreen({navigation, route}: any) {
   const handleSetPhone = async () => {
     if (!phone.trim() || phone.trim().length < 7) {
       setError(
-        "What happened: Phone number invalid\nWhy it happened: A valid phone number (at least 7 digits) is required for voice OTP\nAction: Enter your phone number and try again"
+        'A valid phone number (at least 7 digits) is required for voice OTP. Enter your phone number and try again.'
       );
       return;
     }
@@ -229,7 +229,7 @@ export default function RegisterScreen({navigation, route}: any) {
   const handleSetupCredentials = async () => {
     if (!username.trim()) {
       setError(
-        "What happened: Username missing\nWhy it happened: A username is needed to create your account\nAction: Choose a username (3-20 chars, lowercase, digits, underscore, hyphen) and try again"
+        'A username is needed to create your account. Choose a username (3-20 chars, lowercase, digits, underscore, hyphen) and try again.'
       );
       return;
     }
@@ -243,7 +243,7 @@ export default function RegisterScreen({navigation, route}: any) {
     }
     if (!confirmPassword.trim() || !confirmMatches) {
       setError(
-        "What happened: Passwords do not match\nWhy it happened: The confirmation password does not match the original password\nAction: Re-enter the same password and try again"
+        'The confirmation password does not match the original password. Re-enter the same password and try again.'
       );
       return;
     }

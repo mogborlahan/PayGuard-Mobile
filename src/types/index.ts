@@ -562,7 +562,6 @@ export type AuthStackParamList = {
   Register: {contractAccepted?: boolean; startFresh?: boolean; contractVersion?: string} | undefined;
   ForgotPassword: undefined;
   ResetPassword: {email: string} | undefined;
-  ServerSettings: undefined;
   NotFound: undefined;
 };
 

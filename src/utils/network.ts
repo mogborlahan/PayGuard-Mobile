@@ -1,5 +1,5 @@
 import {SecureStorage} from './storage';
-import {AccessibilityInfo} from 'react-native';
+import {AccessibilityInfo, NativeModules} from 'react-native';
 
 /** * Returns true when console.log statements for network discovery should be shown. * In production, respects the user's reduce-motion setting; in development, always shown. */
 function shouldShowNetworkDiscoveryLogs(): boolean {
@@ -16,52 +16,6 @@ function shouldShowNetworkDiscoveryLogs(): boolean {
  * machine-specific LAN address. Use an HTTPS tunnel or production URL for devices.
  */
 const DEFAULT_API_BASE_URL = 'http://10.0.2.2:5001';
-
-/**
- * Whether a user-supplied API server address is honoured.
- *
- * Dev builds only. In a release build the API is whatever was baked in at build time:
- * an editable address turns an unlocked device (or anyone who can reach the server-settings
- * screen) into a credential-harvesting vector, because the app would then POST real logins
- * and OTPs to whatever host was entered. Set EXPO_PUBLIC_ALLOW_SERVER_OVERRIDE=true for an
- * internal test build that needs to repoint at a staging server.
- */
-export const SERVER_OVERRIDE_ENABLED =
-  __DEV__ || process.env.EXPO_PUBLIC_ALLOW_SERVER_OVERRIDE === 'true';
-
-/** Strips whitespace and trailing slashes without falling back to a default. */
-function trimUrl(value: string | null | undefined): string {
-  return value?.trim().replace(/\/+$/, '') ?? '';
-}
-
-/**
- * Build-time list of alternative API servers a release build may switch between.
- *
- * Comma-separated, e.g. `EXPO_PUBLIC_ALT_SERVERS=https://staging.payguard.ng,https://api.payguard.ng`.
- *
- * A release build must not accept a free-typed address (see SERVER_OVERRIDE_ENABLED), but
- * "this build can only ever talk to one hardcoded host" is operationally brittle — a wrong
- * value at build time leaves testers with a dead app and no recovery, which is exactly the
- * situation the free-text editor existed to fix. Choosing from a fixed, build-time list keeps
- * the set of trusted hosts under the release engineer's control instead of the device holder's.
- */
-export const ALLOWED_SERVER_OVERRIDES: string[] = (process.env.EXPO_PUBLIC_ALT_SERVERS ?? '')
-  .split(',')
-  .map(trimUrl)
-  .filter(url => /^https?:\/\//i.test(url))
-  .filter((url, index, all) => all.indexOf(url) === index);
-
-/**
- * True when the build offers a fixed set of servers to switch between. Unlike
- * SERVER_OVERRIDE_ENABLED this is safe in a release build: the destinations are decided at
- * build time, so it cannot be pointed at an attacker's host.
- */
-export const SERVER_CHOICE_ENABLED = ALLOWED_SERVER_OVERRIDES.length > 0;
-
-/** The servers this build may be pointed at (empty unless the build opted in). */
-export function getSelectableServers(): string[] {
-  return [...ALLOWED_SERVER_OVERRIDES];
-}
 
 /** Local dev URLs that physical devices cannot reach. */
 const LOCAL_DEV_URLS = ['http://localhost:5001', 'http://10.0.2.2:5001', 'http://127.0.0.1:5001'];
@@ -171,6 +125,23 @@ function subnetPrefixOf(ip: string): string {
 }
 
 /**
+ * Extract the Metro bundler's host IPv4 address in dev mode (e.g. `http://192.168.1.195:8081/...`),
+ * which gives us the exact host PC IP without needing WebRTC.
+ */
+function getMetroHostIp(): string | null {
+  try {
+    const scriptUrl: unknown = NativeModules?.SourceCode?.scriptURL;
+    if (typeof scriptUrl !== 'string') return null;
+    const match = scriptUrl.match(/^https?:\/\/(\d+\.\d+\.\d+\.\d+)(?::\d+)?\//i);
+    const host = match?.[1];
+    if (!host || host === '127.0.0.1' || host === '0.0.0.0') return null;
+    return host;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Prioritized shortlist — probed first because they cover the most common
  * setups: the device itself, the gateway (the host PC IS the gateway when
  * tethered), common Docker Desktop host addresses, and well-known fallbacks.
@@ -184,6 +155,9 @@ function buildPriorityCandidates(deviceIp: string | null, subnetPrefix: string |
   // gone stale — the configured URL is no longer one of these aliases, so without
   // them an emulator would have no candidate to fall back to.
   candidates.push(...LOCAL_DEV_URLS);
+
+  const metroHost = getMetroHostIp();
+  if (metroHost) candidates.push(`http://${metroHost}:${DEV_PORT}`);
 
   if (deviceIp) candidates.push(`http://${deviceIp}:${DEV_PORT}`);
   if (subnetPrefix) {
@@ -273,16 +247,6 @@ export async function resolveApiBaseUrl(): Promise<string> {
   if (resolvePromise) return resolvePromise;
 
   resolvePromise = (async () => {
-    // A user-set override (Settings → Connection) is authoritative and is NOT
-    // probed: it exists precisely to rescue devices where automatic discovery
-    // can't reach the server (firewall, unusual subnet, tunnel). If it is wrong
-    // the screens surface the usual "Cannot reach the server" error.
-    const override = await readServerOverride();
-    if (override) {
-      resolvedUrl = override;
-      return resolvedUrl;
-    }
-
     const envUrl = API_BASE_URL;
     const envIsLocalDev = isLocalDevUrl(envUrl);
 
@@ -317,9 +281,9 @@ export async function resolveApiBaseUrl(): Promise<string> {
       await SecureStorage.setApiBaseUrl('');
     }
 
-    // The env var (localhost) works on emulators — test it first
+    // The env var (localhost / 10.0.2.2) works on emulators — test it first
     if (envIsLocalDev) {
-      const envWorks = await probeUrl(envUrl, 1500);
+      const envWorks = await probeUrl(envUrl, 3000);
       if (envWorks) {
         resolvedUrl = envUrl;
         return resolvedUrl;
@@ -333,7 +297,7 @@ export async function resolveApiBaseUrl(): Promise<string> {
 
     // Pass 1: prioritized shortlist (fast — gateway & common host addresses)
     const priority = buildPriorityCandidates(deviceIp, subnetPrefix);
-    let found = await probeFirstReachable(priority, 1200);
+    let found = await probeFirstReachable(priority, 2000);
 
     // Pass 2: full /24 sweep — the host PC may sit at any address in the subnet
     // (Docker publishes the API on 0.0.0.0, so every host interface answers)
@@ -367,82 +331,6 @@ export function resetResolvedUrl(): void {
   resolvedUrl = null;
   resolvePromise = null;
 }
-
-/**
- * Probe a specific base URL for reachability without changing any state.
- *
- * Used by the "Test connection" affordance before an address is pinned, so a
- * typo (or a firewall rule) is caught while the user is still on the screen
- * rather than after saving and losing the API until they find the setting again.
- */
-export async function testApiConnection(
-  url: string,
-  timeoutMs = 4000,
-): Promise<{ok: boolean; message: string}> {
-  const normalized = url?.trim().replace(/\/+$/, '') ?? '';
-  if (!normalized) {
-    return {ok: false, message: 'Enter a server address first.'};
-  }
-  const reachable = await probeUrl(normalized, timeoutMs);
-  return reachable
-    ? {ok: true, message: 'Server is reachable.'}
-    : {
-        ok: false,
-        message:
-          `Could not reach ${normalized}. Check the address, that the API is running, ` +
-          'and that this device is on the same network (a firewall may block it).',
-      };
-}
-
-/**
- * The stored server override, or null when it must not be honoured.
- *
- * Returns null — and clears the stored value — when the build does not allow a choice, or when
- * the stored address is not one this build was told to trust. The check runs on read as well as
- * on write because the value lives in device storage: it can survive an app upgrade from a dev
- * build, and nothing stops a debugger from writing to it directly.
- */
-async function readServerOverride(): Promise<string | null> {
-  if (!SERVER_OVERRIDE_ENABLED && !SERVER_CHOICE_ENABLED) return null;
-
-  const stored = trimUrl(await SecureStorage.getApiBaseUrlOverride());
-  if (!stored) return null;
-
-  if (SERVER_OVERRIDE_ENABLED) return stored;
-  if (ALLOWED_SERVER_OVERRIDES.includes(stored)) return stored;
-
-  console.warn(
-    '[Network] Ignoring a stored server address that is not allowed in this build:',
-    stored,
-  );
-  await SecureStorage.setApiBaseUrlOverride('');
-  return null;
-}
-
-/**
- * Persist a user-chosen API base URL (Settings → Connection). Pass null or an
- * empty string to clear the override and return to automatic discovery.
- *
- * Dev builds accept any address. A release build accepts only the servers listed in
- * EXPO_PUBLIC_ALT_SERVERS (see ALLOWED_SERVER_OVERRIDES) and rejects anything else.
- *
- * Clears the in-memory resolution so the next request picks up the change. The
- * caller must also rebuild the API client (resetApiClient) and re-point SignalR.
- */
-export async function setApiBaseUrlOverride(url: string | null): Promise<void> {
-  if (!SERVER_OVERRIDE_ENABLED && !SERVER_CHOICE_ENABLED) {
-    throw new Error('This build uses a fixed server address; it cannot be repointed.');
-  }
-
-  const normalized = trimUrl(url ?? '');
-  if (normalized && !SERVER_OVERRIDE_ENABLED && !ALLOWED_SERVER_OVERRIDES.includes(normalized)) {
-    throw new Error('That server is not one this build is allowed to use.');
-  }
-
-  await SecureStorage.setApiBaseUrlOverride(normalized);
-  resetResolvedUrl();
-}
-
 
 /**
  * Pings the health endpoint to check if the API is reachable.

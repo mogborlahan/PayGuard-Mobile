@@ -1,22 +1,17 @@
 import {API_BASE_URL, getLivenessUrl, getReadinessUrl} from './network';
 
 // The URL resolver persists discovered URLs via ./storage (AsyncStorage in
-// production). Mocking it lets each test control the cached URL and the
-// user-set override.
+// production). Mocking it lets each test control the cached URL.
 jest.mock('./storage', () => ({
   SecureStorage: {
     getApiBaseUrl: jest.fn().mockResolvedValue(null),
     setApiBaseUrl: jest.fn().mockResolvedValue(undefined),
-    getApiBaseUrlOverride: jest.fn().mockResolvedValue(null),
-    setApiBaseUrlOverride: jest.fn().mockResolvedValue(undefined),
   },
 }));
 
 type MockedStorage = {
   getApiBaseUrl: jest.Mock;
   setApiBaseUrl: jest.Mock;
-  getApiBaseUrlOverride: jest.Mock;
-  setApiBaseUrlOverride: jest.Mock;
 };
 
 const originalFetch = global.fetch;
@@ -172,45 +167,17 @@ describe('resolveApiBaseUrl', () => {
     await expect(network.resolveApiBaseUrl()).resolves.toBe('http://192.168.1.160:5001');
   });
 
-  it('prefers the user-set override without probing, even if the env URL is fine', async () => {
-    mockReachableHosts({'http://192.168.0.160:5001': true});
-    const {network, storage} = loadNetworkModule('http://192.168.0.160:5001');
-    storage.getApiBaseUrlOverride.mockResolvedValue('http://10.0.0.9:5001');
+  it('discovers the API server on the Metro bundler host IP when env URL is unreachable', async () => {
+    const rn = require('react-native');
+    const prevSourceCode = rn.NativeModules.SourceCode;
+    rn.NativeModules.SourceCode = {scriptURL: 'http://192.168.1.195:8081/index.bundle?platform=android'};
+    try {
+      mockReachableHosts({'http://192.168.1.195:5001': true});
+      const {network} = loadNetworkModule('http://192.168.0.160:5001');
 
-    await expect(network.resolveApiBaseUrl()).resolves.toBe('http://10.0.0.9:5001');
-    expect(global.fetch).not.toHaveBeenCalled();
-  });
-});
-
-describe('setApiBaseUrlOverride', () => {
-  afterEach(() => {
-    global.fetch = originalFetch;
-    if (originalEnvUrl === undefined) {
-      delete process.env.EXPO_PUBLIC_API_BASE_URL;
-    } else {
-      process.env.EXPO_PUBLIC_API_BASE_URL = originalEnvUrl;
+      await expect(network.resolveApiBaseUrl()).resolves.toBe('http://192.168.1.195:5001');
+    } finally {
+      rn.NativeModules.SourceCode = prevSourceCode;
     }
-    jest.resetModules();
-  });
-
-  it('persists a normalized override and returns it from the next resolution', async () => {
-    mockReachableHosts({});
-    const {network, storage} = loadNetworkModule('http://192.168.1.160:5001');
-
-    await network.setApiBaseUrlOverride('http://10.0.0.9:5001/');
-    expect(storage.setApiBaseUrlOverride).toHaveBeenCalledWith('http://10.0.0.9:5001');
-
-    storage.getApiBaseUrlOverride.mockResolvedValue('http://10.0.0.9:5001');
-    await expect(network.resolveApiBaseUrl()).resolves.toBe('http://10.0.0.9:5001');
-  });
-
-  it('clears the override back to automatic discovery', async () => {
-    mockReachableHosts({});
-    const {network, storage} = loadNetworkModule('http://192.168.1.160:5001');
-
-    await network.setApiBaseUrlOverride(null);
-
-    expect(storage.setApiBaseUrlOverride).toHaveBeenCalledWith('');
-    await expect(network.resolveApiBaseUrl()).resolves.toBe('http://192.168.1.160:5001');
   });
 });

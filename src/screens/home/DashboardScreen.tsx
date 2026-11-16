@@ -630,7 +630,7 @@ export default function DashboardScreen({navigation}: any) {
             const partyName = otherParty || shortId(isBuyerOfTxn ? (t as any).sellerId : (t as any).buyerId);
             const action = nextActionFor(t, isBuyerOfTxn);
             return (
-              <View style={{padding: Spacing.md, borderBottomWidth: 1, borderBottomColor: 'rgba(245,166,35,0.2)'}}>
+              <View key={t.id} style={{padding: Spacing.md, borderBottomWidth: 1, borderBottomColor: 'rgba(245,166,35,0.2)'}}>
                 <Text style={{fontSize: FontSize.xs2, color: colors.textMuted, textTransform: 'uppercase'}}>{itemNameOf(t)}</Text>
                 <Text style={{fontSize: FontSize.xs, color: colors.text}}>{partyName}</Text>
                 <Text style={{fontSize: FontSize.xs, color: colors.text}}>{formatDate(t.createdAt)}</Text>
@@ -711,17 +711,29 @@ export default function DashboardScreen({navigation}: any) {
 
       {/* Transaction Map */}
       {activeTxns.length > 0 && (
-        <View style={styles.mapContainer}>          <View style={styles.mapHeader}>            <Text style={styles.sectionTitle}>Transaction Map</Text>          </View>          <View style={styles.mapStrip}>            {activeTxns.map(t => {
+        <View style={styles.mapContainer}>
+          <View style={styles.mapHeader}>
+            <Text style={styles.sectionTitle}>Transaction Map</Text>
+          </View>
+          <View style={styles.mapStrip}>
+            {activeTxns.map(t => {
               const isBuyerOfTxn = sameUser(t.buyerId, user?.userId);
               const otherParty = isBuyerOfTxn ? (t as any).sellerName : (t as any).buyerName;
               const partyName = otherParty || shortId(isBuyerOfTxn ? (t as any).sellerId : (t as any).buyerId);
               const txnProgress = progressFor(t.status);
               const isComplete = t.status === 'Delivered' || t.status === 'Released' || t.status === 'Completed';
               return (
-                <View key={t.id} style={styles.mapItem}>                  <View style={styles.mapDot} />                  <Text style={styles.mapLabel}>{itemNameOf(t)}</Text>                  <Text style={styles.mapParty}>{partyName}</Text>                  <View style={styles.mapProgress} />                  <Text style={styles.mapStatus}>{t.status}</Text>
+                <View key={t.id} style={styles.mapItem}>
+                  <View style={styles.mapDot} />
+                  <Text style={styles.mapLabel}>{itemNameOf(t)}</Text>
+                  <Text style={styles.mapParty}>{partyName}</Text>
+                  <View style={styles.mapProgress} />
+                  <Text style={styles.mapStatus}>{t.status}</Text>
                 </View>
               );
-            })}          </View>        </View>
+            })}
+          </View>
+        </View>
       )}
 
       {/* Empty states */}

@@ -16,7 +16,6 @@ const KEYS = {
   REG_TOKEN: 'payguard.reg_token',
   // AsyncStorage-backed (any string works, but kept consistent)
   API_BASE_URL: 'payguard.api_base_url',
-  API_BASE_URL_OVERRIDE: 'payguard.api_base_url_override',
   THEME: 'payguard.theme',
   DEVICE_ID: 'payguard.device_id',
 } as const;
@@ -53,18 +52,6 @@ export const SecureStorage = {
   },
   async setApiBaseUrl(url: string): Promise<void> {
     await AsyncStorageLib.setItem(KEYS.API_BASE_URL, url);
-  },
-
-  // ── Manual API URL override (Settings → Connection) ────────────
-  // A device-level URL the user typed in. Stored separately from API_BASE_URL
-  // (the auto-discovered cache) so LAN discovery can never overwrite an explicit
-  // choice. Empty string means "use automatic discovery".
-  async getApiBaseUrlOverride(): Promise<string | null> {
-    const url = await AsyncStorageLib.getItem(KEYS.API_BASE_URL_OVERRIDE);
-    return url || null;
-  },
-  async setApiBaseUrlOverride(url: string): Promise<void> {
-    await AsyncStorageLib.setItem(KEYS.API_BASE_URL_OVERRIDE, url);
   },
   async getTheme(): Promise<'light' | 'dark'> {
     return (await AsyncStorageLib.getItem(KEYS.THEME)) as 'light' | 'dark' || 'dark';
@@ -103,8 +90,7 @@ export const SecureStorage = {
   },
 
   // ── Clear all auth data ────────────────────────────────────────
-  // Preserves DEVICE_ID plus device-level prefs (API_BASE_URL, API_BASE_URL_OVERRIDE,
-  // THEME) so the backend
+  // Preserves DEVICE_ID plus device-level prefs (API_BASE_URL, THEME) so the backend
   // device binding (AuthService: "bound to another device") still matches on the next
   // login — wiping the device id on logout made re-login impossible from the same device.
   async clearAll(): Promise<void> {

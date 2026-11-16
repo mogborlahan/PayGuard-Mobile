@@ -297,12 +297,54 @@ export function getErrorMessage(error: any): string {
   return error?.message || 'An unexpected error occurred';
 }
 
+function formatDetailedUserError(raw: string, nextAction?: string): string {
+  let cleaned = (raw || '').trim();
+  if (/what happened:/i.test(cleaned)) {
+    const lines = cleaned.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    let what = '';
+    let why = '';
+    let action = '';
+    for (const line of lines) {
+      if (/^what happened:/i.test(line)) what = line.replace(/^what happened:\s*/i, '').trim();
+      else if (/^why it happened:/i.test(line)) why = line.replace(/^why it happened:\s*/i, '').trim();
+      else if (/^action:/i.test(line)) action = line.replace(/^action:\s*/i, '').trim();
+    }
+    const ensureDot = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
+    const parts: string[] = [];
+    if (why) parts.push(ensureDot(why));
+    else if (what) parts.push(ensureDot(what));
+    if (action && !parts.some(p => p.toLowerCase().includes(action.toLowerCase()))) {
+      parts.push(ensureDot(action));
+    }
+    if (parts.length > 0) cleaned = parts.join(' ');
+  }
+  const trimmedAction = nextAction?.trim();
+  if (trimmedAction && !cleaned.toLowerCase().includes(trimmedAction.toLowerCase())) {
+    const base = /[.!?]$/.test(cleaned) ? cleaned : `${cleaned}.`;
+    const act = /[.!?]$/.test(trimmedAction) ? trimmedAction : `${trimmedAction}.`;
+    return `${base} ${act}`;
+  }
+  return cleaned || 'An unexpected error occurred. Please try again.';
+}
+
 /** Extract a normalized ApiError from any error shape */
 export function parseApiError(error: any): ApiError {
   if (axios.isAxiosError(error)) {
     const status = error.response?.status;
     const data = error.response?.data as any;
     const errorCode = data?.errorCode;
+    const nextAction = data?.nextAction;
+    if (!error.response) {
+      const target = resolvedBaseUrl ? ` (${resolvedBaseUrl})` : '';
+      return {
+        message: `Could not reach the PayGuard server${target}. Check your connection or server URL and try again.`,
+        errorCode,
+        retryable: true,
+        correlationId: data?.correlationId,
+        nextAction,
+        isLockdown: false,
+      };
+    }
     const rawMessage =
       data?.message ||
       data?.error ||
@@ -312,10 +354,9 @@ export function parseApiError(error: any): ApiError {
       'An unexpected error occurred';
     const retryable = data?.retryable ?? false;
     const correlationId = data?.correlationId;
-    const nextAction = data?.nextAction;
 
     return {
-      message: rawMessage,
+      message: formatDetailedUserError(rawMessage, nextAction),
       errorCode,
       retryable,
       correlationId,
@@ -325,7 +366,7 @@ export function parseApiError(error: any): ApiError {
     };
   }
   return {
-    message: error?.message || 'An unexpected error occurred',
+    message: formatDetailedUserError(error?.message || 'An unexpected error occurred'),
     retryable: false,
     isLockdown: false,
   };
